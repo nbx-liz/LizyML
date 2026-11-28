@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-11-29
+
 ### Added
 
 - **Public memory estimates: `Model.estimate_memory` and `Model.estimate_tune_memory`** (H-0150 part A, [#423](https://github.com/nbx-liz/LizyML/issues/423), [LizyStudio#729](https://github.com/nbx-liz/LizyStudio/issues/729)). `estimate_memory(data=None, params=None)` returns a `MemoryEstimate` equal to the assessment `fit` makes before it trains (no training, no state change). `estimate_tune_memory(...)` plans the next round through the same code as `tune` and returns a `TuneMemoryEstimate`: the largest estimate over the candidate points of that round's effective ranges (`envelope`), `status` `complete` or `incomplete`, and `unresolved`, `waiting_trials`, `round`, `n_candidates` and `failures`. It writes nothing to the study and leaves the Model unchanged. Both are estimates of extra CPU memory, not a process-RSS bound; an `incomplete` envelope is not an upper bound. They need the new optional provider capability `MemoryEstimateProvider` (the LightGBM provider has it), else `CONFIG_INVALID` with `reason: "memory_estimate_unsupported"`; a point with fewer than 1 round or leaf raises `reason: "memory_estimate_unevaluable"` from the estimate only (`fit` behaves as before). The H-0140 warning, its text and thresholds are unchanged. The opt-in `tune` memory budget ships in the same release (next entry). Internal: `MemoryAssessment` gained `rounds`; `tune()` phases A to D moved to `lizyml.core._tune_planning`. Code or tests that monkeypatch `build_splitter` for `tune` must patch `lizyml.core._tune_planning.build_splitter` (`lizyml.core._model_tuning` no longer imports it), and a patched `get_provider` must cover both `lizyml.core._tune_planning` and `lizyml.core._model_tuning`, which still resolves it for `restore_tuning`; the estimates resolve it in `lizyml.core._model_memory` and `lizyml.core._model_tune_memory`. Warnings raised while planning keep the attribution they had: the library-version and open-round `n_trials` warnings name the caller, and the classification `kfold` warning names `lizyml.core._model_tuning`.
@@ -14,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **`DESERIALIZATION_FAILED` from `Model.load` names the failing file** ([#435](https://github.com/nbx-liz/LizyML/issues/435)). When `fit_result.pkl`, `refit_model.pkl` or `analysis_context.pkl` cannot be unpickled, `context` now also carries `file` (the bare file name) and `reason: "unreadable_pickle"`; the "Required artifact not found" refusal carries `file` and `reason: "missing_artifact"`. `path`, `cause` and the message text are unchanged.
+- **`DESERIALIZATION_FAILED` from `Model.load` names an unreadable or missing pickle** ([#435](https://github.com/nbx-liz/LizyML/issues/435)). When `fit_result.pkl`, `refit_model.pkl` or `analysis_context.pkl` cannot be unpickled, `context` now also carries `file` (the bare file name) and `reason: "unreadable_pickle"`; the "Required artifact not found" refusal carries `file` and `reason: "missing_artifact"`. `path`, `cause` and the message text are unchanged.
 
 ### Fixed
 
