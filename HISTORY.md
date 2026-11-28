@@ -18243,3 +18243,114 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - **管理者の判断（2026-11-27、#366 issuecomment-7211722175）**: 4 件を本文で直し、loop 監視（relational）の後に 1 round の確認（delta check）を行う。APPROVE と CI 緑で HISTORY の PR を merge し、CHANGES_REQUESTED なら再び管理者に戻す。
 - **delta check**（`h0131-proposal-delta`、loop round 4、`feee6b1`、CHANGES_REQUESTED）: major 1 件。dict の中の校正の Config の instance は `model_construct` だけでなく `model_copy(update=...)` で作ったものも事前検査に届く → 2 か所を「作り済みの `CalibrationConfig` の instance（例: `model_construct`、`model_copy(update=...)`）」にした。
 - **管理者の判断（2026-11-27、#366 issuecomment-7211942787）**: 2 か所の文言を直し、loop 監視（relational）の後にもう 1 round の確認（loop round 5）を行う。APPROVE と CI 緑で merge し、CHANGES_REQUESTED なら再び管理者に戻す。
+
+## H-0151: tune の受け付けで、試行が組み立てられない training の次元の値を拒否する（#434）
+
+- **ステータス**: Proposed
+- **起票日**: 2026-11-29
+- **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり）、#434、#432（WAITING の trial。範囲の外）
+- **スコープ**:
+  - `lizyml/core/_tuning_admission.py` の `check_round_space` に、training の次元の値の検査を足す。テストと、H-0150 のテストの入力の差し替えも行う。BLUEPRINT（§ 探索次元の近く、H-0125 の段落の隣）と CHANGELOG も直す。
+  - 範囲の外は次のとおり。
+    - データによる失敗（`validation_ratio=0.99` で inner valid が全ての行を使う、LightGBM の `num_data>0`）。
+    - 今は学習できる値（下の「互換性」）。
+    - WAITING の trial に enqueue された値（#432）。
+    - `Tuner.tune` を直接呼ぶ場合（Model に結果を入れられない）。
+    - `fit`・`restore_tuning`・`Model.load` に届く `best_training_params`（どれも、組み立てを通って走った trial の値である）。
+    - Config の `training.early_stopping.rounds` と `inner_valid.ratio`（固定の値で、探索の次元ではない）。
+
+Gate-category: none
+
+### 目的（課題）
+
+探索空間の受け付け（`check_round_space`）は、`category: training` の次元の名前は検査するが（`_tuning_validation.py:76`）、値は検査しない。そのため、trial の組み立てが受け付けない値も受け付けてしまう。どうなるかは例外の型で決まる（#434）。
+
+- `early_stopping_rounds` の選択肢 `None`、または `float('inf')`: 組み立ての `int(...)`（`_model_factories.py:711`）が `TypeError` か `OverflowError` を出す。これは目的関数の `catch=` の外なので、tune 全体が最初の trial で `TUNING_FAILED`（"Optuna study failed"）になる。
+- `validation_ratio` の選択肢 `None` も、`float(None)` が `TypeError` を出すので、同じく tune 全体が止まる。
+- `validation_ratio` が (0, 1) の外の値（`0`、`0.0`、`1`、`1.0`、`True`、`-0.1`、`nan`、`inf`）なら、inner valid の各 class が `ValueError`（"ratio must be in (0, 1)"）を出す。`early_stopping_rounds` の `nan` も同じく `ValueError` を出す。どちらも trial が FAIL になり、全ての trial が失敗すると round が "no completed trial" で `TUNING_FAILED` になる（黙って trial を浪費する。DC1）。
+
+tune が値を使えないと分かるのは、study と round の記録を書いた後である。
+
+### 実測（`docs/audits/2026-11-i434/`）
+
+`probe_training_dims.py` で、2 つの次元のそれぞれについて今の結果を分類した。値は単一の選択肢、範囲、inner valid の 3 つの class である。分類は次の 6 つ:
+
+- `config_refused`
+- `admission_refused`
+- `trains`
+- `trial_fail`
+- `aborts`
+- `round_failed`
+
+環境は locked（LightGBM 4.7.0、Optuna 5.0.0）と、LightGBM の下限（4.4.0、Optuna 5.1.0）の 2 つで、全てのセルが両方で同じに分類された。受け付けで拒否されたセルは 1 つも無い。
+
+- **`early_stopping_rounds`**:
+  - `aborts`: `None` と `inf`。
+  - `round_failed`: `nan`。
+  - `trains`: `True`、`False`、`0`、`-1`、`1`、`5`、`5.0`、`5.5`、`0.5`、`"5"`。
+  - 範囲は全て `trains`。int の 0..5 と -3..5、float の 0.5..5.0、log の 1..100 を含む。
+- **`validation_ratio`**:
+  - `aborts`: `None`。
+  - `round_failed`: `0`、`0.0`、`1`、`1.0`、`True`、`-0.1`、`nan`、`inf`。
+  - `trains`: `1e-9`、`0.05`、`0.5`、`0.6`、`"0.2"`。
+  - `0.99` はデータと class による。kfold の holdout は全ての行を使うので失敗し、time holdout は LightGBM の `num_data>0` で失敗し、group holdout は学習できる。
+  - float の範囲 0.1..1.0 は、0.967 を引いた trial が LightGBM で失敗した（データによる）。0.0..0.3 は、0 を引かなかったので学習できた。
+
+### 対応方針
+
+1. **検査の位置**: `check_round_space` で、名前の検査（`validate_tuning_dimensions`）の後に行う。新しい study でも resume の round でも、study を作る、または再接続して何かを書く前である（H-0122 の INV-R4、H-0125 と同じ位置）。config の空間、`tune(space=...)`、provider の既定の空間、境界の拡張で広がった空間、resume の round の記録した空間（開いた round も次の round も）のどれから来た次元にも当たる。`estimate_tune_memory` も同じ計画を通るので、同じく拒否する。
+2. **規則は組み立てと同じ変換**: 新しい規則は作らない。trial の組み立てがその値に行う変換を、受け付けの時に先に行う。`choices` の要素は H-0095 の閉じた集合（`None`・`bool`・`int`・`float`・`str`）なので、変換の結果も閉じる。
+   - `early_stopping_rounds`:
+     - categorical: 選択肢 `v` のどれかで `int(v)` が例外になれば拒否する（`None`、`nan`、`inf`、`"5.0"` のように int にできない `str`）。
+     - 数の範囲は拒否しない（magnitude の検査で両端は有限なので、`int()` は失敗しない）。
+   - `validation_ratio`:
+     - categorical: 選択肢 `v` のどれかで、`float(v)` が例外になるか、結果が開区間 (0, 1) の外なら拒否する。`True` は `float(True) == 1.0` なので拒否される。
+     - 数の範囲: `low <= 0` か `high >= 1` なら拒否する。Optuna の範囲は両端を含み、`step` の格子なら端が引かれるので、範囲が引きうる全ての値を (0, 1) に限る。
+   - この規則は inner valid の全ての class に共通な `0.0 < ratio < 1.0`（`inner_valid.py` の 4 つの class）と同じである。データによる失敗は、どの class でも検査しない。
+3. **拒否の形**:
+   - `CONFIG_INVALID`、`reason: "training_dimension_value"`。
+   - context は `surface`、`dim`（正規名）、`kind`、`value`（拒否した選択肢、または範囲の端）、`rule`（`"int"` または `"open_unit_interval"`）。
+   - `value` は例外を出さない表記で書く（H-0150 の `value_text` と同じ関数）。
+   - storage を渡しても study は作られない。
+4. **値の変換は検査だけ**: 受け付けは値を書き換えない。trial に届く値は今と同じである（`"5"` は今と同じく `int("5")`）。
+
+### 互換性
+
+- **新しく拒否されるもの**:
+  - 今 `aborts` か `round_failed` になる空間（上の実測で、受け付けで拒否されたセルは 1 つも無かった）は、書く前に `CONFIG_INVALID` になる。
+  - `validation_ratio` の数の範囲で端が 0 か 1 のものも拒否される。例えば float の 0.0..0.3 は、0 を引かない限り今は学習できる。Optuna の範囲は端を含むので、拒否は「引きうる値」の規則に従う。
+- **`estimate_tune_memory` の変化**: v0.23.0 では、`validation_ratio` が (0, 1) の外の点を評価できない点として `incomplete` を返していた。今後は `CONFIG_INVALID` を出す。`early_stopping_rounds` の `None` も同じく `CONFIG_INVALID` になる。H-0150 の受け入れ 3・7 は、この入力を「評価できない点」の例に使っていた（#434 の issuecomment、H-0150 の改訂 1）。この PR で、その入力を固定値の `n_estimators=-1` に差し替える。H-0150 の記録には、改訂の注を足す。
+- **resume**: 記録した round の空間がこの値を持つ study は、resume で拒否される。その round は今でも値を使えないので、走らせても失敗していた。
+- **変わらないもの**:
+  - 今学習できる値（`early_stopping_rounds` の `True`、`0`、`-1`、`5.5`、`"5"`、`validation_ratio` の `"0.2"`、`1e-9`、`0.6`）は今と同じに受け付ける。
+  - 保存した model、study の形式、`fit` も変わらない。
+
+### 代替案
+
+- **型と区間を厳しくする**（`early_stopping_rounds` は `bool` でない `int` で 1 以上、`validation_ratio` は `float` で provider の [0.05, 0.5]）: 今学習できる値（`True`、`0`、`"5"`、`0.6`）を拒否することになり、#434 が求めていない非互換になる。採らない。
+- **範囲は実際に引いた値だけを試行ごとに FAIL にする**（今のまま）: 黙って trial を浪費する形が残る。採らない。
+- **組み立ての例外を `catch=` に入れる**: tune が止まらなくなるだけで、使えない値を受け付けることは変わらない。採らない。
+- **データによる失敗も受け付けで検査する**: 行数と class によって決まり、検査は計画の時に閉じない。採らない。
+
+### 受け入れ基準（テスト観点）
+
+1. **拒否**（どれも `CONFIG_INVALID` と `reason: "training_dimension_value"`。storage を渡しても study が作られず、何も学習しない）:
+   - `early_stopping_rounds`: `[None]`、`[None, 5]`、`[float("inf")]`、`[float("nan")]`、`["5.0"]`。
+   - `validation_ratio`: `[None]`、`[0.0]`、`[1.0]`、`[True]`、`[-0.1]`、`[float("nan")]`、`["x"]`、float の範囲 0.0..0.3、0.1..1.0、`step` 0.1 の 0.0..0.3。
+   - それぞれ、config の空間、`tune(space=...)`、resume の round で確かめる。
+2. **受け付け**（今と同じに学習する）:
+   - `early_stopping_rounds`: `[True]`、`[0]`、`[-1]`、`[5.5]`、`["5"]`、int の範囲 0..5。
+   - `validation_ratio`: `["0.2"]`、`[1e-9]`、`[0.6]`、float の範囲 0.1..0.3。
+   - provider の既定の空間。
+3. **`estimate_tune_memory`**: 受け入れ 1 の入力で `CONFIG_INVALID`。H-0150 の受け入れ 3・7 のテストは、固定値の `n_estimators=-1` で `failures` と `incomplete` を確かめるように差し替えて、通る。
+4. **落ちるべき例**: 新しいテストは、今の `check_round_space` で失敗する（実測で `aborts`・`round_failed` だった値）。
+
+Firing rate: 5/650 of the training dimensions that reached check_round_space while replaying the 13 test directories that tune (525 distinct test/dimension pairs, 5 refused; all 5 are H-0150 fixtures that use [None], [None, 40] or a validation_ratio range from 0, which this Proposal replaces), plus 0 of the static spaces (LightGBM provider defaults for 3 tasks, the tuning notebook, LizyStudio's catalog defaults and its parameter_bounds extremes); measured with docs/audits/2026-11-i434/firing_rate_plugin.py and static_spaces.py on 9b638fd
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 次元が `category: training` で名前が `early_stopping_rounds` か `validation_ratio` | no | in headline | — | — |
+| 2. `early_stopping_rounds` の選択肢で `int(v)` が例外 | no | in headline。実測の matrix で、`None`・`nan`・`inf` だけが組み立てで失敗した（両方の環境で同じ） | — | — |
+| 3. `validation_ratio` の選択肢が `float(v)` で (0, 1) の外、または範囲の端が 0 以下か 1 以上 | no | in headline。実測の matrix で、(0, 1) の外の値は全ての inner valid の class で失敗した（両方の環境で同じ） | — | — |
+
+（条件は Config と空間の値だけで決まり、機械によらない。LightGBM 4.4.0 と 4.7.0 で同じ分類だった。）

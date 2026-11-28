@@ -1,0 +1,485 @@
+{
+ "bounds": {
+  "regression": {
+   "learning_rate": {
+    "min": 1e-08,
+    "max": 1.0
+   },
+   "feature_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "bagging_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "num_leaves_ratio": {
+    "min": 0.1,
+    "max": 1.0
+   },
+   "min_data_in_leaf_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "min_data_in_bin_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "validation_ratio": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "lambda_l1": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "lambda_l2": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "n_estimators": {
+    "min": 10,
+    "max": 10000
+   },
+   "max_depth": {
+    "min": -1
+   },
+   "max_bin": {
+    "min": 2,
+    "max": 8192
+   },
+   "bagging_freq": {
+    "min": 0,
+    "max": 100
+   },
+   "early_stopping_rounds": {
+    "min": 1,
+    "max": 5000
+   },
+   "seed": {
+    "min": 0,
+    "max": 2147483647
+   }
+  },
+  "binary": {
+   "learning_rate": {
+    "min": 1e-08,
+    "max": 1.0
+   },
+   "feature_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "bagging_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "num_leaves_ratio": {
+    "min": 0.1,
+    "max": 1.0
+   },
+   "min_data_in_leaf_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "min_data_in_bin_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "validation_ratio": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "lambda_l1": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "lambda_l2": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "n_estimators": {
+    "min": 10,
+    "max": 10000
+   },
+   "max_depth": {
+    "min": -1
+   },
+   "max_bin": {
+    "min": 2,
+    "max": 8192
+   },
+   "bagging_freq": {
+    "min": 0,
+    "max": 100
+   },
+   "early_stopping_rounds": {
+    "min": 1,
+    "max": 5000
+   },
+   "seed": {
+    "min": 0,
+    "max": 2147483647
+   }
+  },
+  "multiclass": {
+   "learning_rate": {
+    "min": 1e-08,
+    "max": 1.0
+   },
+   "feature_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "bagging_fraction": {
+    "min": 0.001,
+    "max": 1.0
+   },
+   "num_leaves_ratio": {
+    "min": 0.1,
+    "max": 1.0
+   },
+   "min_data_in_leaf_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "min_data_in_bin_ratio": {
+    "min": 0.0001,
+    "max": 0.5
+   },
+   "validation_ratio": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "lambda_l1": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "lambda_l2": {
+    "min": 0.0,
+    "max": 100.0
+   },
+   "n_estimators": {
+    "min": 10,
+    "max": 10000
+   },
+   "max_depth": {
+    "min": -1
+   },
+   "max_bin": {
+    "min": 2,
+    "max": 8192
+   },
+   "bagging_freq": {
+    "min": 0,
+    "max": 100
+   },
+   "early_stopping_rounds": {
+    "min": 1,
+    "max": 5000
+   },
+   "seed": {
+    "min": 0,
+    "max": 2147483647
+   }
+  }
+ },
+ "results": [
+  {
+   "source": "lgbm_defaults",
+   "label": "regression",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    40,
+    240
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "regression",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    0.1,
+    0.3
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "binary",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    40,
+    240
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "binary",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    0.1,
+    0.3
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "multiclass",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    40,
+    240
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "multiclass",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    0.1,
+    0.3
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
+   "label": "cell6",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    40,
+    240
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
+   "label": "cell6",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    0.1,
+    0.3
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "studio_default",
+   "name": "early_stopping_rounds",
+   "values": [
+    50,
+    200
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "studio_default",
+   "name": "validation_ratio",
+   "values": [
+    0.1,
+    0.3
+   ],
+   "refused": false,
+   "reason": ""
+  },
+  {
+   "source": "studio_bounds:regression",
+   "name": "early_stopping_rounds",
+   "bound": {
+    "min": 1,
+    "max": 5000
+   },
+   "extremes": [
+    1,
+    5000
+   ],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds:regression",
+   "name": "validation_ratio",
+   "bound": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "extremes": [
+    0.05,
+    0.5
+   ],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds:binary",
+   "name": "early_stopping_rounds",
+   "bound": {
+    "min": 1,
+    "max": 5000
+   },
+   "extremes": [
+    1,
+    5000
+   ],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds:binary",
+   "name": "validation_ratio",
+   "bound": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "extremes": [
+    0.05,
+    0.5
+   ],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds:multiclass",
+   "name": "early_stopping_rounds",
+   "bound": {
+    "min": 1,
+    "max": 5000
+   },
+   "extremes": [
+    1,
+    5000
+   ],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds:multiclass",
+   "name": "validation_ratio",
+   "bound": {
+    "min": 0.05,
+    "max": 0.5
+   },
+   "extremes": [
+    0.05,
+    0.5
+   ],
+   "refused": false
+  }
+ ],
+ "skipped": [
+  {
+   "source": "doc:api.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block2",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block3",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block4",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block5",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block6",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block7",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block8",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block9",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block10",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block11",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block12",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block13",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block15",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block0",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block2",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:faq.md",
+   "label": "block0",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:faq.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:migration.md",
+   "label": "block2",
+   "why": "syntax"
+  }
+ ]
+}
