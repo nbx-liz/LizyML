@@ -39,7 +39,7 @@ The matrix drives three classes: the kfold `HoldoutInnerValid`, `GroupHoldoutInn
 - `0.99` fails under the kfold holdout and the time holdout, and trains under the group holdout.
 - `0.6` and `0.05` train under all three.
 
-The classes the matrix does not drive check the same `0.0 < ratio < 1.0` when they are constructed: `BlockedGroupInnerValid` at `lizyml/training/inner_valid.py:300` and `StratifiedTimeHoldoutInnerValid` at `:226`.
+The classes the matrix does not drive check the same `0.0 < ratio < 1.0` when they are constructed: `BlockedGroupInnerValid` at `lizyml/training/inner_valid.py:301` and `StratifiedTimeHoldoutInnerValid` at `:227`. `NoInnerValid` takes no ratio.
 
 ## Fixture replacement (H-0151 acceptance 3)
 
@@ -70,7 +70,9 @@ Commands, from the repo root:
 
 - The replay made 1034 `check_round_space` calls.
 - It saw 636 `early_stopping_rounds` and `validation_ratio` training dims: 511 distinct by test id, name, kind and values, 82 of them categorical.
-- Only records from rounds that run trials count as refused. The JSON keeps no per-state counts, and its distinct key omits the round state, so the replay cannot say how many records came from rounds that run no trial.
+- Only records from rounds that run trials count as refused.
+- `not_running_distinct` is 2: among the distinct records, 2 came from rounds that run no trial.
+- The distinct key omits the round state, and each key keeps the state of its last record, so the raw per-state count is not kept.
 - The JSON keeps the values of refused records only. A claim that a choice type is absent therefore holds only for dims that would be refused in rounds that run trials.
 - 3 dims are refused, 3 distinct, all on the `none` branch. All three are H-0150 fixtures that H-0151 replaces:
   - `tests/test_core/test_h0150_estimate_tune_memory.py::test_an_unevaluable_choice_is_recorded_and_the_rest_evaluated`: `early_stopping_rounds` choices `[None, 40]`.
@@ -89,5 +91,5 @@ The static replay saw 16 dimensions and refused 0 of them. All 16 are numeric ra
 - **Notebooks:** only `tutorial_regression_tuning_lgbm.ipynb` declares training dims, with the same ranges.
 - **docs/*.md python blocks:** no training-dim declaration was found. 20 blocks are not valid Python (listed under `skipped`), so this is a lower bound.
 - **LizyStudio catalog:** the default ranges are 50..200 and 0.1..0.3. They are written by hand into `static_spaces.py` from LizyStudio `4b171f2` (`src/lizystudio/backends/lizyml_ui_schema.py`).
-- **LizyStudio clamp bounds:** Studio clamps ranges to lizyml's `parameter_bounds`, which it reads at runtime. `static_spaces.py` therefore takes the extremes from the installed lizyml: early_stopping_rounds 1..5000 and validation_ratio 0.05..0.5, for all three tasks.
+- **LizyStudio clamp bounds:** Studio clamps ranges to lizyml's `parameter_bounds`, which it reads at runtime. `static_spaces.py` therefore takes the extremes from the audited checkout's lizyml (it puts the repository root first on `sys.path`): early_stopping_rounds 1..5000 and validation_ratio 0.05..0.5, for all three tasks.
 - **How v3 judges these:** v3 judges only categorical choices, so every one of these ranges is recorded with `refused: false` (`static_spaces.json`, `"predicate": "v3"`).

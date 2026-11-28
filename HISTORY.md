@@ -18258,7 +18258,7 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
     - `Tuner.tune` を直接呼ぶ場合（その結果は Model に入らない）。
     - `fit`・`restore_tuning`・`Model.load` に届く `best_training_params`（どれも、組み立てを通って走った trial の値である）。
     - Config の `training.early_stopping.rounds` と `inner_valid.ratio`（固定の値で、探索の次元ではない）。
-    - 組み立てより前にすでに起こる失敗: 4300 桁を超える `int` の選択肢は、study の記録の JSON（`lizyml/core/tuning_codec.py:87`。新しい study でも書く）や開いた round の宣言の比較（`dim_signature`、`:366`）で、`check_round_space` より前に素の `ValueError` を出しうる。training の次元に限らない既存の失敗なので、この Proposal では扱わない（管理者の判断 #434 issuecomment-7243018779）。この Proposal の規則が閉じるのは、組み立ての変換についてである。
+    - 組み立てより前にすでに起こる失敗: 4300 桁を超える `int` の選択肢は、組み立てに届く前に失敗しうる。新しい study では、`check_round_space`（`lizyml/core/_tune_planning.py:239`）の後の study の記録の JSON（`:242`、`study_record_payload`）で、`LineageCodecError` を経て `CONFIG_INVALID` になる（`lizyml/tuning/lineage_codec.py:116`、`lizyml/core/_tuning_resume.py:468`）。開いた round の宣言の比較（`dim_signature`、`lizyml/core/tuning_codec.py:366`）では、`check_round_space` より前に素の `ValueError` を出しうる。training の次元に限らない既存の失敗なので、この Proposal では扱わない（管理者の判断 #434 issuecomment-7243018779）。この Proposal の規則が閉じるのは、組み立ての変換についてである。
 
 Gate-category: none
 
@@ -18266,7 +18266,7 @@ Gate-category: none
 
 探索空間の受け付け（`check_round_space`）は、`category: training` の次元の名前は検査するが（`_tuning_validation.py:76`）、値は検査しない。そのため、trial の組み立てが受け付けない選択肢も受け付ける。予算の無い tune（`memory_budget_bytes=None`）では、結果は例外の型で決まる（#434）。
 
-- **tune 全体が止まる場合**: `early_stopping_rounds` の選択肢 `None` か `float('inf')` では、組み立ての `int(...)`（`_model_factories.py:711`）が `TypeError` か `OverflowError` を出す。`validation_ratio` の選択肢 `None` では、`float(None)`（`_model_factories.py:740`）が `TypeError` を出す。どれも目的関数の `catch=` の外なので、tune 全体が最初の trial で `TUNING_FAILED`（"Optuna study failed"）になる。
+- **tune 全体が止まる場合**: `early_stopping_rounds` の選択肢 `None` か `float('inf')` では、組み立ての `int(...)`（`_model_factories.py:711`）が `TypeError` か `OverflowError` を出す。`validation_ratio` の選択肢 `None` では、`float(None)`（`_model_factories.py:740`）が `TypeError` を出す。どれも目的関数の `catch=` の外なので、その選択肢を最初に引いた trial で tune 全体が `TUNING_FAILED`（"Optuna study failed"）になる（それより前の trial は学習しうる）。
 - **黙って trial を浪費する場合**（DC1）: `validation_ratio` が (0, 1) の外の選択肢（`0`、`0.0`、`1`、`1.0`、`True`、`-0.1`、`nan`、`inf`）では、inner valid の class が `ValueError`（"ratio must be in (0, 1)"）を出す。`early_stopping_rounds` の `nan` も、`int()` が `ValueError` を出す。この trial は FAIL になり、全ての trial が失敗すると round が "no completed trial" で `TUNING_FAILED` になる。
 - **予算つきの tune**（H-0150）: 組み立ての例外は、型によらず trial ごとの `assessment_failed` の拒否（FAIL）になる（`_tune_budget.py:329`・`:346`）。tune は止まらないが、同じく trial を浪費する。
 
@@ -18292,7 +18292,7 @@ Gate-category: none
   - 選択肢 `1e-9`、`0.05`、`0.5`、`0.6`、`"0.2"`: `trains`。
   - 選択肢 `0.99`: データと class による。
   - float の範囲 0.1..1.0: 引いた値による（0.967 の trial が LightGBM で失敗した）。0.0..0.3 は学習できた（0 は引かれなかった）。
-- **inner valid の class**: matrix が実際に動かしたのは kfold の holdout、group holdout、time holdout の 3 つである。ほかの class（`BlockedGroupInnerValid`、`StratifiedTimeHoldoutInnerValid`）も、構築の時に同じ `0.0 < ratio < 1.0` を検査する（`lizyml/training/inner_valid.py:226`・`:300`）。
+- **inner valid の class**: matrix が実際に動かしたのは kfold の holdout、group holdout、time holdout の 3 つである。ratio を取るほかの class（`BlockedGroupInnerValid`、`StratifiedTimeHoldoutInnerValid`）も、構築の時に同じ `0.0 < ratio < 1.0` を検査する（`lizyml/training/inner_valid.py:227`・`:301`）。`NoInnerValid` は ratio を取らない。
 - **H-0150 のテストの入力の差し替え**: `fixture_replacement_probe.py` とその出力（`.out`）で確かめた（受け入れ 3）。
 
 ### 対応方針
@@ -18305,7 +18305,7 @@ Gate-category: none
 3. **規則**: `choices` の要素は H-0095 の閉じた集合（`None`・`bool`・`int`・`float`・`str`。型の同一性で判定する）なので、規則も型ごとに閉じる。
    - **両方の次元**: `None` を拒否する。
    - **`early_stopping_rounds`**: `str` は変換せずに型で拒否する。`int(str)` の結果は Python の整数の文字列の上限（`sys.set_int_max_str_digits`）で変わるので、組み立てと同じ変換をすると規則が実行環境に依存してしまうためである。`float` の `nan`・`inf`・`-inf` も拒否する（`int()` が例外を出す）。`bool`、`int`、有限の `float` は受け付ける（`int()` は必ず成功する）。
-   - **`validation_ratio`**: 組み立てと同じ `float(v)` を使う。例外になるもの（数でない `str` の `ValueError`、巨大な `int` の `OverflowError`）と、結果が開区間 (0, 1) の外のもの（`nan` を含む。`True` は 1.0、`False` は 0.0）を拒否する。この区間は、inner valid の全ての class が構築の時に検査する区間と同じである。`float(str)` には桁の上限が無い。
+   - **`validation_ratio`**: 組み立てと同じ `float(v)` を使う。例外になるもの（数でない `str` の `ValueError`、巨大な `int` の `OverflowError`）と、結果が開区間 (0, 1) の外のもの（`nan` を含む。`True` は 1.0、`False` は 0.0）を拒否する。この区間は、ratio を取る inner valid の 5 つの class が構築の時に検査する区間と同じである（`lizyml/training/inner_valid.py:76`・`:129`・`:182`・`:227`・`:301`。`NoInnerValid` は ratio を取らない）。`float(str)` には桁の上限が無い。
    - `bool`・`int`・`float` の変換と `float(str)` は、Python の設定に依存しない。
 4. **拒否の形**:
    - `CONFIG_INVALID`、`reason: "training_dimension_value"`。
@@ -18353,7 +18353,7 @@ Gate-category: none
      - (b) 次の round の `tune(space=...)`。
      - (c) 記録した開いた round の resume。
      - (d) 記録した空間を受け継ぐ次の round。
-   - (b)〜(d) では、`snapshot_study`（`tests/test_tuning/_resume_helpers.py:93`。trial の番号・状態・値・パラメーターと `lizyml:` の属性）が呼ぶ前と同じであること、`snapshot_model`（`:129`。Model の tune が持つ状態）が呼ぶ前と同じであることを確かめる。
+   - (b)〜(d) では、`snapshot_study`（`tests/test_tuning/_resume_helpers.py:93`。trial の番号・状態・値・パラメーターと `lizyml:` の属性）が呼ぶ前と同じであること、`snapshot_model`（`:129`。Model の tune が持つ状態）と `_tuning_history_available`（`snapshot_model` の対象に無い。`lizyml/core/_model_tuning.py:578`）が呼ぶ前と同じであることを確かめる。
    - `estimate_tune_memory` も、(a) で同じ `reason` を出す。
 2. **受け付け**（今と同じに学習する）:
    - `early_stopping_rounds`: `[True]`、`[0]`、`[-1]`、`[5.5]`、int の範囲 0..5。
@@ -18367,12 +18367,12 @@ Gate-category: none
    - 失敗の文は、provider の文（"The memory estimate needs num_leaves and the number of rounds to be at least 1"）を含むことを確かめる。`failures` は `describe_exception` の文なので、context の `reason` は入らない。
 4. **落ちるべき例**: 受け入れ 1 の新しいテストは、今の `check_round_space` で失敗する。
 
-Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` training dimensions that reached check_round_space while replaying the 13 test directories that tune (511 distinct test/dimension pairs, 82 of them categorical; the 3 refused are `None` choices in the H-0150 fixtures this Proposal replaces), plus 0/16 static dimensions (all numeric ranges: the LightGBM provider defaults for 3 tasks, the tuning notebook, LizyStudio's catalog default ranges transcribed from LizyStudio 4b171f2, and the parameter_bounds extremes Studio reads at runtime from the installed lizyml; docs code blocks are a lower bound, 20 blocks did not parse), measured with docs/audits/2026-11-i434/firing_rate_plugin.py (predicate v3) and static_spaces.py on 9b638fd
+Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` training dimensions that reached check_round_space while replaying the 13 test directories that tune (511 distinct test/dimension pairs, 82 of them categorical; the 3 refused are `None` choices in the H-0150 fixtures this Proposal replaces), plus 0/16 static dimensions (all numeric ranges: the LightGBM provider defaults for 3 tasks, the tuning notebook, LizyStudio's catalog default ranges transcribed from LizyStudio 4b171f2, and the parameter_bounds extremes of the audited checkout's lizyml, which Studio reads at runtime from its installed lizyml; docs code blocks are a lower bound, 20 blocks did not parse), measured with docs/audits/2026-11-i434/firing_rate_plugin.py (predicate v3) and static_spaces.py on 9b638fd
 
 | Conjunct | Env-dependent | Evidence | Machines | Bad input |
 |---|---|---|---|---|
 | 1. `category: training` で、名前が `early_stopping_rounds` か `validation_ratio`、かつ categorical の次元 | no | in headline | — | — |
-| 2. 計画が trial を走らせる（`plan.runs_optimize`） | no | in headline（拒否は trial を走らせる round の記録だけを数える。replay は round の状態ごとの数を残していない） | — | — |
+| 2. 計画が trial を走らせる（`plan.runs_optimize`） | no | in headline（拒否は trial を走らせる round の記録だけを数える。distinct の記録の 2 件は走る trial の無い round のもの（`firing_rate.json` の `not_running_distinct`）。distinct の key は round の状態を含まず、同じ key の最後の記録の状態を数えるので、raw の数は残っていない） | — | — |
 | 3. 選択肢が `None` | no | in headline（3 件、全て H-0150 の差し替える入力）。実測の matrix で `aborts` | — | — |
 | 4. `early_stopping_rounds` の選択肢が `str` | no | in headline（0 件）。実測の matrix で `"5"` は `trains`（互換性に書いた非互換） | — | — |
 | 5. `early_stopping_rounds` の非有限の `float` | no | in headline（0 件）。実測の matrix で `inf` は `aborts`、`nan` は `round_failed` | — | — |
@@ -18406,3 +18406,11 @@ Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` trainin
   - 変換できる `early_stopping_rounds` の `str` は全て非互換と書く。
   - 組み立てより前の既存の失敗は範囲の外にする。
   - 事実の誤りを直す。
+- **round 3**（`c39f36d`、run の最後、CHANGES_REQUESTED）: major 6 件。規則への指摘は無く、どれも文の正確さだった。
+  - 巨大な int の順序と例外。
+  - 混ざった空間で止まる trial。
+  - `NoInnerValid`。
+  - `_tuning_history_available`。
+  - `not_running_distinct`。
+  - static replay の bounds の出所。
+- **管理者の判断（2026-11-29、#434 issuecomment-7243565738）**: 6 件を直し（受け入れに `_tuning_history_available` の比較を足す）、loop 監視の後に新しい run で 1 round の delta check を走らせる。
