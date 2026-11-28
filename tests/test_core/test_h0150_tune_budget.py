@@ -432,7 +432,6 @@ def test_a_budget_outside_the_bound_is_config_invalid(
     [
         pytest.param(HUGE, "<int of 14285 bits>", id="10**4300"),
         pytest.param(-HUGE, "<-int of 14285 bits>", id="-(10**4300)"),
-        pytest.param([HUGE], "<unprintable list>", id="[10**4300]"),
         pytest.param(_UnreprValue(), "<unprintable _UnreprValue>", id="unrepr"),
         pytest.param(MAX_BUDGET + 1, "9223372036854775808 (int)", id="2**63"),
         pytest.param(1.5, "1.5 (float)", id="float"),
@@ -445,6 +444,48 @@ def test_an_invalid_budget_is_rendered_without_raising(
         _tune_budget.validate_budget_value(value)
     assert err.value.context["value"] == text
     assert text in err.value.user_message
+
+
+#: Python 3.10 before 3.10.7 has no integer-string limit to set.
+_HAS_DIGIT_LIMIT = hasattr(sys, "set_int_max_str_digits")
+
+
+@pytest.mark.parametrize(
+    "limit",
+    [
+        pytest.param(
+            4300,
+            id="limit-4300",
+            marks=pytest.mark.skipif(
+                not _HAS_DIGIT_LIMIT, reason="no integer-string limit"
+            ),
+        ),
+        pytest.param(0, id="no-limit"),
+    ],
+)
+def test_a_nested_huge_int_is_rendered_under_either_digit_limit(limit: int) -> None:
+    # Under the default limit the list's repr raises, so the value is shown as
+    # unprintable; with no limit (0, or Python before 3.10.7) the repr works
+    # and is cut to MAX_TEXT (delta-check finding 3).
+    value = [HUGE]
+    before = sys.get_int_max_str_digits() if _HAS_DIGIT_LIMIT else None
+    if _HAS_DIGIT_LIMIT:
+        sys.set_int_max_str_digits(limit)
+    try:
+        expected = (
+            "<unprintable list>"
+            if limit
+            else f"{repr(value)[: _tune_budget.MAX_TEXT]} (list)"
+        )
+        with pytest.raises(LizyMLError) as err:
+            _tune_budget.validate_budget_value(value)
+    finally:
+        if before is not None:
+            sys.set_int_max_str_digits(before)
+    assert err.value.code is ErrorCode.CONFIG_INVALID
+    assert err.value.context["reason"] == "invalid_memory_budget"
+    assert err.value.context["value"] == expected
+    assert expected in err.value.user_message
 
 
 def test_the_largest_budget_runs(train_stub: _Recorder) -> None:  # noqa: F811
