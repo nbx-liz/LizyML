@@ -1,0 +1,15 @@
+[run-exclusive] i432-q1a starting; load was 0.39
+run-heavy: pgid=13 (stop with: kill -- -13)
+  [before resume] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.1})
+  [before resume] lineage=('completed', None, [(1, 'completed', 2, 2)]) round_start_trials={1: 0}
+  EXC LizyMLError ErrorCode.TUNING_FAILED [TUNING_FAILED] Round 2 ended with no completed trial (no trial ran (n_trials=1, timeout=None)). The study keeps the results of earlier rounds. Check the parameter ranges, then start round 3 with tune(resume=True, space=...).
+  warnings: []
+  [after resume] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'COMPLETE', {'num_leaves': 5, 'learning_rate': 0.1}, {'num_leaves': 5, 'learning_rate': 0.1})
+  [after resume] lineage=('failed', None, [(1, 'completed', 2, 3), (2, 'failed', 1, 0)]) round_start_trials={1: 0, 2: 3}
+[run-exclusive] i432-q1a finished in 1s, exit 0

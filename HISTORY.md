@@ -18414,3 +18414,111 @@ Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` trainin
   - `not_running_distinct`。
   - static replay の bounds の出所。
 - **管理者の判断（2026-11-29、#434 issuecomment-7243565738）**: 6 件を直し（受け入れに `_tuning_history_available` の比較を足す）、loop 監視の後に新しい run で 1 round の delta check を走らせる。
+
+## H-0152: 閉じた round の後に残った WAITING の trial は、それを走らせる次の round に数える（#432）
+
+- **ステータス**: Proposed
+- **起票日**: 2026-11-29
+- **関連**: H-0122（round の記録、trial の round は番号で決める。§7.1、INV-R4）、H-0128（round の trial は round の開始の番号から数える。公開の `Tuner.tune` では enqueue した trial はその呼び出しに属する。policy 7 の開いた round の置き換え）、H-0150（`estimate_tune_memory` の `waiting_trials` と `incomplete`）、#432
+- **スコープ**:
+  - `lizyml/core/_tuning_plan.py` の `_plan_after_closed`（閉じた round の後と、H-0128 policy 7 の置き換え）が計画する新しい round の `start_trial`。
+  - `Model.tune` の書く前の拒否（`lizyml/core/_model_tuning.py`、予算の検査 `admit_budget` の隣）、テスト、BLUEPRINT（§ tune の round と resume）、CHANGELOG。
+  - 範囲の外:
+    - 開いた round（O）の WAITING の trial。今も、その round の範囲の中で正しく走る。
+    - 公開の `Tuner.tune`。study の記録を書かない。H-0128 の受け入れ 4 で、その呼び出しの境界は決まっている。
+    - `estimate_tune_memory`。WAITING の trial があれば今と同じに `incomplete` で、`waiting_trials` を返す（H-0150）。
+    - 記録の形式。round の記録の欄は変えない。
+    - この Proposal の前に誤って数えられ、すでに書かれた round の記録は書き直さない。
+
+Gate-category: state-machine
+
+### 目的（課題）
+
+`Model.tune` 自身は WAITING の trial を作らない（H-0122 で enqueue をやめた）。WAITING の trial が保存した study に入るのは外からだけで、`optuna.Study.enqueue_trial`、`study.add_trial(create_trial(state=WAITING))`、公開の `Tuner.tune(enqueue_params=...)` で `n_trials=0` か時間切れの場合などがある。LizyStudio はどれも使わない。
+
+閉じた round の後で次の round を計画するとき、`_plan_after_closed` は `start_trial` を `len(trials)` にする（`lizyml/core/_tuning_plan.py:527`）。この数は WAITING の行も含む。Optuna の `optimize` は WAITING の行を先に取り出して走らせる。その結果、次の round が走らせた trial は、番号で round を決める `round_of`（`lizyml/tuning/lineage.py:407`）によって前の round のものになる（#432）。
+
+実測（`docs/audits/2026-11-i432/`、optuna 5.0.0、LightGBM 4.7.0）:
+
+- **(a) 前の round のものになる**: round 1（n_trials=2）の後に WAITING の #2 を足し、`n_trials=1` で resume した。round 2 の `start_trial` は 3 になった。#2 は round 2 の目的関数で COMPLETE になったが round 1 のものになり、round 2 は "no trial ran" で `failed`、呼び出しは `TUNING_FAILED` になった。
+- **(b) `inconsistent` になる**: 同じ手順で `space=` に `max_depth` を足すと、#2 は `max_depth` の値を持って COMPLETE になる。それが round 1 の空間の外の名前になるので、lineage は `inconsistent` になった。以後の resume は全て `CONFIG_INVALID` になる。
+- **(c) 前の round が予算を超える**: WAITING の行が 3 つ（#2〜#4）のとき、resume のたびに 1 つずつ走る。round 1 の完了した trial の数は予算の 2 を超えて増え、round 2 と round 3 は `failed` になった。
+- **(d) 呼び出しは成功するが記録がずれる**: round 1 の目的関数の中で enqueue した行が round の後に残った場合、次の resume はそれを走らせる。round 1 の完了した trial は 2（予算 1）になり、round 2 は 2 つの予算のうち 1 つだけを数えた。呼び出しは成功する。
+
+### 実測の補足（Optuna の WAITING の行）
+
+- WAITING の行の固定値は `trial.system_attrs["fixed_params"]` にある。`trial.params` と `trial.distributions` は空である。
+- `optimize` は、固定値が空間の外でも WAITING の行を取り出して走らせる。値ごとの挙動は次のとおり。
+  - 範囲の外の数値: 警告（"Fixed parameter ... is out of range"）を出して、その値のまま COMPLETE になる。
+  - 空間に無い名前: 黙って無視する（`params` に入らない）。
+  - categorical の選択肢に無い値: `suggest_categorical` が `ValueError` を出し、`optimize` の外へ伝わる。
+  - 固定値に無い名前: 普通に sample する。
+- 公開の API では、閉じた round の終わった trial より小さい番号の WAITING の行を作れなかった。WAITING の行は常にその後ろの番号になった。
+
+### 対応方針
+
+1. **新しい round の開始**: 閉じた round の後と H-0128 policy 7 の置き換えでは、`_plan_after_closed` が新しい round の `start_trial` を決める。
+   - trial の列の末尾に続く WAITING の行（番号の大きい側から見て、WAITING が途切れずに続く部分。以下「末尾の WAITING」）があれば、その最小の番号にする。
+   - 無ければ、今と同じに `len(trials)` にする。
+   - こうすると、次の round が `optimize` で先に走らせる WAITING の行は、その round の番号の範囲 [start_k, start_{k+1}) に入る。round の記録の欄は変えない（`start_trial` の値だけが変わる）。`round_of`・`trials_of_round`・`close_round`（`lizyml/core/_tune_round_close.py:42`）・`round_trial_states`・進捗の番号（`Tuner.run` の `round_start`）は、全て同じ `start_trial` から数えるので、そのまま正しくなる。
+   - 予算より多い WAITING の行は、走らなければその round の範囲に WAITING のまま残る。次の round の計画では、それが再び末尾の WAITING になり、その round の開始になる。
+2. **書く前の拒否**: 新しい round を始める `Model.tune` の呼び出しは、study と round の記録を書く前に（H-0122 の INV-R4。予算の検査 `admit_budget` と同じ位置）、次の場合に `CONFIG_INVALID` を出す。
+   - (a) 末尾の WAITING の行の固定値（`fixed_params`）に、新しい round の実効空間に無い名前がある。または、値がその次元の外にある。
+     - 数の次元: `bool` でない `int` か有限の `float` で、`low` 以上 `high` 以下のものだけを中とする。
+     - categorical: H-0095 と同じく、型の同一性と等しさで選択肢のどれかに一致するものだけを中とする。
+     - `reason: "waiting_trial_outside_round"`。context は `trial`（番号）、`names`、`surface: "tuning.study"`。
+   - (b) 末尾の WAITING の外に WAITING の行がある（終わった trial より小さい番号）。そのような行は、どの round の範囲にも正しく入らない。
+     - `reason: "waiting_trial_unattributable"`。context は `trial`。
+   - (a) で拒否するので、次の round が空間の外の名前を持つ trial を作ることは無い。`inconsistent` は起こらない。
+   - 拒否は、走る trial の無い round（`plan.runs_optimize` が偽）では行わない。そのとき WAITING の行は走らず、今と同じに閉じる。
+   - `estimate_tune_memory` は同じ計画を通るが、この拒否は `Model.tune` の側にあるので、今と同じに `incomplete` を返す。
+3. **固定値の無い WAITING の行**（`add_trial` で作ったもの）: 固定値が無いので (a) は当たらない。全ての次元を sample する。
+
+### 互換性
+
+- **今は失敗するか記録がずれ、今後は正しくなるもの**: 閉じた round の後に末尾の WAITING を持つ study の resume。走った trial はその round のものになり、round は COMPLETE の trial で `completed` になりうる。実測の (a)〜(d) は全てこの形である。
+- **新しく拒否されるもの**: 固定値が新しい round の空間の外にある WAITING の行。
+  - 今は、範囲の外の値のまま COMPLETE になる、名前を黙って捨てる、`ValueError` で tune 全体が止まる（categorical）、のどれかだった。
+  - 拒否は書く前なので、study は変わらない。
+  - 利用者はその WAITING の行を消すか（Optuna には WAITING の行を消す公開の API が無いので、実際には新しい study を作る）、空間を合わせる。
+- **変わらないもの**:
+  - WAITING の行の無い study（LizyStudio と `Model.tune` だけの利用は全てこれ）。
+  - 開いた round。
+  - `Tuner.tune`、`estimate_tune_memory`、記録の形式、保存した model。
+  - すでに書かれた round の記録。この Proposal の前に、誤って数えた round は直さない。
+
+### 代替案
+
+- **書く前に拒否する**（WAITING の行があれば新しい round を始めない）: 規則は単純である。ただし、Optuna には WAITING の行を消す公開の API が無いので、その study は続けられない。管理者の判断（#432 issuecomment-7243761895）で採らない。
+- **WAITING の行を FAIL にしてから始める**（H-0128 が RUNNING を FAIL にするのと同じ）: 外から入れた試行は走らず、storage への書き込みが増える。採らない。
+- **trial ごとに round の属性を書く**: H-0122 §7.1 が「写しを持つと食い違いの扱いが要る」として禁じている。採らない。
+
+### 受け入れ基準（テスト観点）
+
+1. **実測の (a)**: round 2 の `start_trial == 2`。#2 は round 2 に属し（`round_of`）、呼び出しは成功し、lineage は `completed` で round 2 の完了した trial は 1 である。
+2. **実測の (b)**: `space=` で `max_depth` を足しても、#2 は round 2 に属し、lineage は `inconsistent` にならない。
+3. **実測の (c)**: WAITING が 3 つ、`n_trials=1` で、round 2 は #2 から始まり #2 を走らせる。次の resume の round 3 は #3 から始まる。round 1 の完了した trial は 2 のままである。
+4. **H-0128 policy 7 の置き換え**: COMPLETE の無い開いた round を、末尾の WAITING を持ったまま `space=` で置き換えると、新しい round はその WAITING の最小の番号から始まる。
+5. **拒否**（どれも `CONFIG_INVALID`。`snapshot_study`（`tests/test_tuning/_resume_helpers.py:93`）が呼ぶ前と同じで、何も学習しない）:
+   - (a) `reason: "waiting_trial_outside_round"` になるもの:
+     - 範囲の外の数値の固定値。
+     - 空間に無い名前。
+     - 選択肢に無い categorical の値。
+     - `bool` の固定値を数の次元に入れたもの。
+   - (b) `reason: "waiting_trial_unattributable"` になるもの: storage の API で、終わった trial より小さい番号に WAITING の行を作った study。
+6. **変わらないこと**:
+   - WAITING の無い study の resume は、`start_trial == len(trials)` のままである。
+   - 走る trial の無い round は、WAITING があっても今と同じに閉じる。
+   - `estimate_tune_memory` は WAITING があれば `incomplete` で、`waiting_trials` を返す（H-0150 のテストがそのまま通る）。
+7. **落ちるべき例**: 受け入れ 1〜3・5 は、今の code で失敗する（実測の (a)〜(c)）。
+
+Firing rate: 0/193 of the closed-round plannings (`_plan_after_closed` calls) while replaying the 13 test directories would refuse; 2/193 had a trailing WAITING row (both in tests/test_core/test_h0150_estimate_tune_memory.py, one row #2 in a 3-row study), and none had a WAITING row outside the trailing block; Model.tune and LizyStudio create no WAITING row (the only producer in lizyml/ is Tuner.tune(enqueue_params=...) at lizyml/tuning/tuner.py:388); measured with docs/audits/2026-11-i432/firing_plugin.py on 9b638fd
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 計画が閉じた round の後か H-0128 policy 7 の置き換え（`_plan_after_closed`） | no | in headline（replay の 193 回の呼び出し） | — | — |
+| 2. 末尾の WAITING がある | no | in headline（2 回。どちらも H-0150 の見積もりのテスト） | — | — |
+| 3. 固定値が新しい round の空間の外（拒否の (a)） | no | in headline（0 回） | — | — |
+| 4. 末尾の外の WAITING（拒否の (b)） | no | in headline（0 回。公開の API では作れなかった） | — | — |
+
+（条件は study の trial の状態と固定値、round の計画の空間だけで決まり、機械によらない。）

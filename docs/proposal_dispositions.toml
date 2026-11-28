@@ -619,6 +619,10 @@ anchors = ["estimate_memory", "estimate_tune_memory", "memory_budget_bytes", "Me
 disposition = "pending"
 reason = "Proposed (#434): BLUEPRINT is updated by the implementation PR"
 
+[proposals."H-0152"]
+disposition = "pending"
+reason = "Proposed (#432): BLUEPRINT is updated by the implementation PR"
+
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.
 
