@@ -5,6 +5,52 @@ release from v0.5.0 onward.
 
 ---
 
+## v0.23.0
+
+No action is needed for ordinary use. Every change is additive, or it fixes a
+failure. Saved models, exported projects and the stored study format are
+unchanged.
+
+### New memory estimates and an opt-in tune memory budget (H-0150)
+
+- `Model.estimate_memory` and `Model.estimate_tune_memory` are new and change
+  nothing when called ([#423](https://github.com/nbx-liz/LizyML/issues/423)).
+- `Model.tune(memory_budget_bytes=...)` is opt-in. With the default `None`,
+  tune behaves as in v0.22. A budget must be an `int` from 1 to `2**63 - 1`.
+  Anything else is refused with `CONFIG_INVALID`
+  (`reason: "invalid_memory_budget"`).
+- A custom estimator provider needs the new optional capabilities only to use
+  these features:
+  - `MemoryEstimateProvider` for the estimates;
+  - `MemoryEstimateProvider` and `TrialDeviceProvider` for the budget.
+
+  Without them, those calls raise `CONFIG_INVALID`
+  (`reason: "memory_estimate_unsupported"`), and everything else works as
+  before.
+- **Internal monkeypatch paths moved.** Tests that patch `build_splitter` for
+  `tune` must patch `lizyml.core._tune_planning.build_splitter`. A patched
+  `get_provider` must cover both `lizyml.core._tune_planning` and
+  `lizyml.core._model_tuning`.
+
+### `DESERIALIZATION_FAILED` names the file (#435)
+
+When `Model.load` cannot unpickle `fit_result.pkl`, `refit_model.pkl` or
+`analysis_context.pkl`, the error's `context` now also holds:
+
+- `file`, the bare file name;
+- `reason: "unreadable_pickle"`.
+
+A required artifact that is listed but missing also gets `file` and
+`reason: "missing_artifact"` in its `context`. `path`, `cause` and the message
+text are unchanged. A caller that matched the message prefix can match on
+`context["file"]` instead.
+
+### A large `max_depth` no longer overflows (#433)
+
+`auto_num_leaves` with `max_depth` of 1024 or more used to raise a bare
+`OverflowError`. It now derives the capped value (131072). Every depth that
+worked before derives the same value.
+
 ## v0.22.0
 
 ### Seeded tunes sample with multivariate TPE under every Optuna version (H-0149)
