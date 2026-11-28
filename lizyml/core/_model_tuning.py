@@ -18,45 +18,38 @@ refused call changes neither the study nor the Model (INV-R4).
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from lizyml.core._feature_name_check import check_feature_names_for_training
 from lizyml.core._model_factories import (
-    build_splitter,
     get_outer_n_splits,
     get_provider,
-    overlay_params,
 )
-from lizyml.core._model_metrics import _DEFAULT_METRICS
 from lizyml.core._model_state import TuningState
 from lizyml.core._resource_warning import WarningLatch, check_resources
+from lizyml.core._tune_budget import (
+    TuneBudget,
+    admit_budget,
+    build_trial,
+    validate_budget_value,
+)
+from lizyml.core._tune_round_close import close_round
+from lizyml.core._tune_support import (
+    _first_metric,
+    _restored_on_failure,
+    _trial_errors,
+    components_builder,
+)
 from lizyml.core._tuning_admission import (
-    check_round_space,
-    check_space_names,
-    parse_config_space,
-    parse_space_arg,
-    refuse_space_on_create,
     validate_tune_args,
 )
 from lizyml.core._tuning_identity import summarise_frame
-from lizyml.core._tuning_plan import RoundPlan, plan_round
+from lizyml.core._tuning_plan import RoundPlan
 from lizyml.core._tuning_restore import (
     read_restorable,
-    refuse_study_smart_values,
 )
-from lizyml.core._tuning_resume import (
-    judge_existing,
-    locate_study,
-    objective_identity,
-    refuse_state,
-    resolve_call_row,
-    round_record_payload,
-    study_record_payload,
-)
-from lizyml.core._tuning_space import SPACE_ARG, admit_space_routes, space_summary
+from lizyml.core._tuning_space import space_summary
 from lizyml.core._tuning_validation import resolve_tuning_direction
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.logging import generate_run_id, get_logger
@@ -68,14 +61,11 @@ from lizyml.core.types.tuning_result import (
     TuningResult,
 )
 from lizyml.data.fingerprint import compute as fp_compute
-from lizyml.estimators.provider import TrialErrorProvider
 from lizyml.evaluation.evaluator import Evaluator
-from lizyml.metrics.registry import parse_metric_entry
 from lizyml.training.cv_trainer import CVTrainer
 from lizyml.tuning import tuner as _tuner
 from lizyml.tuning.lineage import (
     STUDY_KEY,
-    Lineage,
     StoredRoundEnd,
     classify_study,
     encode_round_end,
@@ -83,9 +73,8 @@ from lizyml.tuning.lineage import (
     round_key,
 )
 from lizyml.tuning.rounds import assemble_tuning_result, recorded_trial_params
-from lizyml.tuning.search_space import split_by_category, suggest_params
+from lizyml.tuning.search_space import suggest_params
 from lizyml.tuning.study_lineage import require_stored_study_args
-from lizyml.tuning.trial_failure import round_trial_states, states_text
 from lizyml.tuning.tuner import Tuner
 
 if TYPE_CHECKING:
@@ -96,6 +85,7 @@ if TYPE_CHECKING:
     from optuna.storages import BaseStorage
 
     from lizyml.config.schema import LizyMLConfig
+    from lizyml.core._tune_planning import TunePlan
     from lizyml.core.types.artifacts import DataFingerprint
     from lizyml.core.types.search_dim import SearchDim
     from lizyml.data.dataframe_builder import DataFrameComponents
@@ -103,37 +93,6 @@ if TYPE_CHECKING:
     from lizyml.splitters.base import BaseSplitter
 
 _log = get_logger("model")
-
-
-@contextmanager
-def _restored_on_failure(obj: object, fields: tuple[str, ...]) -> Iterator[None]:
-    """Put *fields* of *obj* back if the block leaves by any exception.
-
-    ``BaseException`` included: a process dying inside the trials must not
-    leave the Model pointing at the failed call's run directory or provider.
-    """
-    saved = [(name, getattr(obj, name)) for name in fields]
-    try:
-        yield
-    except BaseException:
-        for name, value in saved:
-            setattr(obj, name, value)
-        raise
-
-
-def _first_metric(cfg: LizyMLConfig) -> tuple[str | dict[str, Any], str]:
-    """The first metric's config entry and name: what tuning optimises."""
-    first_entry = (cfg.evaluation.metrics or _DEFAULT_METRICS[cfg.task])[0]
-    metric_name, _ = parse_metric_entry(first_entry)
-    return first_entry, metric_name
-
-
-def _trial_errors(provider: Any) -> tuple[type[Exception], ...]:
-    """The provider's ``trial_errors()`` when it has the optional
-    :class:`TrialErrorProvider` capability, else none (H-0128)."""
-    if isinstance(provider, TrialErrorProvider):
-        return provider.trial_errors()
-    return ()
 
 
 def _interrupted(plan: RoundPlan) -> int:
@@ -188,6 +147,19 @@ class ModelTuningMixin:
 
         def _ensure_run_dir(self, run_id: str) -> None: ...
 
+        def _plan_tune(
+            self,
+            data: pd.DataFrame | None,
+            *,
+            resume: bool,
+            n_trials: int | None,
+            expand_boundary: bool | None,
+            boundary_threshold: float,
+            storage: str | BaseStorage | None,
+            study_name: str | None,
+            space: Mapping[str, Any] | None,
+        ) -> TunePlan: ...
+
         def _build_train_components(
             self,
             X: pd.DataFrame,
@@ -213,6 +185,7 @@ class ModelTuningMixin:
         storage: str | BaseStorage | None = None,
         study_name: str | None = None,
         space: Mapping[str, Any] | None = None,
+        memory_budget_bytes: int | None = None,
     ) -> TuningResult:
         """Run one round of hyperparameter search with optuna (H-0068, H-0072,
         H-0122).
@@ -261,6 +234,23 @@ class ModelTuningMixin:
                 declaration changes is not expanded this round; its
                 distribution kind, ``log`` and choices cannot change within a
                 study. An open round only accepts its recorded space.
+            memory_budget_bytes: Opt-in cap on the extra CPU memory of one
+                trial (H-0150). ``None`` (default) changes nothing. An
+                ``int`` from 1 to ``2**63 - 1`` refuses, before it trains,
+                each trial whose estimate is over it (equal passes), whose
+                assessment raises, or whose finalized device is not the
+                CPU; the trial is
+                recorded FAIL (``event='tune.trial.memory_refused'`` is
+                logged, and the trial error carries, its ``reason`` and the
+                budget). It is compared with the estimate of extra CPU
+                memory, not the process's resident set. It is per call:
+                never stored, and it may change on resume. A round that can
+                reach a non-CPU device, a provider without the memory and
+                device capabilities, or one that cannot estimate the adapter
+                built at a candidate point of the round's envelope, is refused
+                before any write (a foreign adapter at another sampled point
+                refuses that trial); a round that runs no trial closes as
+                without a budget.
 
         Returns:
             :class:`~lizyml.core.types.tuning_result.TuningResult` with
@@ -286,141 +276,51 @@ class ModelTuningMixin:
             LizyMLError with TUNING_FAILED on study failure, ``resume=True``
                 with neither a held study nor a storage, or a round none of
                 whose own trials completed (H-0128; context ``trial_states``
-                and, when known, ``first_error``).
+                and, when known, ``first_error``; ``memory_refused_this_call``
+                and ``memory_budget_bytes`` describe this call only, so a
+                resumed round whose earlier trials were all refused reports 0).
+            LizyMLError with CONFIG_INVALID for a ``memory_budget_bytes``
+                that is not ``None`` or an ``int`` from 1 to ``2**63 - 1``, a
+                budgeted round that runs trials but whose provider lacks
+                ``MemoryEstimateProvider`` or ``TrialDeviceProvider`` (a
+                callable ``finalized_device``), cannot
+                estimate the adapter of a candidate point, or whose device
+                may not be the CPU.
         """
         cfg = self._cfg
-        # --- Phase A: arguments (no I/O) --------------------------------------
-        validate_tune_args(
-            cfg,
-            boundary_threshold=boundary_threshold,
-            storage=storage,
-            study_name=study_name,
-        )
-        # The config space's format before anything reads a raw spec (H-0123).
-        parse_config_space(cfg)
-        # `space=` before the call matrix: an argument error wins over the
-        # row-8 TUNING_FAILED, and a `resume=False` call is refused before any
-        # storage is contacted (H-0122 design D-c).
-        space_plain, space_dims = (
-            parse_space_arg(space) if space is not None else (None, None)
-        )
-        refuse_space_on_create(space is not None, resume=resume)
-        direction = resolve_tuning_direction(cfg)
-        # Read with getattr: a Model pickled before H-0122 lacks the fields;
-        # its study has no record either, so it reaches state L and is refused.
-        held_storage = getattr(self, "_tuning_storage", None)
-        held_name = getattr(self, "_tuning_study_name", None)
-        resolve_call_row(
+        budget = TuneBudget(validate_budget_value(memory_budget_bytes))
+        # --- Phases A-D: arguments, data, locate and judge the study, plan -----
+        # Shared with `Model.estimate_tune_memory` (H-0150 policy 4); they only
+        # read, and every refusal of the call is raised in them (INV-R4).
+        ctx = self._plan_tune(
+            data,
             resume=resume,
-            has_study=self._study is not None,
-            storage=storage,
-            study_name=study_name,
-            remembered_storage=held_storage,
-            remembered_name=held_name,
-            round_number=self._round_number,
-            remembered_known=hasattr(self, "_tuning_storage"),
-        )
-        _tuner.require_optuna()
-
-        # --- Phase B: data (per-call transients only) --------------------------
-        # Summarised as loaded, before the builder casts or sorts anything, so
-        # every route (argument, constructor, data.path) is judged by content.
-        raw = self._load_data(data)
-        current_data = summarise_frame(raw)
-        X, y, groups, _components = self._prepare_training_data(raw)
-        del _components
-        provider = get_provider(cfg.model)
-        # H-0148: before the study is read or written and before any trial.
-        check_feature_names_for_training(provider, X)
-        n_classes = int(y.nunique()) if cfg.task == "multiclass" else None
-        splitter = build_splitter(
-            cfg,
-            block_values=self._block_values,
-            task=cfg.task,
-            seed=cfg.training.seed,
-        )
-
-        # --- Phase C: locate and judge the study (reads only) -----------------
-        target = locate_study(
-            resume=resume,
-            current_study=self._study,
-            storage=storage,
-            study_name=study_name,
-            seed=cfg.training.seed,
-        )
-        shown_name = held_name if target.kind == "continue" else study_name
-        lineage: Lineage | None = None
-        trials: list[Any] = []
-        if target.study is not None:
-            trials = list(target.study.trials)
-            lineage = classify_study(target.study.user_attrs, trials)
-            refuse_state(lineage, shown_name, len(trials))
-        refuse_space_on_create(
-            space is not None,
-            resume=resume,
-            target_kind=target.kind,
-            state=lineage.state if lineage is not None else None,
-        )
-        identity, versions, current_fixed = objective_identity(
-            cfg, current_data, provider, direction
-        )
-        if lineage is not None:
-            judge_existing(
-                target.study,
-                lineage,
-                cfg,
-                identity=identity,
-                versions=versions,
-                direction=direction,
-                study_name=shown_name,
-            )
-        recorded = lineage.study if lineage is not None else None
-
-        # --- Phase D: plan the round (pure; the remaining refusals) ------------
-        # The study's `fixed` wins over the Model field (§5.3). Its value is the
-        # one the record's `config.fixed` element digests (`decode_study`
-        # refuses it otherwise), and identity proved that element equal to
-        # this call's -- so it equals the recomputed value up to the
-        # identity's canonical form (a list and a tuple are the same).
-        fixed = dict(recorded.fixed) if recorded is not None else current_fixed
-        check_space_names(provider, cfg)
-        if space_dims is not None:
-            assert lineage is not None  # noqa: S101 -- C-s1 refused E / N / U3
-            # The category rule first (4.1b), so a smart or training dimension
-            # re-declared as `model` is told so, not "unknown parameter".
-            admit_space_routes(space_dims, lineage.routes, provider)
-            check_space_names(provider, cfg, space=space_plain, surface=SPACE_ARG)
-        base_model_params, base_smart_params = self._merge_params(
-            provider, tuning_fixed_params=fixed, include_tuning_result=False
-        )
-        plan = plan_round(
-            cfg,
-            provider,
-            lineage=lineage,
-            trials=trials,
-            study=target.study,
-            fixed=fixed,
-            base_smart=base_smart_params,
             n_trials=n_trials,
             expand_boundary=expand_boundary,
             boundary_threshold=boundary_threshold,
-            space_dims=space_dims,
+            storage=storage,
+            study_name=study_name,
+            space=space,
         )
-        check_round_space(cfg, plan, provider, base_model_params, base_smart_params)
-        refuse_study_smart_values(lineage, trials, provider, cfg.task, shown_name)
-        study_payload = (
-            study_record_payload(
-                cfg,
-                identity=identity,
-                direction=direction,
-                versions=versions,
-                fixed=fixed,
+        direction, provider, splitter = ctx.direction, ctx.provider, ctx.splitter
+        X, y, groups, n_classes = ctx.X, ctx.y, ctx.groups, ctx.n_classes
+        target, lineage, plan = ctx.target, ctx.lineage, ctx.plan
+        base_model_params = ctx.base_model_params
+        base_smart_params = ctx.base_smart_params
+        study_payload, round_payload = ctx.study_payload, ctx.round_payload
+        held_storage, held_name = ctx.held_storage, ctx.held_name
+        if budget.limit is not None:  # before any write (policy 5, 6a)
+            admit_budget(
+                provider,
+                runs_optimize=plan.runs_optimize,
+                dims=plan.effective,
+                fixed=dict(plan.fixed),
+                base_model_params=base_model_params,
+                base_smart_params=base_smart_params,
+                n_boosters=get_outer_n_splits(cfg),
+                build_components=components_builder(self, X, y, provider),
+                X=X,
             )
-            if lineage is None or lineage.state == "uninitialized"
-            else None
-        )
-        round_payload = round_record_payload(plan) if plan.kind != "open" else None
-        # INV-R4: nothing above writes, and nothing below refuses.
 
         # --- Phase E: writes, in the §7.1 order --------------------------------
         # A tune that fails -- an exception, a dying process, or a round that
@@ -446,6 +346,7 @@ class ModelTuningMixin:
                 evaluator=Evaluator(task=cfg.task),
                 first_entry=first_entry,
                 metric_name=metric_name,
+                budget=budget,
             )
             _log.info(
                 "event='tune.start' task=%s resume=%s round=%d plan=%s n_trials=%d",
@@ -517,7 +418,9 @@ class ModelTuningMixin:
                     plan.run_n_trials,
                     plan.run_timeout,
                 )
-            self._close_round(study, plan, first_error=tuner.first_error)  # (4)
+            self._close_round(
+                study, plan, first_error=tuner.first_error, budget=budget
+            )  # (4)
 
             # --- Phase F: assemble from the lineage (the commit follows) ---------
             final_trials = study.trials
@@ -684,6 +587,17 @@ class ModelTuningMixin:
 
     # --- tune() helpers (#114 — split god method) -------------------------------
 
+    def _tune_splitter(self, build: Callable[..., BaseSplitter]) -> BaseSplitter:
+        """The outer splitter of a tune call; *build* is ``build_splitter``.
+
+        Called from here, so the H-0013 kfold warning (``stacklevel=2``) names
+        this module as it did before the planning moved out (H-0150).
+        """
+        cfg = self._cfg
+        return build(
+            cfg, block_values=self._block_values, task=cfg.task, seed=cfg.training.seed
+        )
+
     def _build_tune_objective(
         self,
         *,
@@ -702,6 +616,7 @@ class ModelTuningMixin:
         evaluator: Evaluator,
         first_entry: str | dict[str, Any],
         metric_name: str,
+        budget: TuneBudget | None = None,
     ) -> Callable[[Any], float]:
         """Return the optuna objective closure used by ``Tuner``.
 
@@ -715,39 +630,34 @@ class ModelTuningMixin:
         # H-0140: one warning per tune() call (this closure is built once per
         # call); the later trials that fire are logged.
         latch = WarningLatch()
+        limits = budget if budget is not None else TuneBudget()
         n_folds = get_outer_n_splits(cfg)
 
         def objective(trial: Any) -> float:
             trial_params = suggest_params(trial, space)
-            model_p, smart_p, training_p = split_by_category(trial_params, space)
-
-            # Overlaid by identity, the same way `_merge_params` overlays its
-            # three layers. A plain dict merge keeps both spellings: a config
-            # `learning_rate` and a search dimension named `eta` are one
-            # parameter to LightGBM, which then prefers the canonical name --
-            # so the trials trained at the config's value while the study
-            # recorded the trial's, and the fit afterwards used the recorded
-            # one. Tuning selected a model it had never evaluated (H-0094,
-            # review round 11). This is the fourth seam; the other three were
-            # made identity-aware in round 3.
-            merged_model = overlay_params(provider, base_model_params, fixed)
-            merged_model = overlay_params(provider, merged_model, model_p)
-            merged_smart = {**base_smart_params, **smart_p}
-
-            tc = self._build_train_components(
-                X,
-                y,
-                provider=provider,
-                model_params=merged_model,
-                smart_params=merged_smart,
-                training_overrides=training_p,
+            # The trial's parameters (`trial_inputs`, shared with the memory
+            # estimates) and components, built once. With a budget the device
+            # and the estimate are read from these components, and the trial
+            # is refused before it trains (H-0150 policy 5, 6 (b)).
+            built = build_trial(
+                limits,
+                provider,
+                space,
+                trial_params,
+                base_model_params=base_model_params,
+                base_smart_params=base_smart_params,
+                fixed=fixed,
+                n_boosters=n_folds,
+                build_components=components_builder(self, X, y, provider),
+                X=X,
             )
+            tc = built.components
             # Before the trial trains; its outer folds are kept alive together.
             check_resources(
                 provider,
                 tc,
                 X,
-                merged_smart,
+                built.smart,
                 n_boosters=n_folds,
                 stacklevel=2,
                 latch=latch,
@@ -805,61 +715,20 @@ class ModelTuningMixin:
         )
 
     def _close_round(
-        self, study: Any, plan: RoundPlan, *, first_error: str | None = None
+        self,
+        study: Any,
+        plan: RoundPlan,
+        *,
+        first_error: str | None = None,
+        budget: TuneBudget | None = None,
     ) -> None:
-        """Write ``lizyml:round:<k>:end`` (write position 4).
-
-        ``completed`` when **the round** holds a COMPLETE trial (its trials
-        are numbered from ``plan.start_trial``), else ``failed`` followed by
-        ``TUNING_FAILED`` (H-0128 policy 1; H-0122 §7.1 looked at the whole
-        study). The Model is left unchanged, and the next ``resume=True``
-        starts a new round. The error reports the round's trial states and,
-        when this call saw one, the first objective error (policy 2).
-        """
-        trials = study.trials
-        complete = any(
-            t.state.name == "COMPLETE" and t.number >= plan.start_trial for t in trials
-        )
-        ended_at = datetime.now(tz=timezone.utc).isoformat()
-        end = (
-            StoredRoundEnd("completed", float(study.best_value), ended_at)
-            if complete
-            else StoredRoundEnd("failed", None, ended_at)
-        )
-        _tuner.write_study_attr(
-            study, end_key(plan.round_number), encode_round_end(end)
-        )
-        if complete:
-            return
-        k = plan.round_number
-        states = round_trial_states(
-            trials, plan.start_trial, interrupted=_interrupted(plan)
-        )
-        first = f" First error: {first_error}." if first_error else ""
-        earlier = (
-            " The study keeps the results of earlier rounds."
-            if any(t.state.name == "COMPLETE" for t in trials)
-            else ""
-        )
-        context: dict[str, Any] = {
-            "round": k,
-            "n_trials": plan.budget_n_trials,
-            "status": "failed",
-            "trial_states": states,
-        }
-        if first_error:
-            context["first_error"] = first_error
-        raise LizyMLError(
-            code=ErrorCode.TUNING_FAILED,
-            user_message=(
-                f"Round {k} ended with no completed trial ("
-                + states_text(
-                    states, n_trials=plan.budget_n_trials, timeout=plan.budget_timeout
-                )
-                + f").{first}{earlier} Check the parameter ranges, then start "
-                f"round {k + 1} with tune(resume=True, space=...)."
-            ),
-            context=context,
+        """Write the round end record (write position 4); see ``close_round``."""
+        close_round(
+            study,
+            plan,
+            first_error=first_error,
+            budget=budget,
+            interrupted=_interrupted(plan),
         )
 
     def _get_tuning_state(self, method: str) -> TuningState:

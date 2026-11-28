@@ -17809,3 +17809,437 @@ Firing rate: 16/16 of the Optuna versions measured in the admitted range (every 
 - **CI**（`89dde4d`）: 27 件すべて合格。latest-deps は Optuna 5.1.0 を解決して 23978 passed、lowest-direct は Optuna 3.1.0・NumPy 1.24.0 で 24373 passed、windows の smoke はこのテストのファイルを集めて 971 passed。
 - **マージ**: PR #424 を develop に squash merge（`bfab4cf`、2026-11-20）。#419 は手で close した。Codex が作った PR の記録は nbx-liz/lizy-harness#357（issuecomment-7028059568、訂正 -7028100849）。
 - **リリース**: v0.22.0（管理者の判断、#419 issuecomment-7028310703。Optuna 4.x 以前の利用者の列が変わるので minor を上げる。LizyStudio は `lizyml<0.22` なので、上限を手で上げるまで入らない）。
+
+## H-0150: fit と tune のメモリの見積もりを公開し、tune に opt-in のメモリの予算を足す（#423、LizyStudio#729）
+
+- **ステータス**: Accepted
+- **起票日**: 2026-11-27
+- **決定日**: 2026-11-27
+- **関連**: H-0140（学習の前の警告と見積もりの式）、H-0128（round に COMPLETE が無ければ `TUNING_FAILED`）、H-0122（study の記録）、H-0068（round と境界の拡張）、#423、LizyStudio#729（Studio の守り。予算の既定 4 GiB、P-0118）
+- **スコープ**:
+  - `Model.estimate_memory`・`Model.estimate_tune_memory` の追加、`Model.tune` の引数 `memory_budget_bytes`、公開の型（`core/types`）、provider の任意の capability、BLUEPRINT（公開 API・tune の節）、CHANGELOG、`docs/proposal_dispositions.toml`、テスト
+  - 範囲の外: `Model.fit` の予算（管理者の判断 1）、見積もりの式と係数の変更（H-0140 のまま）、Config の項目の追加、生成コード（`export_code`）、isotonic の校正の見積もり、GPU の見積もり、LizyStudio の変更
+
+Gate-category: none
+
+### 目的（課題）
+
+LizyStudio は、学習のメモリが予算を超える Fit と Tune を、LightGBM が確保する前に拒否したい（LizyStudio#729）。見積もり自体は H-0140 の `memory_check.assess`（`lizyml/estimators/lgbm/memory_check.py`）にあるが、公開の API はそれを返さない。`provider.resource_warning` は閾値（16384 葉以上か 1 GiB 以上）に当たったときに文を返すだけで、`Model.fit` と `Model.tune` はそれを `UserWarning` にするだけである。呼び出し側が自分の予算で判定するには、確定したパラメーター（別名、`num_class`、`linear_tree`）、round 数、bin（`max_bin`・`max_bin_by_feature`・広げる入力）、booster の数を LizyML の外で組み立て直すしかなく、LizyStudio の Proposal の Codex の批評は、組み立て直しが少なく見積もる 5 つの到達できる場合を見つけた。
+
+もう 1 つ、Studio がジョブの開始前に確かめられない trial がある。境界の拡張（`expand_boundary`）で広がった範囲の trial と、resume した study の記録した範囲の trial である。これには tune の中で trial を拒否する仕組みが要る。H-0140 はこの予算を検討して先送りした（H-0140 の代替案）。#423 はその判断を求めている。
+
+### 管理者の判断（2026-11-26。#423 issuecomment-7193622211 に記録）
+
+1. **予算は tune だけ**に入れる。`Model.tune` の実行時の引数とし、Config には入れない。予算を超える trial は学習せずに失敗として記録し、round に COMPLETE の trial が無ければ H-0128 どおり `TUNING_FAILED` にする。`Model.fit` には予算を付けない（呼び出し側は公開の見積もりで先に確かめる）。予算が無いときは今と同じに振る舞う。
+2. **1 つの Proposal**で、fit の見積もり、tune の見積もり（complete / incomplete の状態つき）、予算を扱う。
+
+### 実測（2026-11-27、develop `fc113c9`、Python 3.12.3、LightGBM 4.7.0、Optuna 5.0.0、machine V）
+
+スクリプトと出力は `docs/audits/2026-11-i423/` に置く。
+
+- **予算が働く率**（`budget_census.py`）: 同梱のチュートリアルのデータ 3 つで、既定の探索空間・5 fold・`auto_num_leaves: true` の tune を 300 trial ずつ走らせた。trial ごとの `check_resources` を、本物の見積もり（`finalized` → `feature_bins` → `assess`）を記録して学習の前に trial を失敗させるものに差し替えた。COMPLETE の trial が無いので TPE は startup と同じく無作為に引き、母集団は既定の空間の各次元の設定した分布（`learning_rate` は対数一様、ほかは一様）からの無作為な抽出になる。データは `pandas.read_csv` が返すままの形（object の列。アップロードが `Model.tune` に届く形、`--as-read`）と、カテゴリの列を先に `category` にした形の両方で走らせ、900 の trial の記録が完全に一致した（`census.json`・`census-as-read.json`。LizyML の `DataFrameBuilder` が object と string の列を自分で `category` にするため）。
+
+  | データ | task | 行・特徴量 | 最大 | 1 GiB 超 | 2 GiB 超 | 4 GiB 超 | 8 GiB 超 |
+  |---|---|---|---|---|---|---|---|
+  | credit-g | binary | 1000・20 | 2.54 GiB | 27/300 | 3/300 | 0/300 | 0/300 |
+  | vehicle | multiclass | 846・18 | 12.82 GiB | 84/300 | 52/300 | 24/300 | 10/300 |
+  | diamonds | regression | 53940・9 | 3.30 GiB | 27/300 | 10/300 | 0/300 | 0/300 |
+
+- **TPE は FAIL の trial から学ばない**（ソースを読んだ結果。Optuna 5.0.0 だけで、3.1〜4.x は読んでいない）: Optuna 5.0.0 の `optuna/samplers/_tpe/sampler.py` は、分布を作るときに COMPLETE と PRUNED の trial だけを読む（499 行・514 行）。予算で拒否した trial は `n_trials` を使い、sampler には何も教えない。
+- **拒否を trial ごとに読める場所が無い**: `lizyml/` の中で trial の `user_attrs` を読む所は無く（`grep`）、Studio が study を読む `read_study_lineage` の `StudyLineage` は trial を返さない（`lizyml/tuning/study_lineage.py`）。trial の `user_attrs` に理由を書いても、読む側が無い（DC4）。
+- **tune で学習する所は trial ごとに 1 か所**: `lizyml/core/_model_tuning.py` の `check_resources` の直後の `CVTrainer`。`lizyml/tuning/tuner.py` の `study.tell(..., FAIL)` は落ちたプロセスが残した RUNNING の trial を閉じるだけで、学習しない。
+
+Firing rate: unmeasurable before implementation (the argument does not exist yet, so no recorded tune has passed a budget and the first conjunct has no history to replay; measurable when LizyStudio P-0118 passes its 4 GiB default on real Studio tunes and the tune.trial.memory_refused log events are counted against all trials)
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. `memory_budget_bytes` が渡されている | no | not measured: 引数がまだ無く、渡した tune の記録が無い。LizyStudio は P-0118 で全ての tune に 4 GiB の既定値を渡す予定（LizyStudio#729） | — | — |
+| 2. trial の見積もりが予算を超える | no | measured separately: 24/900 of default-space tune trials on the three vendored tutorial datasets at 4 GiB (binary 0/300, multiclass 24/300, regression 0/300), by `budget_census.py` replaying `Model.tune` with the per-trial check replaced by the real H-0140 assessment and no training | — | — |
+
+### 対応方針（提案）
+
+1. **公開の型**（`lizyml/core/types/memory_estimate.py`、`lizyml.core.types` から公開）:
+   - `MemoryEstimate`（frozen dataclass）: `num_leaves`、`cause`（`"derived"`・`"explicit"`・`"default"`）、`max_depth`、`estimate_bytes`、`n_boosters`。H-0140 の `MemoryAssessment` と同じ意味で、`MemoryAssessment` は内部の型のまま、provider がこの型に写す。
+   - `TuneMemoryEstimate`（frozen dataclass）: `status`（`"complete"`・`"incomplete"`）、`envelope`（`MemoryEstimate | None`。評価できた候補の点の見積もりの最大）、`unresolved`（上限を決められなかった次元の名前の tuple。device を決められないときは `device_type`）、`waiting_trials`（対象の study の WAITING の trial の数）、`round`（見積もった round の番号）、`n_candidates`（評価した点の数）、`failures`（評価が例外になった点の例外の型と文の tuple）。`status` は、`unresolved` と `failures` が空で、次の round が trial を走らせるときに `waiting_trials` が 0 であるときだけ `"complete"` である。その round で走る trial が無いとき（開いた round の残りが 0 など）は、WAITING の trial や CPU でない device があっても `status="complete"`、`envelope=None`、`n_candidates=0` である（計画の直後にこの場合を返し、device の判定も候補の評価もしない）。
+2. **provider の任意の capability**（`lizyml/estimators/provider.py`）: `MemoryEstimateProvider` に `estimate_memory(*, estimator_factory, X, smart_params, n_boosters) -> MemoryEstimate` と `memory_role(name) -> Literal["increasing", "choices", "none"] | None` を置く。LightGBM の知識（別名、`max_depth` が 0 以下なら 131072 を基にすること、bin の数え方）は provider に閉じる。LightGBM の provider は H-0140 の `finalized`・`feature_bins`・`assess` をそのまま使い、`resource_warning` も同じ評価を通す（警告と見積もりが分かれない、DC3）。
+3. **`Model.estimate_memory(data=None, params=None) -> MemoryEstimate`**: `Model.fit(data=..., params=...)` が学習の前に計算する評価と同じ値を返す。同じ確定したパラメーター、`booster` は outer fold 数 + 1、同じ特徴量の bin。fit の前処理のうち評価の入力を作る部分を 1 つの関数にまとめ、`fit` と `estimate_memory` の両方がそれを呼ぶ。学習しない（`lgb.train` も `lgb.Dataset` も呼ばない）。Model の状態（fit 結果、tune 結果）を変えない。provider が `MemoryEstimateProvider` でないか、見積もれない adapter（LightGBM でない）なら `CONFIG_INVALID`（context に `reason: "memory_estimate_unsupported"`）を出し、`None` や 0 を返さない（DC1）。`estimate_tune_memory` も同じ。
+4. **`Model.estimate_tune_memory(data=None, *, resume=False, n_trials=None, expand_boundary=None, boundary_threshold=0.05, storage=None, study_name=None, space=None) -> TuneMemoryEstimate`**: 同じ引数の `Model.tune` が次に走らせる round を、tune と同じ計画の関数（`plan_round`）で決め、その round の有効な範囲（引き継いだ範囲、拡張した範囲、開いた round の記録した範囲を含む）で包絡を計算する。
+   - **`complete` の約束**: `complete` の包絡は、study がその間に変わらないとき、次の round の有効な範囲から sample される通常の CPU の trial の H-0140 の見積もりを上から抑える。WAITING の trial、範囲の外の値、CPU でない device の trial は約束に入らない。sampler がどの点を引くかは約束しない。
+   - **包絡の作り方**: その round の各次元を provider の `memory_role` で分ける。数値の `"increasing"`（見積もりがその値について減らない次元。`n_estimators` と別名、`num_leaves`、`max_bin`、`num_leaves_ratio`、`max_depth`）は端の 2 点を候補にし、`max_depth` は範囲が 0 以下を含むとき 0 も候補にする。`step` のある次元では、両端に目的関数と同じ `grid_value`（`lizyml/tuning/_step_grid.py`）を通した点を使う（登録の `check_grid` が両端を格子に乗せるので、両端そのものである）。数値の `"none"`（`learning_rate`、`feature_fraction`、`bagging_fraction`、`lambda_l1`、`lambda_l2`、`min_data_in_leaf_ratio`、`early_stopping_rounds`、`validation_ratio` など。閉じた集合として provider に書く）は下端の 1 点にする。categorical の次元は、`memory_role` によらず全ての選択肢を候補にする（`None` を含む選択肢が組み立てで失敗するかもしれないので、代表を 1 つ選ばない）。候補の直積の各点を、trial と同じ経路（パラメーターの統合 → `_build_train_components` → provider の `estimate_memory`）で評価し、最大を `envelope` にする。端の点で足りるのは、H-0140 の式（葉の数 ×（histogram × bin + 木 × round 数 × class 数 × booster 数））が各 `"increasing"` の次元について減らないからで、それは確定した round 数と葉の数が 1 以上のときに限る。そのため、候補の点で確定した round 数か葉の数が 1 未満なら（例えば固定値の `n_estimators=-1`）、その点を評価できない点として扱う（下の `failures`、`incomplete`）。
+   - **待っている trial は `incomplete`**: 次の round が trial を走らせるとき、対象の study に WAITING の trial が 1 つでもあれば（trial の番号によらない）、その数を `waiting_trials` に入れて `status="incomplete"` にする。WAITING の trial の固定値は候補にしない（Optuna がどの WAITING の trial を使うかと、その固定値が目的関数の格子でどう丸められるかを、見積もりは模さない）。前の round の WAITING の trial が次の round で走る今の tune の欠陥は、この Proposal の外で扱う（#432）。落ちた process が残した RUNNING の trial は、tune が学習せずに FAIL にする（`plan.running_to_fail`）ので包絡に入らず、見積もりはそれを FAIL にしない（書かない）。残りの trial の数は tune と同じ `plan_round` が決める。
+   - **評価できない点は `incomplete`**: 候補の点の評価が例外になったとき（例えば `early_stopping_rounds` の選択肢の `None` で、trial の組み立てが `TypeError` になる。#434）、例外を握りつぶさず、`status="incomplete"` にし、その点で端の値か選択肢を取った次元の名前を `unresolved` に入れ、例外の型と文を `failures`（`TuneMemoryEstimate` の欄、文字列の tuple）に入れる（実装では `describe_exception` で書き、型と文をそれぞれ 500 文字で切り、文にできない例外は `<unprintable message>` と書く。1 つの点の例外が残りの点の評価を止めない）。`envelope` は評価できた点の最大である。
+   - **閉じない入力は `incomplete`**（DC1）: `memory_role` が `None` の次元（provider の閉じた集合に無い名前。`histogram_pool_size` のように LightGBM が受け付ける名前も含む）は、その名前を `unresolved` に入れて `status="incomplete"` にする。device は対応方針 6 の判定で扱う。`envelope` は残りの点で計算した最大で、上限ではないことを docstring に書く。
+   - 範囲は次の 1 round だけである。その round の後の境界の拡張は見積もらない（`expand_boundary` が有効なら docstring に書く）。
+   - **study も trial も属性も書かない**: 見積もりは study・trial・study と trial の属性を書かず、Model の状態（fit 結果、tune 結果、持っている study）を変えない。study は tune と同じ `locate_study`（`load_stored_study`）で探し、tune なら study を作る場合も、計画だけして作らない。URL の storage を開くと、Optuna が SQLite のファイルを作り、空のデータベースに schema を作りうる。これは今の `read_study_lineage` にもある副作用で（同じ `load_stored_study` を通る）、見積もりの docstring に書き、`read_study_lineage` の docstring にも同じ文を足す。storage を一切変えないことは約束しない。呼び出し側は、storage のファイルが無いときに呼ばないことでこれを避けられる（LizyStudio が `read_study_lineage` を呼ぶ前と同じ扱い）。
+   - **計画の例外と場合分けは tune と同じ**: Model が study を持たず storage も無い `resume=True` は、tune と同じ `TUNING_FAILED`。storage の中に study が無い `resume=True` は、tune と同じく新しい study の round 1 として計画する。開いた round と違う `n_trials` などは同じ `CONFIG_INVALID`。
+5. **`Model.tune(..., memory_budget_bytes: int | None = None)`**:
+   - `None`（既定）: 今と同じ。H-0140 の警告と、warnings filter で例外にする道も今と同じ。
+   - `1` 以上 `2**63 - 1` 以下の `int`（実装の記録の改訂。`int` の subclass はその値の素の `int` として扱う）: 各 trial で、学習の前に（`check_resources` と同じ位置で）provider の `estimate_memory` を呼び、`estimate_bytes > memory_budget_bytes`（等しいときは通す）なら学習しない。見積もりが例外になったときも学習しない（例外の型によらず、`catch=` の外の `TypeError` なども）。どちらも trial は `LizyMLError(code=TUNING_FAILED)` で失敗させ、今の `catch=` の経路で FAIL として記録し、`memory_refused_this_call` に数える。例外の文と `event='tune.trial.memory_refused'` の log には `reason` と予算を書き、`reason` は `over_budget`（見積もり、`num_leaves` も書く）、`assessment_failed`（見積もりの例外の型と文を書く。見積もりと葉の数は無い）、`device_not_cpu`（対応方針 6 (b)。確定した device の値を書く）のどれかである。study には何も足さない（trial の `user_attrs` にも書かない。読む側が無いため、実測を参照）。
+   - 0 以下、`2**63 - 1` を超える値、`bool`、`int` でない値は、round を始める前に `CONFIG_INVALID`（`reason: "invalid_memory_budget"`）。例外の文と `context["value"]` には、例外を起こさない表記（64 bit を超える int は bit 長、ほかは長さを切った `repr` と型の名前）を使う。
+   - 予算があり、provider が `MemoryEstimateProvider` でないか、見積もれない adapter（LightGBM でない）なら、round を始める前に `CONFIG_INVALID`（黙って判定しない、DC1）。この検査と対応方針 6 (a) の device の検査は、計画が trial を走らせるとき（`plan.runs_optimize`）だけ行う。走る trial が無い round（残りが 0 の開いた round など）は、予算があっても今と同じに閉じる。予算の値の検査（上の行）は常に行う。
+   - round に COMPLETE の trial が無く H-0128 の `TUNING_FAILED` になるとき、その context に 2 つの key を足す。`memory_refused_this_call`（この呼び出しの中で予算が拒否した trial の数）と `memory_budget_bytes`（この呼び出しの値）で、予算の無い呼び出しでも `0` と `None` で足す（既存の key は変えず、足すだけ）。どちらもこの呼び出しのことだけを表し、round の履歴を表さない。拒否した trial は study では普通の FAIL なので、前の process で拒否した trial は数に入らない。前の process が全ての trial を拒否して残りの trial が無い開いた round を resume すると、この呼び出しは trial を走らせずに round を閉じ、`memory_refused_this_call == 0` で `TUNING_FAILED` になる。これを docstring に書く。
+   - 予算は study にも round の記録にも書かない。resume のたびに変えてよく、開いた round を違う予算で再開しても拒否しない（`_refuse_changed_argument` の対象にしない）。
+6. **H-0140 が残した問い**:
+   - 保守性と受け入れの使い方: 予算は H-0140 の見積もり（学習が足す CPU のメモリ）と比べる。process 全体の RSS の上限ではない（isotonic の校正と process の基礎の分を含まず、#423 の表の全ての行で process 全体の最大 RSS が見積もりより大きい）。`incomplete` の包絡は、ジョブ全体の開始前の判定を通す根拠にならない。呼び出し側（Studio）は、開始前に拒否するか、方針が許すなら trial ごとの予算だけに頼って始めるかを選ぶ。`complete` の包絡が予算を超えるときは、ジョブを控えめに拒否する根拠になるが、sampler がその点を引くことは示さない。予算の既定値（4 GiB）は Studio が決める。これらを docstring と BLUEPRINT に書く。
+   - 別名: `finalized` が adapter の `_build_params` を通すので、LightGBM が見るとおりに解決される。テストで `num_leaves` の別名を確かめる。
+   - device: LightGBM は `device_type` を `device` という別名でも受け付ける。tune の目的関数は `model.params`・round の固定値・sample した値を名前の正体で重ねて勝った綴りを残し（`overlay_params`、`lizyml/core/_model_factories.py`）、adapter の `_build_params` も綴りを残す。そのため device は provider の 1 つの関数が、名前を `LGBM_CANONICAL_NAME` で正体に直して決める。device の名前がどの層にも無いときだけ CPU とし、値が `"cpu"` でなければ（`gpu`・`cuda`・知らない値）CPU でない。見積もり（CPU のメモリ）は CPU でない学習を対象にしない。`estimate_memory` はそのまま CPU の見積もりを返す。tune では、この関数を 2 か所で使う。
+     - (a) 候補の点を組み立てる前に、round で到達しうる device の値を宣言された層から決める。sample する次元に device があればその選択肢の全て（categorical でない device の次元は、到達しうる値を決められないので CPU でない値として扱う）、無ければ round の固定値、それも無ければ `model.params` の値、どこにも無ければ CPU である（上の層が下の層を隠し、CPU だけの次元は下の層の GPU を隠す）。CPU でない値が 1 つでもあれば、包絡は `unresolved` に `device_type` を入れ、予算があるときは round を始める前（round の記録を書く前）に `CONFIG_INVALID` にする。この判定は候補の点の組み立てを通らないので、ほかの理由の組み立ての失敗（例えば `validation_ratio=0`、#434）に隠されない。
+     - (b) trial ごとに、学習の前に、その trial の確定したパラメーターで同じ関数を呼ぶ。予算があり CPU でなければ、予算を超えた trial と同じく学習せずに FAIL にする（(a) の宣言の判定から漏れた値の守り。今の経路では (a) を通った round の trial の device は CPU なので、(b) は (a) の欠陥に対する守りである）。
+   - `histogram_pool_size`: LightGBM の histogram の cache を小さくするだけなので、見積もりは上限のまま（固定値は読まない）。探索の次元にした場合は provider の閉じた集合に無いので、保守的に `incomplete` にする（集合に足すのは、必要になったときの provider の変更）。
+   - Config と生成コードへの伝搬: 予算は実行時の引数なので、どちらにも入らない。
+7. **層**: 公開の型は `core/types`、LightGBM の知識は provider、組み立ては Facade（`Model`）と tune の mixin。#366 の規則（具体の型での分岐は Facade だけ）に従い、`isinstance(provider, MemoryEstimateProvider)` は Facade 側で判定する。
+
+### 互換性
+
+- 公開 API が増える（2 つのメソッド、2 つの型、`tune` の引数）。既存の呼び出しは、round に COMPLETE の trial が無いときの `TUNING_FAILED` の context に 2 つの key が足される（`0` と `None`）ほかは変わらない。保存の形式、Config、`FitResult`、`TuningResult`、`TrialResult`、生成コードは変わらない。
+- study の中身は変わらない。拒否した trial は、ほかの理由で失敗した trial と同じ FAIL として残る。trial ごとに拒否を機械で読む方法は、この Proposal では作らない（log と例外の文だけ）。`TUNING_FAILED` の context が示すのは、この呼び出しで予算が拒否した trial の数だけである。`n_trials` は round の予定の trial の数で、`trial_states` は round の始めから記録された trial を数える（timeout では両者が違いうる）。どちらも round 全体のことなので、両者を比べても「この呼び出しの全ての trial が予算で拒否された」とは決められず、前の process の拒否も分からない。
+- 拒否した trial は FAIL で、`n_trials` を 1 つ使い、TPE は学ばない（Optuna 5.0.0 のソース）。予算が厳しいと、COMPLETE の trial が少ない round になる。
+- `resource_warning` は provider の見積もりと同じ評価を通すように書き直すが、警告の文と閾値は変えない。
+
+### 代替案
+
+- **fit にも予算を付ける**: 対称だが、fit は `estimate_memory` で先に確かめられる。管理者が退けた（判断 1）。
+- **予算を Config に入れる**（`tuning` の節）: resume で変えられ、目的関数の同一性にも入らないが、Config・生成コード・保存の形式への伝搬を決める必要がある。管理者が退けた。
+- **拒否した trial を PRUNED にする**: TPE が学ぶ（Optuna 5.0.0 のソースで PRUNED は分布に入る）が、PRUNED は「途中で打ち切った」の意味で、score の扱いも違う。管理者の判断の「失敗として記録」に合わない。
+- **拒否を `TrialResult` に足す**: `TrialResult` は `tuning_history.json` に保存されるので、保存の形式が変わる。採らない。
+- **trial の `user_attrs` に理由を書く**: Optuna 3 以後は失敗の理由を保存しないので、trial ごとに読める唯一の場所だが、今の LizyML にも `read_study_lineage` にも読む側が無く、書くだけになる（DC4）。読む API と一緒に、必要になったときに別の Proposal で扱う。
+- **包絡を標本で作る**（多数の trial を引いて最大を取る）: 端の点を外しうるので上限にならない。端の点の直積を、trial と同じ経路で評価する。
+- **見積もりの API を返り値なしで済ませ、警告の閾値を引数にする**: 呼び出し側は数値を得られず、tune の包絡も作れない。
+
+### 受け入れ基準（テスト観点）
+
+1. **fit の見積もりが fit と同じ**: `estimate_memory(params=…)` が、同じ `params` の `fit` が `check_resources` に渡す評価と等しい。`num_leaves` の別名、`linear_tree` on、`num_class`、`max_bin_by_feature`、`auto_num_leaves` の on と off で確かめる。spy で `lgb.train` と `lgb.Dataset` が呼ばれないことを確かめる。Model の状態が変わらない。
+2. **tune の包絡が通常の trial を上から抑える**: 既定の空間の binary・multiclass・regression で `status == "complete"`、`unresolved == ()`、`waiting_trials == 0`。同じ設定の tune（予算なし、学習を差し替え）の全ての trial の見積もりが `envelope.estimate_bytes` 以下で、包絡の最大の点（端の点）に等しい trial を作ると等しい。`max_depth` の範囲が 0 以下を含むときは 131072 を基にした葉の数が包絡に入る。`step` のある次元（`auto_num_leaves: false` で `num_leaves` の [16, 64]、step 16）で、包絡がその上端の trial の見積もりと等しい。
+3. **閉じない入力と評価できない点、device**: provider の集合に無い数値の次元（`histogram_pool_size`）で `status == "incomplete"` になり、その名前が `unresolved` にある。`early_stopping_rounds` の選択肢 `[None, 40]` で、`None` の点の失敗が `failures` に入り、40 の点は評価される。device: `model.params` の `device_type="gpu"`、別名 `device="cuda"`（`model.params` と round の固定値のそれぞれ）、`cpu` と `gpu` を選択肢に持つ `device` の次元で、`unresolved` に `device_type` が入る。`model.params` の `device_type="gpu"` を round の固定値の `device_type="cpu"` が、また選択肢が `["cpu"]` だけの `device` の次元が隠すときは `complete`。固定値の `device_type="gpu"` と `validation_ratio` の範囲 [0, 0.3] の組み合わせでも、`unresolved` に `device_type` が入る（0 の点の失敗は `failures` に入る）。int の `device` の次元 [1, 2] でも `unresolved` に `device_type` が入る。固定値の `n_estimators=-1` と `max_depth` の範囲で、round 数が 1 未満の点が `failures` に入り `incomplete` になる。走る trial の無い round では、固定値の `device_type="gpu"` があっても `complete`、`envelope is None`。
+4. **次の round の範囲と WAITING の trial**: 境界の拡張で広がった round、開いた round（記録した範囲）、引き継いだ範囲のそれぞれで、包絡がその round の有効な範囲から計算される。次の round が trial を走らせる study に WAITING の trial があると（前の round の番号でも）、`status == "incomplete"` で `waiting_trials` がその数である。走る trial の無い round では、WAITING の trial があっても `complete`、`envelope is None`。
+5. **study を書かない、計画は tune と同じ**: 既存の study（SQLite）で、見積もりの前後で study・trial・属性の表の中身が同じ。storage に study が無いとき、見積もりの後も study が無い（`get_all_study_summaries` が空）。Model の状態が変わらない。Model が study を持たず storage も無い `resume=True` は `TUNING_FAILED`、storage に study が無い `resume=True` は round 1 の見積もりを返す（どちらも tune と同じ）。
+6. **予算**: 予算を超える trial は学習せず（spy）、FAIL で、`event='tune.trial.memory_refused'` が `reason=over_budget` で log に出て、study の表には予算なしの FAIL の trial と同じものだけが残る。等しい見積もりは通る。全ての trial が拒否された round は `TUNING_FAILED` で、context に `memory_refused_this_call` と `memory_budget_bytes` がある。予算なしの呼び出しの同じ `TUNING_FAILED` では `memory_refused_this_call == 0`、`memory_budget_bytes is None`。一部だけ拒否した round は COMPLETE の trial から最良を選ぶ。拒否の後で process が止まった round（RUNNING の trial が無く残りの trial も無い開いた round）を、別の予算で、また予算なしで resume すると、round は H-0128 どおり閉じて `TUNING_FAILED` になり、`memory_refused_this_call == 0` である。trial ごとの device の守り: (a) を通った後に trial の確定したパラメーターへ `device_type="gpu"` を差し込む試験用の経路（provider の確定を差し替える）で、その trial は学習せず（spy）FAIL になり、log の `reason` が `device_not_cpu` で、`memory_refused_this_call` に数えられる。見積もりの例外: 予算があり provider の見積もりが `catch=` の外の例外（`TypeError`）を出すように差し替えると、その trial は学習せず FAIL になり、log の `reason` が `assessment_failed`、`memory_refused_this_call` に数えられ、tune は止まらずに残りの trial を走らせて round を閉じる。
+7. **入力と capability の検査**: 0、負、`True`、`float`、文字列の予算は round の前に `CONFIG_INVALID`。`2**63`、`10**4300`、`-(10**4300)`、`[10**4300]` も `ValueError` を出さずに `CONFIG_INVALID`（テストは桁の上限を固定する）、`2**63 - 1` は受け付ける（実装の記録の改訂）。`finalized_device` が呼べない provider は、書く前に拒否する。予算があり provider が capability を持たない（テスト用の provider）とき、また受け入れ 3 の device の場合のうち CPU でない値に到達しうるとき（固定値の `device_type="gpu"` と `validation_ratio` の範囲 [0, 0.3] の組み合わせ、int の `device` の次元を含む）、round の記録を書く前に `CONFIG_INVALID`。走る trial の無い開いた round では、予算と固定値の `device_type="gpu"` があっても `CONFIG_INVALID` にならず、round は今と同じに閉じる。capability を持たない provider では、`estimate_memory` と `estimate_tune_memory` も `CONFIG_INVALID`（`reason: "memory_estimate_unsupported"`）を出す。走る trial が無い round では `envelope is None`、`n_candidates == 0`。
+8. **既定は変わらない**: `memory_budget_bytes=None` の tune は、H-0140 の警告のテストと warnings filter のテスト（`tests/test_estimators/test_h0140_memory_warning.py`）をそのまま通す。
+9. **resume**: 予算を変えて開いた round を再開しても拒否されず、study の記録に予算が無い。
+10. **文書**: BLUEPRINT の公開 API と tune の節、CHANGELOG、`docs/proposal_dispositions.toml` の行（specified、anchors）。
+
+### レビューの停止基準
+
+受け入れ基準と、互換性に書いた主張が正しいかを見る。見積もりの式と係数の精度、GPU の見積もり、isotonic の校正の見積もり、Studio の予算の既定値、fit の予算、Config への追加は、次の round に進む理由にならない。WAITING の trial の扱い（`incomplete` にするだけで、Optuna がそれをどう実行するかは模さない）、storage を開くときの Optuna の初期化、別の issue に回した今の tune の欠陥（#432・#433・#434）も、次の round に進む理由にならない。
+
+### Proposal レビュー
+
+- **round 1**（`h0150-proposal-review`、`61a0353`、CHANGES_REQUESTED）: major 6 件。(1) 包絡の端の点が評価できない場合（`max_depth` 1024 の `OverflowError`、`early_stopping_rounds` の `None` の選択肢）の規則が無い → 評価が例外になった点は `incomplete` にし `failures` に記録、categorical は全ての選択肢を候補にした。(2) WAITING の trial の固定値は記録した範囲の外でありうる → 候補に足した。(3) device は別名 `device` と上書きがある → 確定したパラメーターの正式名で provider が判定し、round の記録の前に候補の点で確かめるようにした。(4) 拒否の数は resume をまたいで復元できない → `memory_refused_this_call` と定義した。(5) `load_stored_study` は study が無くても SQLite のファイルを作りうる、storage に study が無い `resume=True` は拒否でなく新しい study → 読み出し専用の `sqlite3` で先に確かめる探し方と、tune と同じ場合分けを書いた。(6) census の母集団は一様でなく設定した分布（`learning_rate` は対数一様）→ 書き直した。レビューの環境には pandas・LightGBM・Optuna が無く、census の再実行と Optuna のソースの確認はできなかった（JSON の集計と 24/900 は確かめた）。
+- **round 2**（`h0150-proposal-review`、`9f11b9b`、CHANGES_REQUESTED）: major 6 件、minor 1 件。(1) WAITING の trial の固定値は目的関数の格子で丸められるので、生の値では包絡が trial より小さくなりうる。(2) 閉じた round の後に残った WAITING の trial は次の round で走り、前の round の番号のまま記録される。(3) `finalized` は別名 `device` の綴りを残すので、`device_type` の名前だけでは引けない。(4) 候補の点の組み立ての失敗（`validation_ratio=0`）が、宣言された GPU の device を round の記録の後まで隠す。(5)(6) `sqlite3` の読み出し専用の確かめは URL の形を正しく解釈できず、その後の Optuna の読み込みも書き込みできるまま。(7) 互換性の文が拒否の数の示す範囲を言い過ぎている。(1)(5)(6) は round 1 の修正の欠陥なので、CONTRIBUTING の停止ルールで管理者に戻した。
+- **ループの分析**（`h0150-loop-analysis`、`9f11b9b`、1 round の批評）: 管理者の求めで、ループそのものを Codex に分析させた。round 2 の指摘のうち中心は device の 2 件（3・4）で、(1)(5)(6) は周辺、(2) は今の develop の欠陥、(7) は診断の書き方である。原因は 2 つの約束の範囲が開いていたこと（「Optuna が実行しうる全ての trial を上から抑える」「SQLite に一切触れない」）で、約束を狭める案 A を限界つきで採ることを勧めた。
+- **管理者の判断（2026-11-27、#423 issuecomment-7207395926）**: 案 A を限界つきで採る。包絡の `complete` は次の round の有効な範囲から sample される通常の CPU の trial に限り、格子は目的関数と同じにし、WAITING の trial があれば `incomplete`（`waiting_trials`）にする。device は provider の 1 つの関数が正式名で決め、候補の組み立ての前に宣言された層で 1 回、trial ごとに 1 回使う。storage の約束は study・trial・属性を書かないことだけにし、`sqlite3` の確かめをやめて今の探し方を使う（SQLite のファイルと schema を作りうることを書く）。`incomplete` の包絡は開始前の判定を通さないことを書く。拒否の数はこの呼び出しのことだけを表す。改訂を 1 round（この run の最後の round 3）だけレビューし、そこで修正の欠陥が出るか run が尽きたら管理者に戻す。今の tune の欠陥（round をまたぐ WAITING の trial、`max_depth` 1024 の `OverflowError`、受け入れて組み立てで失敗する選択肢）は、確かめてから別の issue にする。3 つとも develop `fc113c9` で再現し、#432・#433・#434 に起票した。
+- **round 3**（`h0150-proposal-review`、`9681e8f`、この run の最後、CHANGES_REQUESTED）: major 3 件、minor 5 件。round 2 の device の 2 件は解消したと確かめた。(1) 端の点の規則は round 数が 1 未満の点で成り立たない（固定値の `n_estimators=-1`）→ 確定した round 数か葉の数が 1 未満の点は評価できない点にした。(2) 数値の device の次元には選択肢が無い → CPU でない値として扱う。(3) WAITING の trial に GPU を入れる受け入れは trial ごとの守りを通らない → 確定したパラメーターに差し込む試験用の経路にした。(4) 走る trial の無い round の device の扱い → 見積もりは計画の直後に返し、予算つきの tune は今と同じに閉じる。(5) 拒否の数が示す範囲 → 互換性の文を直した。(6) 見積もりの例外の診断 → `reason` を 3 つに分け、`memory_refused_this_call` に数えることにした。(7) 受け入れの入力が今の検査を通らない → `auto_num_leaves: false` と `histogram_pool_size` にした。(3)(6) は round 2 の修正から出た指摘で、run も尽きたので管理者に戻した。
+- **管理者の判断（2026-11-27、#423 issuecomment-7207668166）**: 8 件を本文で直し、loop 監視（relational）の後に 1 round の確認（delta check）を行う。APPROVE と CI 緑で HISTORY の PR を merge し、CHANGES_REQUESTED なら再び管理者に戻す。
+- **delta check**（`h0150-proposal-delta`、loop round 4、`ebc4d9a`、APPROVE）: minor 2 件（受け入れ 6 で `reason=over_budget` を確かめていない、互換性の文の `n_trials` が round の予定の数であることを書いていない）。承認された head を変えないため、改訂 1 で直した。HISTORY の PR #436 で develop に squash merge した（`4b3ca6a`）。
+
+### 改訂 1（2026-11-27、実装の前。#423 issuecomment-7212982445 の実行の計画）
+
+実装の前に、受け入れが名指す入力を今の tune の登録の検査に通した（`docs/audits/2026-11-i423/acceptance_inputs_probe.py` → `.out`、#433 の修正の後の develop）。その結果と delta check の minor 2 件で、次を直した。
+
+1. **#433 の修正で、`max_depth` の範囲 [3, 1024] は評価できる点になった**。上端の点は `OverflowError` にならず、131072 の葉を導く。そのため対応方針 4 の「評価できない点」の例を `early_stopping_rounds` の選択肢の `None`（#434）に替え、受け入れ 3 からこの例を消した。評価できない点の例は、受け入れ 3 の `[None, 40]`、固定値の `n_estimators=-1`、`validation_ratio` の範囲 [0, 0.3] の下端で足りる（3 つとも今の登録の検査を通る、実測）。
+2. **`max_bin_by_feature` は探索の次元にできない**。categorical の選択肢が list なので、登録の検査が `CONFIG_INVALID`（`reason=invalid_choice`）で拒否する（実測）。対応方針 4 と受け入れ 3 から、この次元の例を消した（受け入れ 1 の固定値の `max_bin_by_feature` は残る）。
+3. **受け入れ 6** は、予算を超える trial の log の `reason=over_budget` も確かめる（delta check の minor）。
+4. **互換性**: `n_trials` は round の予定の trial の数で、`trial_states` は記録された trial を数える、と書いた（delta check の minor）。
+
+#434 の修正が `early_stopping_rounds` の `None` と `validation_ratio` の 0 を登録で拒否するようになったら、受け入れ 3 と 7 のこれらの例は、その修正の PR で、まだ評価できない別の入力に置き換える（#434 に書いた）。
+
+### 実装の記録
+
+管理者の実行の計画（#423 issuecomment-7212982445）に従って、実装を 2 本の PR に分けた。
+
+- **part A**（PR #439、develop に squash merge、`1765bbe`）: 対応方針 1〜4、6 (a) と文書、7。受け入れ 1〜5、8、7 の見積もりの部分。
+  - `Model.estimate_memory`・`Model.estimate_tune_memory`（`lizyml/core/_model_memory.py`・`_model_tune_memory.py`）、型（`lizyml/core/types/memory_estimate.py`）、provider の capability `MemoryEstimateProvider`。
+  - tune の計画（対応方針 4 の「tune と同じ計画の関数」）は、`tune()` の phase A〜D を `lizyml/core/_tune_planning.py` に移して共有した。trial のパラメーターの組み立ては `lizyml/core/_trial_inputs.py` で、目的関数と見積もりが共有する。移した位置の警告は呼んだ側を指すまま（stacklevel を合わせた）。
+  - categorical の次元は全ての選択肢を候補にし、provider の閉じた集合（`memory_check.py` の `MEMORY_INCREASING`・`MEMORY_NONE`・`MEMORY_CHOICES`）に無い名前は `unresolved` にする。集合の `"choices"` には、H-0140 の評価が読むパラメーター（`objective`、`linear_tree`、`num_class`、`categorical_feature`、`forcedbins_filename`、`auto_num_leaves`）を入れた。
+  - `max_depth` の 0 の候補は provider の hook（`memory_candidates`）が出す。失敗した点は点ごとに `failures` に入る。失敗した点の `unresolved` には、`"increasing"` の数値の次元と categorical の次元を入れ、`"none"` の次元の下端は入れない（その次元は包絡を抑えないので、原因は `failures` に残る）。
+  - 実装レビュー: `h0150a-impl-review` round 1（`6e0874e`）で major 9 件（Opus の maker が直した）、round 2（`be72160`）で APPROVE と minor 5 件。CI の最も古い依存の lane で LightGBM 4.4 の文言の違いが 1 件あり、テストの正規表現だけを直して delta check（loop round 3、`351dffc`）で APPROVE。
+- **part B**（PR #446、develop に squash merge、`582ce26`、2026-11-28）: 対応方針 5、6 (b)、予算つきの 6 (a)。受け入れ 6、9、7 の予算の部分。part A の round 2 の minor 4 件。
+  - `Model.tune(memory_budget_bytes=...)`。値の検査（`lizyml/core/_tune_budget.py` の `validate_budget_value`、`reason: "invalid_memory_budget"`。`1` 以上 `2**63 - 1` 以下の `int` だけを受け付ける）は常に行う。capability と device の判定（`admit_budget`、`reason: "memory_budget_device_not_cpu"`）と、adapter を見積もれるかの確かめ（`probe_adapter`。次の round の包絡が評価する全ての候補の点を part A の `evaluate_envelope` で見積もり、どれかが `memory_estimate_unsupported` なら拒否する。ほかの失敗は debug の `event='tune.budget.probe_failed'` で trial ごとの判定に任せる。候補の点の外で sample された点の見積もれない adapter は、trial ごとに `assessment_failed` になる）は、計画が trial を走らせるときだけ、round の記録を書く前に行う。
+  - trial ごとの判定（`build_trial`）: 目的関数は trial のパラメーターと学習の部品を 1 回だけ組み立て、同じ部品で学習する。予算があるときは、組み立てと評価の例外（型によらない）を `assessment_failed` にし、確定した device、見積もり、予算の順に判定する。予算が無いときは今と同じ。拒否は `LizyMLError(TUNING_FAILED)` で FAIL に記録し、`event='tune.trial.memory_refused'` の `reason` は `over_budget`・`assessment_failed`・`device_not_cpu` のどれかである。例外の文と log は、先頭に `reason` と予算を置き、その後に理由ごとの欄（見積もりと `num_leaves`、`describe_exception` で書いた例外、確定した device の値）を書く。
+  - trial ごとの device は、adapter の確定したパラメーター（`_build_params`、LightGBM が受け取るもの）から読む。そのため別の capability `TrialDeviceProvider`（`finalized_device(estimator_factory=...)`）を足した（実行時の `isinstance` はその名前の属性なら何でも通すので、`finalized_device` が呼べることも確かめる）。予算を使うときだけ求め（対応方針 5 の capability の検査に足した。無ければ書く前に `CONFIG_INVALID`、`memory_estimate_unsupported`）、`MemoryEstimateProvider` は part A のままにした（part A の見積もりは part A の method だけの provider を受け付ける）。`isinstance` の判定は両方とも Facade 側である（対応方針 7）。provider の device の規則は `device_is_cpu` のまま 1 つ。見積もれない adapter には `memory_estimate_unsupported` を出す。
+  - H-0128 の `TUNING_FAILED` の context に `memory_refused_this_call` と `memory_budget_bytes` を足した（`lizyml/core/_tune_round_close.py`）。
+  - 実装レビュー: `h0150b-impl-review` round 1（`4450624`）で major 7 件、round 2（`a7c15e4`）で major 2 件（round 1 の修正から。管理者の判断 #423 issuecomment-7219171160 で、候補の点の確かめと capability の分割に直した）。round 3（`6a6229a`、run の最後）で major 2 件・minor 3 件。多くは文字にできない巨大な int の表記で、直すたびに同じ問題の別の書き方が出た。管理者の判断 #423 issuecomment-7220835949 で、予算を `2**63 - 1` 以下に限り（超える値は `CONFIG_INVALID`）、provider の見積もりと `num_leaves` は 64 bit を超えると bit 長で書き、候補の点の失敗を `describe_exception` で書き、`finalized_device` が呼べることを確かめるようにした。trial の例外の context の `memory_budget_bytes` は、round の例外と同じく `int` である。delta check（`h0150b-impl-delta`、loop round 4、`b7a6e09`）で major 2 件・minor 1 件。major はどちらも、`__repr__` が `Exception` でない `BaseException` を出す値の場合だった。管理者の判断 #423 issuecomment-7240528534 で、表記の関数（`value_text`、H-0128 の `safe_message` と `describe_exception`）は `Exception` だけを捕まえ、`Exception` でない `BaseException`（`KeyboardInterrupt` など）は LizyML のほかの場所と同じく設計どおり外に出す。minor（桁の上限が無い Python 3.10.0〜3.10.6 でテストの期待が外れる）は、上限 4300 と上限なしの両方で確かめるテストに直した。もう 1 回の delta check（`h0150b-impl-delta2`、loop round 5、`2c40ce0`）で APPROVE（指摘なし）、CI 緑で merge した。#423 は手で close した。
+  - `docs/api.md` の `tune` の引数の表にも `memory_budget_bytes` を足した（文書のテストが全ての引数の行を求める）。
+- **リリース**: part A・part B は #433・#435 と一緒に v0.23.0 で出す（管理者の実行の計画 #423 issuecomment-7212982445）。
+
+## H-0131: 2 つの registry を宣言的な schema にして helper の中に閉じ、BLUEPRINT §2.1 の 4 つの懸念のうち 3・4 をテストで守る（#366）
+
+- **ステータス**: Proposed
+- **起票日**: 2026-11-27
+- **関連**: H-0130（改訂 2 が 4 つの懸念をレビューだけで守るとし、この ID を予約した）、H-0129（層の検査 R0〜R5）、H-0100（校正の params の事前検査）、#366
+- **スコープ**:
+  - `lizyml/core/registries.py`、`lizyml/metrics/registry.py`、`lizyml/calibration/registry.py`、実装のモジュールの登録の decorator（`metrics/classification.py`・`metrics/regression.py`・`calibration/{beta,isotonic,platt}.py`）、Facade の校正の事前検査（`core/_model_factories.py` の `check_calibration_param_names`）、テスト、BLUEPRINT §2.1 と木、ARCHITECTURE.md、PR のテンプレート、CHANGELOG、`docs/proposal_dispositions.toml`
+  - 範囲の外: 組み立てと具象型ディスパッチの検査（懸念 1・2 はレビューに残す）、O4（import の持ち主）と 1-C（IF の `__all__`）、新しい registry、実装のクラスとモジュールの移動、保存の形式、公開の具象クラス
+
+Gate-category: shared-state-invariant
+
+### 目的（課題）
+
+H-0130 改訂 2 は BLUEPRINT §2.1 に、具象の組み立てと具象型ディスパッチは Facade が行うという規則を書き、次の 4 つを「H-0131 の実装と architecture のテストが merge されるまで」レビューだけで守るとした（BLUEPRINT §2.1、PR のテンプレート）。
+
+1. 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）
+2. 具象型ディスパッチ
+3. registry の helper を迂回して registry から引くこと
+4. 登録の書き換え
+
+今の registry は `core/registries.py` の `_Registry` の 2 つの instance（`MetricRegistry`・`CalibratorRegistry`）で、どの層からも import でき、`get`・`keys`・`in`・`register`・`_store` を持つ。`register` は同じ key の登録を黙って上書きする。そのため 3 と 4 は、書き方を列挙する検査（改訂 1 の R6）では閉じなかった。この Proposal は #366 の 10 の項目を決め、3 と 4 を作りで閉じてテストで守り、1 と 2 はレビューに残すことを境界つきで書く。
+
+### 管理者の判断
+
+1. **先に Codex の批評**（2026-11-27、#366 issuecomment-7208403717）: Proposal を書く前に、O4・O5・1-C を #366 の 10 の項目に照らして 1 round の批評で分析させ、その後で方針を 1 つの問いで決める。
+2. **方針**（2026-11-27、#366 issuecomment-7208665294）:
+   - O5 だけを採る。懸念 3・4 を 2 つの registry（指標、校正）についてテストで守り、懸念 1・2 は境界を書いてレビューに残す。O4 と 1-C は採らない。
+   - `MetricRegistry` と `CalibratorRegistry` は消し、壊れることを CHANGELOG と BLUEPRINT に書く。公開の `get_metric`・`get_metrics_for_task`・`get_calibrator` と公開の具象クラスは変えず、保存されるクラスの定義の場所も変えない。
+   - 登録は宣言的な schema にする。組み込みの実装を、カテゴリ・key・クラスの文字列の表から起動時に 1 回検査して封じる。外から届く書き手、生の引き手、クラスの表、変えられる registry の instance を残さない。
+
+### 実測（2026-11-27、develop `4b3ca6a`、Python 3.12.3）
+
+スクリプトと出力は `docs/audits/2026-11-i366/` に置く。
+
+- **Codex の批評**（`i366-options-critique`、`options-critique.json`、prompt は `options-critique.prompt.md`）: 懸念 1 と 2 は閉じない。
+  - `cfg.name` で渡された 2 つの factory のどちらかを選ぶ分岐を `training/cv_trainer.py` に足しても、`type(x).__name__ == 'CalibrationResult'` で分ける分岐を足しても、今の R0〜R5 は通した（メモリの中で書き換えて確かめた）。
+  - 名前、クラスの形、型をキーにした表、文字列、導いた値、手元の object は閉じた文法にならず、列挙すれば R6 に戻る。
+  - O4 と 1-C は、再公開（多段、別名、`*`、モジュールの属性）、IF ごとの `__all__`、provider の一覧の鮮度にそれぞれ閉じた文法が要り、それでも懸念 1・2 はレビューに残る。
+  - O5 は 2 つの registry について懸念 3・4 を作りで閉じる。推奨は宣言的な O5 だけ。
+- **登録の表**（`registry_census.py` → `.out`）:
+  - 指標が 17 行（`metrics/classification.py` が 8、`metrics/regression.py` が 9）、校正が 3 行（`calibration/{beta,isotonic,platt}.py`）。
+  - どの行も、次を満たす。
+    - key は source の decorator でちょうど 1 回登録される。
+    - クラスは自分のカテゴリのパッケージで定義され、そのモジュールは helper が `import` の文で静的に読む。
+    - クラスは `module.qualname` で届く（別名でない）。
+    - クラスはカテゴリの境界 IF の subclass である。
+  - census は、拒否する行が 1 つでもあれば 0 でない終了コードで終わる。
+  - `metrics/registry.py` の `_TASK_METRICS` が挙げる key の集合は、登録された 17 の key と等しい。
+- **registry の名前を使う所**（同じ出力）: `lizyml/` の 9 ファイル（実装の 5、helper の 2、`core/registries.py`、Facade の `_model_factories.py:1262-1265`）と `tests/` の 3 ファイル（`test_metrics/test_metric_requires_proba.py`、`test_calibration/test_calibration_param_names.py`、`test_core/test_calibration_params_reach.py`）。LizyStudio（`~/repos/LizyStudio` `9662ac9`）の Python には 1 つも無い。
+- **helper から作れる**（`helper_reach.py` → `.out`）:
+  - 17 の指標の key は全て、引数なしの `get_metric(key)` で作れる。その key を挙げる task の `get_metrics_for_task([key], task)` も、23 の key と task の組の全てで通る。3 の校正の key は全て、params なしの `get_calibrator(key)` で作れる。
+  - `get_metrics_for_task` は各 entry を作ってから task を確かめる。`[{"precision_at_k": {"k": 0}}]` を regression で渡すと、task の誤りより先に `CONFIG_INVALID`（`k must be in [1, 100], got 0`）になる。
+  - 知らない指標の名前の文は、`Available:` に登録の順（`logloss` から `mase` まで）で key を並べる。この順を確かめるテストは無い（`grep`）。
+  - Facade の校正の事前検査は、登録されていない method と空でない params で、生の `KeyError` を出す。校正の欄が実際に検証される入力（dict や YAML の中の校正の欄が dict の場合）では、`calibration.method` が `Literal["platt", "isotonic", "beta"]` に限られるので（`config/schema.py:619`）、この道に届かない。検証されない校正の Config が届く道（対応方針 5）は別である。
+
+Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted by the proposed bootstrap validation (registry_census.py replaying all five row checks on the live registries, the source decorator counts and the helpers' static imports; it exits nonzero on any refusal); the refusal branch is exercised only by the negative controls of acceptance 2
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. key が schema で 1 回だけ現れる | no | in headline | — | — |
+| 2. 行のモジュールが、そのカテゴリのパッケージの中で、helper が静的に import したものである | no | in headline | — | — |
+| 3. `module.qualname` が届き、そのクラスの `__module__`・`__qualname__` が行と等しい | no | in headline | — | — |
+| 4. クラスがカテゴリの境界 IF の subclass である | no | in headline | — | — |
+| 5. 指標だけ: `_TASK_METRICS` の key の集合が schema の key の集合と等しい | no | in headline | — | — |
+
+### 対応方針（提案）
+
+1. **schema**:
+   - `metrics/registry.py` と `calibration/registry.py` は、それぞれモジュールの変数 `_SCHEMA` に、行 `(key, モジュール名, クラスの qualname)` の文字列の tuple の tuple を、式でなく literal で書く。
+   - 行の順は今の登録の順（指標は `logloss` から `mase`、校正は `beta`・`isotonic`・`platt`）とし、知らない名前の文の `Available:` の並びを変えない。
+   - schema にはクラスの object を置かない（文字列だけ）。
+2. **起動時の検査**（`core/registries.py`、Layer 0 のまま）:
+   - `_Registry`・`MetricRegistry`・`CalibratorRegistry` を消し、関数 `check_schema(category, schema, *, modules, base) -> None` だけを置く。`modules` は helper が静的に import した実装のモジュールの object の tuple である。R5 が `lizyml` の動的な import を許さないので、文字列から import しない。
+   - `check_schema` は各行を検査し、どれか 1 つでも外れれば、その行と理由を書いた `RuntimeError` を出す（helper の import の時に失敗する）。検査は Firing rate の表の 1〜4 で、`modules` に無いモジュール名と、届かない qualname を含む。
+   - `check_schema` は何も返さない。クラスも、クラスの表も、引き手も返さない。だから、出荷する `_SCHEMA` と実装のモジュールを外から渡しても、得られるのは検査の成否だけである。
+3. **helper**:
+   - 各 helper のモジュールは、関数 `_build()` の中で次を行う。
+     1. 実装のモジュールを静的に import する。
+     2. `check_schema` を呼ぶ。
+     3. 行を `getattr(モジュール, qualname)` で解決して、関数の中の変えられない対応（`types.MappingProxyType`）にする。
+     4. それを閉じ込めた公開の関数を作って返す。
+   - モジュールの名前空間には、解決した表も、引き手も、実装のモジュールも残さない。
+   - 変えられる表をモジュールに残さない。
+     - 指標の `_TASK_METRICS` は、`MappingProxyType` の中に frozenset を入れたものにする。起動時に、key の集合の和が schema の key と等しいことも確かめる（Firing rate の表の 5。違えば `RuntimeError`）。
+     - 校正の `_NOT_IMPLEMENTED`（今は空）は `_build()` の中の `MappingProxyType` にする。起動時に、その key が schema の key と重ならないことを確かめる（重なれば `RuntimeError`）。
+   - 公開の関数と、その返り値の形:
+     - `metrics/registry.py`:
+       - `get_metric` は `BaseMetric` の instance を返す。今のまま。
+       - `get_metrics_for_task` は `BaseMetric` の instance の list を返す。今のまま。各 entry は作ってから task を確かめるので、不正な引数は task が合わなくても `CONFIG_INVALID` になる（実測）。この順も変えない。
+       - `parse_metric_entry` は `(名前, 呼んだ側の kwargs)` を返し、`parse_metric_entries` はその list を返す。どちらも今のまま。
+       - 新しい `metric_names()` は、schema の順の `tuple[str, ...]` を返す。
+     - `calibration/registry.py`:
+       - `get_calibrator` は `BaseCalibratorAdapter` の instance を返す。今のまま。
+       - 新しい `calibrator_names()` は、schema の順の `tuple[str, ...]` を返す。
+       - 新しい `validate_calibrator_params(name, params)` は `None` を返す。クラスの `validate_params` を、instance を作らずに呼ぶ。知らない名前と `_NOT_IMPLEMENTED` の名前では、`get_calibrator` と同じ `CALIBRATION_NOT_SUPPORTED` を出す。
+     - どの関数もクラスを返さない。
+   - 届く範囲は今の §2.1 の表のまま変えない。
+     - `metrics/registry.py` は Layer 1 の IF なので、`metric_names` は Layer 2・3 からも呼べる。
+     - `calibration/registry.py` は IF の列に無い。新しい 2 つの関数は、`calibration/` の中と Facade（とテスト）だけが呼ぶ。
+     - 新しい 3 つの関数はパッケージ（`lizyml.metrics`、`lizyml.calibration`）から再公開しない。
+4. **実装のモジュール**: 登録の decorator（`@MetricRegistry.register(...)`・`@CalibratorRegistry.register(...)`）と `core.registries` の import を消す。クラス、名前、定義のモジュールは変えない。
+5. **Facade**: `check_calibration_param_names` の `CalibratorRegistry.get(method).validate_params(normalised)` を `validate_calibrator_params(method, normalised)` にする。
+   - normalise の順、params の無いときに返る道、LightGBM を使う校正（`LGBM_BACKED_CALIBRATORS`）の道は変えない。
+   - 登録されていない method は、今の生の `KeyError` から `CALIBRATION_NOT_SUPPORTED` に変わる。校正の欄が実際に検証される入力では、`calibration.method` が `Literal` で 3 つに限られるので、この道には届かない。校正の欄が検証されない入力では届く。それは次の 2 つである。
+     - 作り済みの `LizyMLConfig`（`model_construct`、代入、`model_copy(update=...)` で作ったものを含む）。`Model` はこれを版だけ確かめて受け取り（`core/model.py:144`）、そのまま事前検査に渡す（`core/model.py:278`）。
+     - Python の dict の校正の欄に置いた、作り済みの `CalibrationConfig` の instance（例: `CalibrationConfig.model_construct(...)`、`CalibrationConfig().model_copy(update=...)`）。loader はそれを複写して `LizyMLConfig.model_validate` に渡す（`config/loader.py:150`、`:282`）。pydantic の既定（`revalidate_instances="never"`）は入れ子の instance を検証し直さないので、知らない method が残る。
+   - この変化を CHANGELOG に書く。
+6. **テストの移し替え**: 登録の全てを回すテストは、回す数を減らさずに公開の操作へ移す。
+   - `test_metric_requires_proba.py` は `metric_names()` を回す。
+   - `test_calibration_param_names.py` と `test_calibration_params_reach.py` は `calibrator_names()` を回し、クラスは `type(get_calibrator(name))` から得る（3 つとも params なしで作れる、実測）。テストは `lizyml` の外なので、この規則に縛られない。
+7. **BLUEPRINT と文書**:
+   - §2.1 の `core/registries.py` の文を書き換える。新しい文は「`check_schema` で schema を検査する仕組み。registry の表は helper の中に閉じ、外から引く手も書く手も無い」である。
+   - 「この規則は規範だが、テストでは確かめない…H-0131 の実装…まで」の文を書き換える。
+     - 懸念 1・2 は**期限なしで**レビューで守る（境界は下の 8）。
+     - 懸念 3・4 は、2 つの registry についてテスト（受け入れ 1〜5）で守り、その境界を書く。
+   - PR のテンプレートの確認項目は、1・2 と、新しい registry や registry の役割の変更（Proposal が要る）だけにする。
+   - §2.1 の表は変えない（`core/registries.py` は Layer 0 に残り、IF の列も変えない）。
+   - 次の場所の記述も書き換える。
+     - BLUEPRINT の `MetricRegistry` の記述（`BLUEPRINT.md:1736`）と木（`:2235`・`:2308`）。
+     - ARCHITECTURE.md（`:341-346` の `MetricRegistry` の図、`:690`、`:745`）。
+     - README.md の層の規則の段落（`README.md:134`。「Tests check only import edges」、4 つの懸念の H-0131 までの期限、実装のモジュールが自分の型を登録すること）。
+     - `metrics/__init__.py` の docstring と、`estimators/lgbm/metric_bridge.py:113` のコメント。
+   - CHANGELOG の Removed に 2 つの symbol を書き、Changed に上の 5 の `CALIBRATION_NOT_SUPPORTED` を書く。
+8. **境界**（テストが守る範囲と、その外の範囲。§2.1 にも書く）:
+   - **テストが守る範囲**: 懸念 3・4 は、出荷する 2 つの registry と、それらに関わる 5 つのモジュール（`core.registries`、2 つの helper、パッケージの `lizyml.metrics`・`lizyml.calibration`）と、helper の関数の普通の名前空間と返り値について守る。
+   - **範囲の外**:
+     - closure の cell や関数の `__globals__` を取り出すこと、モジュールを monkey-patch すること。
+     - 手元の instance からクラスを得ること（`type(get_metric("rmse"))`）。
+     - 既にある名前の下に、ラッパー（`functools.partial`、callable な object など）で引き手を隠すこと。受け入れ 3 は名前の集合と関数の属性を確かめ、値の中身は確かめない。
+     - 実装のモジュールから具象クラスを直接 import すること（懸念 1 として、レビューで見る）。
+     - 公開の具象クラスから別のクラスの表を自分で作ること（新しい registry で、懸念 1 としてレビューで見る）。
+   - **懸念 1・2 でレビューに残す書き方**:
+     - 名前と値での選択（`cfg.name`、discriminator、クラスの名前の文字列、渡された factory の選び分け）。
+     - `type(obj)(...)`、計算した `getattr`、`eval`・`exec`、渡された object への reflection、実行時の monkey-patch。
+     - `codegen/generator.py:167` の `platt`・`beta` は、生成する文書の依存を名前で選ぶだけで、境界 IF の実装を選んでつなぐことではない。§2.1 の定義では組み立てに入らない（H-0130 の分類、Codex の批評）。
+
+### #366 の 10 の項目への答え
+
+| 項目 | 答え |
+|---|---|
+| 1. 役割の表 | registry の役割だけを決める。実装のモジュールは登録しない（schema が登録する）。helper だけが schema を解決し、instance と名前と検査の結果を返す。Facade は helper を呼ぶ。そのほかの役割の表（O4）は採らない |
+| 2. 部品の範囲 | 2 つの registry の行（指標 17、校正 3）。構造的な Protocol の実装（`LGBMProvider`）と具象の結果型は registry に入らないので、この Proposal の範囲の外（懸念 1・2 としてレビュー） |
+| 3. 鮮度 | schema の行は起動時に全て検査され、`_TASK_METRICS` との食い違いも起動時に失敗する。schema に無いクラスは名前で届かないだけで、違反ではない |
+| 4. 再公開 | registry の handle も引き手も無いので、再公開で届くものが無い（受け入れ 3 がパッケージも含めて確かめる）。1-C は採らない |
+| 5. 動的な import と reflection | R5 のまま。上の 8 の境界の外 |
+| 6. 中と利用者 | 規則は `lizyml` の中だけ。利用者は公開の具象クラスを今までどおり作れる |
+| 7. 外の provider | registry に関わらない。今の §2.2 のまま（レビュー） |
+| 8. registry | O5 を採る。2 つの symbol は消して壊れることを書く（shim を置かない） |
+| 9. 名前と値での選択 | 懸念 1 としてレビューに残す（上の 8） |
+| 10. 終わりの条件 | この実装と受け入れ 1〜5 のテストが merge された時に、H-0130 改訂 2 のレビューだけの期間が終わる。そのとき 3・4 はテスト、1・2 は期限なしでレビュー |
+
+### 互換性
+
+- **壊れる**: `from lizyml.core.registries import MetricRegistry`（`CalibratorRegistry`、`_Registry`）は `ImportError` になる。利用者が失うのは次のことである。
+  - `MetricRegistry.register("名前")` で自分の指標を足して `get_metric("名前")` で作ること。同じく `CalibratorRegistry.register` で足して `get_calibrator` で作ること。
+  - **組み込みの key の上書き**: 今の `register` は同じ key を黙って置き換える（`core/registries.py:19`）。`rmse` を置き換えれば regression の task の表を通り、`platt` を置き換えれば Config の `Literal` を通る。そのため Config からの fit も、置き換えたクラスで動いていた。H-0131 の後は置き換えられない。
+  - 生の `.get`・`.keys()`・`in`・`._store`。
+  - 新しい名前を足した指標は今も `get_metrics_for_task` を通らず（`_TASK_METRICS` に無い名前は `UNSUPPORTED_METRIC`）、新しい名前の校正は Config の `Literal` が通さない。
+  - どちらの symbol も `lizyml` と `lizyml.core` から再公開されず、利用者の手引きも使っていない。LizyStudio も使っていない（実測）。CHANGELOG と BLUEPRINT に書く。
+- **変わらない**:
+  - `get_metric`・`get_metrics_for_task`・`get_calibrator` の引数、返り値、例外の code と文（`Available:` の並びと、作ってから task を確かめる順を含む）。
+  - 公開の具象クラスと、その import の道。
+  - 保存の形式と、保存されるクラス（adapter、`CalibrationResult` の `c_final` の校正器）の定義の場所。
+  - 既存の artifact の読み込み。登録は pickle に入らない。
+- **Facade の 1 つの道**: 登録されていない method の校正の事前検査は、生の `KeyError` から `CALIBRATION_NOT_SUPPORTED` になる（上の 5）。校正の欄が検証されない入力（作り済みの `LizyMLConfig`、dict の中の作り済みの `CalibrationConfig` の instance。例: `model_construct`、`model_copy(update=...)`）で届く。
+
+### 代替案
+
+- **O5 と O4、さらに 1-C**: 懸念 1・2 の一部（import で得ること）を検査にできるが、再公開・IF の `__all__`・provider の一覧の鮮度にそれぞれ閉じた文法が要り、懸念 1・2 は結局レビューに残る（Codex の批評）。管理者が退けた。
+- **#366 をレビューだけで閉じる**: コードの変更は無いが、懸念 3・4 も期限なしでレビューに残る。管理者が退けた。
+- **非推奨の shim を置く**: import は残せるが、クラスを返すか書かせる shim は懸念 3・4 を開けたままにする。管理者が退けた。
+- **decorator を残して書き込みを絞る**（自分のクラスと key だけ、上書きの拒否、起動で終わる）: 差分は小さいが、書き手の規則が検査の対象として残る。管理者が退けた。
+- **検査の関数が引き手を返す**（round 1 の案）: 出荷する `_SCHEMA` と実装のモジュールを渡せば、誰でも生のクラスを引ける（Codex の round 1）。検査は何も返さず、表は helper の中で作る。
+- **引き手をモジュールの変数（下線つき）に置く**: 属性で届くので、懸念 3 が閉じない（Codex の批評）。
+
+### 受け入れ基準（テスト観点）
+
+それぞれの項目は、それが落ちることを示す負の対照と組にする。負の対照は、テストの中で一時的に実装を壊し（monkeypatch か、壊したコピーを読み込む）、テストが落ちることを確かめる。
+
+1. **古い handle が無い**:
+   - `lizyml.core.registries`・`lizyml.metrics`・`lizyml.metrics.registry`・`lizyml.calibration`・`lizyml.calibration.registry` のどれにも、`MetricRegistry`・`CalibratorRegistry`・`_Registry` が無い。
+   - 負の対照: 名前を 1 つ戻すと落ちる。
+2. **schema と起動時の検査**:
+   - 2 つの helper の `_SCHEMA` は literal の文字列の tuple の tuple で（AST で確かめる）、実測の 17 行と 3 行を今の順に持つ。負の対照: 2 行を入れ替えるか、行を式で作ると落ちる。
+   - `check_schema` は、次の 6 つの場合のそれぞれで、その行を文に含む `RuntimeError` を出す: key の重複、`modules` に無いモジュール、カテゴリのパッケージの外のモジュール、届かない qualname、別名（`__module__` か `__qualname__` が行と違う）、境界 IF の subclass でないクラス。正しい schema では `None` を返す。負の対照: どれか 1 つの検査を外すと、対応するテストが落ちる。
+   - 起動時の helper の検査: `_TASK_METRICS` と schema の key が違うと指標の helper が、`_NOT_IMPLEMENTED` と schema の key が重なると校正の helper が、`RuntimeError` になる。負の対照: その検査を外すと落ちる。
+3. **引き手が届かない**（名前の集合で確かめる）:
+   - 新しい process で `lizyml` と 5 つのモジュール（`core.registries`、2 つの helper、`lizyml.metrics`、`lizyml.calibration`）を import した後、各モジュールの dunder でない属性の名前の集合が、テストに書いた literal の集合と等しい。パッケージの集合は、今の公開の名前と、読み込まれた submodule の名前を含む。
+   - helper の公開の関数と `_build` は、関数の属性を持たない（`__dict__` が空）。
+   - `check_schema` は、正しい schema で `None` を返す。
+   - 負の対照:
+     - helper かパッケージに、新しい名前で引き手かクラスの表を足すと落ちる。
+     - helper の関数に属性（例えば `get_metric.lookup`）を足すと落ちる。
+     - `check_schema` が表を返すようにすると落ちる。
+   - 既にある名前の下に、ラッパー（`functools.partial` など）で引き手を隠すことは、この検査の外である（下の 8）。
+4. **返り値の形**:
+   - `get_metric` は `BaseMetric` の instance を返し、`get_metrics_for_task` は `BaseMetric` の instance だけの list を返す。`get_calibrator` は `BaseCalibratorAdapter` の instance、`validate_calibrator_params` は `None` を返す。`metric_names`・`calibrator_names` は `str` だけの tuple を返す。これらの返り値は、schema のクラスそのものを含まない。
+   - `parse_metric_entry` は、名前だけの entry では `(str, 新しい空の dict)` を返す。dict の entry では `(str, 呼んだ側が渡した kwargs の dict そのもの)` を返す（同じ object）。`parse_metric_entries` はその list を返し、名前と dict が混ざった list でもそれぞれ同じ規則に従う。kwargs の中身は呼んだ側のものなので、この項目の禁止の対象にしない。テストは、dict の entry で同じ object であること、名前だけの entry で空の dict であることを確かめる。
+   - 負の対照: `get_metric` などがクラスを返すようにすると落ちる。
+5. **書き換えられない**（2 つの registry のそれぞれで）:
+   - 封じた後に `_SCHEMA` を別の tuple に差し替えても、`metric_names()`・`get_metric`、`calibrator_names()`・`get_calibrator` の結果は変わらない。
+   - 次の型を確かめる。テストが closure を調べて確かめる（テストは `lizyml` の外なので、境界の外の操作を使ってよい）。
+     - helper の関数が閉じ込めた表は `MappingProxyType` である。
+     - 校正の helper が閉じ込めた `_NOT_IMPLEMENTED` も `MappingProxyType` である。
+     - `_TASK_METRICS` は `MappingProxyType` で、その値は全て `frozenset` である。
+   - `_NOT_IMPLEMENTED` はモジュールの名前空間に無い。
+   - 負の対照:
+     - helper が `_SCHEMA` を呼ぶたびに読むようにすると落ちる。
+     - 閉じ込める表か `_NOT_IMPLEMENTED` を普通の `dict` にすると落ちる。
+     - `_TASK_METRICS` を `dict` に戻すか、その値の 1 つを `set` にすると落ちる。
+6. **振る舞いは変わらない**:
+   - 全ての key が helper で作れ、型が schema の行のクラスと等しい。指標は引数なし（`precision_at_k` は `k` も渡す）、校正は params なしで作る。実測の 23 の key と task の組の全てで `get_metrics_for_task([key], task)` が通る。
+   - 知らない名前の文は、今の文と文字列として等しい（`Available:` の並びを含む）。
+   - 誤りの順: 指標の不正な引数は `CONFIG_INVALID`、task に合わない指標は `UNSUPPORTED_METRIC` を出す。両方に当たる `get_metrics_for_task([{"precision_at_k": {"k": 0}}], "regression")` は `CONFIG_INVALID` である。
+   - `metric_names()`・`calibrator_names()` は schema の順を返す。
+   - Facade の道:
+     - 校正の params の事前検査（H-0100）のテストがそのまま通る。
+     - `platt` の知らない params は、今と同じ `CONFIG_INVALID` で、同じ文になる。
+     - `model_construct` で method を `"nope"`、params を空でない dict にした校正の Config を持つ、作り済みの `LizyMLConfig` で binary の fit を呼ぶ。学習の前の事前検査で `CALIBRATION_NOT_SUPPORTED` になり、LightGBM の学習は呼ばれない（spy）。
+   - import の時の起動: 新しい process で、`lizyml` のどのモジュールも import する前に `sys.setprofile` で呼び出しを数える仕掛けを入れ（`lizyml/core/registries.py` の `check_schema` の code object の呼び出しを数える。`lizyml` を import しなくても入れられる）、それから`lizyml`、`lizyml.metrics.regression`、`lizyml.metrics.registry`、`lizyml.calibration.platt`、`lizyml.calibration.registry` のどれか 1 つを最初に import する（5 通り）。helper の関数を 1 つも呼ぶ前に、読み込まれた helper ごとに `check_schema` が 1 回呼ばれている。その後、`metric_names()` は 17、`calibrator_names()` は 3 を返す。
+   - 負の対照:
+     - task の検査を作る前に移すと、誤りの順のテストが落ちる。
+     - `Available:` を並べ替えると落ちる。
+     - helper の `_build` を遅らせて、最初の呼び出しで初めて作るようにすると、import の時の起動のテストが落ちる。
+7. **移したテストは数を減らさない**:
+   - `metric_names()` の 17 と `calibrator_names()` の 3 を回し、移す前と同じものを確かめる（`needs_proba` の指標の集合、`validate_params` の宣言、生成する fitter の集合、LightGBM を import する校正の集合）。
+   - 回した名前の集合が、AST で読んだ `_SCHEMA` の key の集合と等しいことも確かめる。
+   - 負の対照: 回す名前から 1 つ抜くと落ちる。
+8. **保存と読み込み**:
+   - 既存の pickle の fixture のテストがそのまま通る。`tests/test_architecture/test_h0130_contracts.py` の古い校正の pickle と、`tests/test_calibration/test_i298_pr3c_evidence.py` の古い Platt の artifact の予測である。
+   - 負の対照: 定義のモジュールを隠して読み込むと落ちる。
+9. **層の検査**: R0〜R5（`tests/test_architecture/test_layer_rules.py`）がそのまま通り、`core/registries.py` は Layer 0 のまま。規則ごとの負の対照は今のテストにある。
+10. **文書**:
+    - BLUEPRINT §2.1（懸念 1・2 は期限なしでレビュー、3・4 の境界、`core/registries.py` の文）、`BLUEPRINT.md:1736` と木、ARCHITECTURE.md、PR のテンプレート、CHANGELOG（Removed と Changed）、`docs/proposal_dispositions.toml` の行（specified、anchors）。
+    - docs のテストが、BLUEPRINT.md・ARCHITECTURE.md・README.md・`.github/PULL_REQUEST_TEMPLATE.md` で、`MetricRegistry`・`CalibratorRegistry` が H-0131 で消えたことを述べる行のほかに現れないことと、「H-0131 の実装…まで」の期限の文が無いことを確かめる。
+    - 負の対照: 古い文を 1 行戻すと落ちる。
+
+### レビューの停止基準
+
+受け入れ基準と、互換性に書いた主張が正しいかを見る。次のものは、次の round に進む理由にならない。
+
+- 懸念 1・2 の新しい書き方（レビューに残すと決めた）。
+- 上の 8 の境界の外の操作（closure の cell、関数の `__globals__`、monkey-patch、instance からクラスを得ること、既にある名前の下のラッパー、実装のモジュールからの直接の import、公開の具象クラスから作る別の表、`eval`・`exec`、計算した `getattr`）の、別の書き方。
+- O4 と 1-C、構造的な provider の発見。
+- 新しい registry を作ることの是非（Proposal が要るとだけ書く）。
+
+### Proposal レビュー
+
+- **round 1**（`h0131-proposal-review`、`e0c3f7a`、CHANGES_REQUESTED）: major 6 件、minor 3 件。
+  - (1) `seal_registry` が引き手を返すので、出荷する `_SCHEMA` と実装のモジュールを渡せば誰でも生のクラスを引ける。検査の関数 `check_schema` は何も返さず、表は helper の `_build` の中で作ることにした。
+  - (2) パッケージの別名と module の `__getattr__` を確かめず、返り値の形も決めていない。受け入れ 3 をパッケージを含む 5 つのモジュールの値の検査にし、受け入れ 4 に返り値の形を書いた。
+  - (3) 封印のテストが指標だけで、`dict` と `MappingProxyType` を区別しない。`_NOT_IMPLEMENTED` も変えられる。2 つの registry で確かめ、表の型の負の対照を足した。`_TASK_METRICS` と `_NOT_IMPLEMENTED` を変えられない形にした。
+  - (4) `calibration/registry.py` は IF の列に無い。届く範囲を今の表のまま書いた。
+  - (5) 組み込みの key の上書きと、作り済みの `LizyMLConfig` の道を互換性に書いていない。書いた。
+  - (6) 誤りの順、23 の組、文の一致、Facade の道、import の順、各項目の負の対照が無い。足した。
+  - (7) census が静的な import を確かめず、拒否があっても 0 で終わる。直した。
+  - (8) `codegen/generator.py:167` は組み立てに入らず、項目 4 は受け入れ 3 を指し、`BLUEPRINT.md:1736` が漏れている。直した。
+  - (9) 環境の制約（実行できなかったもの）。
+- **round 2**（`h0131-proposal-review`、`6c72b6a`、CHANGES_REQUESTED）: major 6 件、minor 2 件。major の 6 件は round 1 で足した受け入れの欠陥で、停止ルールで管理者に戻した。
+  - (1)(2) 受け入れ 3 の値を調べる規則は、公開の `BaseMetric`・`BaseCalibratorAdapter`・`CalibrationResult` を拒み、`functools.partial` や関数の属性に隠した引き手を通す。
+  - (3) `parse_metric_entry` は呼んだ側の dict をそのまま返すので、中身にクラスがありうる。
+  - (4) `_TASK_METRICS` の値と、校正の closure の `_NOT_IMPLEMENTED` の型を確かめていない。
+  - (5) import の順のテストは、遅れた起動を見分けられない。
+  - (6) Facade のテストは params が空なので事前検査を通らない。
+  - (7) 参照（受け入れ 1〜4、8 の見出し）が古い。
+  - (8) 環境の制約。
+- **管理者の判断（2026-11-27、#366 issuecomment-7211590774）**: 約束を狭める。
+  - 受け入れ 3 は、5 つのモジュールの名前の集合、helper の関数に属性が無いこと、`check_schema` が `None` を返すことだけにし、既にある名前の下のラッパーは境界の外（レビュー）にした。
+  - 残りの 5 件を直した。返り値の禁止は registry が渡すクラスだけ。`_TASK_METRICS` の値は `frozenset`、`_NOT_IMPLEMENTED` は `MappingProxyType`。起動は import の時に、helper を呼ぶ前に観測する。Facade のテストは空でない params の作り済みの Config で、学習の前の拒否を確かめる。参照も直した。
+  - loop 監視（relational）の後に round 3（この run の最後）を行い、そこで修正の欠陥が出るか run が尽きたら、管理者に戻す。
+- **round 3**（`h0131-proposal-review`、`b0d0db1`、この run の最後、CHANGES_REQUESTED）: major 2 件、minor 3 件。run は尽きた。
+  - (1) 起動の回数を数える仕掛けを `lizyml.core.registries` の import の後に入れると、指標の helper の起動を数え損ねる → `lizyml` を import する前に `sys.setprofile` で入れることにした。
+  - (2) dict の中の `CalibrationConfig.model_construct` の instance も、知らない method のまま事前検査に届く → 互換性の文を、校正の欄が実際に検証される入力に限る書き方にした。
+  - (3) 名前だけの entry の parse の返り値が書かれていない → 2 つの場合を書いた。
+  - (4) `README.md:134` の古い段落が文書の更新と古い文の検査から漏れている → 足した。
+  - (5) 環境の制約。
+  - (1)(2) は round 2 の修正から出た指摘で、run も尽きたので管理者に戻した。
+- **管理者の判断（2026-11-27、#366 issuecomment-7211722175）**: 4 件を本文で直し、loop 監視（relational）の後に 1 round の確認（delta check）を行う。APPROVE と CI 緑で HISTORY の PR を merge し、CHANGES_REQUESTED なら再び管理者に戻す。
+- **delta check**（`h0131-proposal-delta`、loop round 4、`feee6b1`、CHANGES_REQUESTED）: major 1 件。dict の中の校正の Config の instance は `model_construct` だけでなく `model_copy(update=...)` で作ったものも事前検査に届く → 2 か所を「作り済みの `CalibrationConfig` の instance（例: `model_construct`、`model_copy(update=...)`）」にした。
+- **管理者の判断（2026-11-27、#366 issuecomment-7211942787）**: 2 か所の文言を直し、loop 監視（relational）の後にもう 1 round の確認（loop round 5）を行う。APPROVE と CI 緑で merge し、CHANGES_REQUESTED なら再び管理者に戻す。

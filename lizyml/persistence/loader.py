@@ -296,6 +296,19 @@ def _context_is_read(
     return False
 
 
+def _unpickle(raw: bytes, name: str, path: str | Path, what: str) -> Any:
+    """Deserialize verified *raw* bytes of *name*; name the file on failure (#435)."""
+    try:
+        return joblib.load(io.BytesIO(raw))
+    except Exception as exc:
+        raise LizyMLError(
+            code=ErrorCode.DESERIALIZATION_FAILED,
+            user_message=f"Failed to load {what}: {exc}",
+            context={"path": str(path), "file": name, "reason": "unreadable_pickle"},
+            cause=exc,
+        ) from exc
+
+
 def _verify_and_read_pkl(pkl_path: Path, expected: str | None) -> bytes:
     """Read *pkl_path*, verify its digest, and return the bytes (H-0083).
 
@@ -450,7 +463,11 @@ def load(path: str | Path) -> tuple[Any, Any, dict[str, Any], Any]:
             raise LizyMLError(
                 code=ErrorCode.DESERIALIZATION_FAILED,
                 user_message=f"Required artifact not found: '{pkl_path.name}'",
-                context={"path": str(pkl_path)},
+                context={
+                    "path": str(pkl_path),
+                    "file": pkl_path.name,
+                    "reason": "missing_artifact",
+                },
             )
     ctx_pkl = src / ANALYSIS_CONTEXT_FILE
     read_context = _context_is_read(ctx_pkl, files, path)
@@ -460,16 +477,8 @@ def load(path: str | Path) -> tuple[Any, Any, dict[str, Any], Any]:
     fit_raw = _verify_and_read_pkl(fit_pkl, _expected(files, FIT_RESULT_FILE))
     refit_raw = _verify_and_read_pkl(refit_pkl, _expected(files, REFIT_MODEL_FILE))
 
-    try:
-        fit_result = joblib.load(io.BytesIO(fit_raw))
-        refit_result = joblib.load(io.BytesIO(refit_raw))
-    except Exception as exc:
-        raise LizyMLError(
-            code=ErrorCode.DESERIALIZATION_FAILED,
-            user_message=f"Failed to load model artifacts: {exc}",
-            context={"path": str(path)},
-            cause=exc,
-        ) from exc
+    fit_result = _unpickle(fit_raw, FIT_RESULT_FILE, path, "model artifacts")
+    refit_result = _unpickle(refit_raw, REFIT_MODEL_FILE, path, "model artifacts")
 
     # H-0070: upgrade older artifacts in-memory so callers always see the
     # current FitResult contract (e.g. target_encoder field present).
@@ -480,14 +489,8 @@ def load(path: str | Path) -> tuple[Any, Any, dict[str, Any], Any]:
     analysis_context = None
     if read_context:
         ctx_raw = _verify_and_read_pkl(ctx_pkl, _expected(files, ANALYSIS_CONTEXT_FILE))
-        try:
-            analysis_context = joblib.load(io.BytesIO(ctx_raw))
-        except Exception as exc:
-            raise LizyMLError(
-                code=ErrorCode.DESERIALIZATION_FAILED,
-                user_message=f"Failed to load analysis_context: {exc}",
-                context={"path": str(path)},
-                cause=exc,
-            ) from exc
+        analysis_context = _unpickle(
+            ctx_raw, ANALYSIS_CONTEXT_FILE, path, "analysis_context"
+        )
 
     return fit_result, refit_result, metadata, analysis_context
