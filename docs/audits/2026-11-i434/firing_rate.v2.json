@@ -1,0 +1,69 @@
+{
+ "predicate": "v2",
+ "total_calls": 1034,
+ "training_dims_raw": 636,
+ "training_dims_distinct": 511,
+ "categorical_distinct": 82,
+ "not_running_distinct": 2,
+ "refused_raw": 4,
+ "refused_distinct": 4,
+ "refused_distinct_by_branch": {
+  "none": 3,
+  "str": 1
+ },
+ "refused_records": [
+  {
+   "test": "tests/test_core/test_h0150_estimate_tune_memory.py::test_an_unevaluable_choice_is_recorded_and_the_rest_evaluated",
+   "name": "early_stopping_rounds",
+   "kind": "categorical",
+   "runs_optimize": true,
+   "values": [
+    "None",
+    "40"
+   ],
+   "branches": [
+    "none"
+   ],
+   "refused": true
+  },
+  {
+   "test": "tests/test_core/test_h0150_tune_memory_candidates.py::test_each_failed_point_is_its_own_failure",
+   "name": "early_stopping_rounds",
+   "kind": "categorical",
+   "runs_optimize": true,
+   "values": [
+    "None"
+   ],
+   "branches": [
+    "none"
+   ],
+   "refused": true
+  },
+  {
+   "test": "tests/test_core/test_h0150_tune_memory_candidates.py::test_a_failing_single_choice_is_unresolved",
+   "name": "early_stopping_rounds",
+   "kind": "categorical",
+   "runs_optimize": true,
+   "values": [
+    "None"
+   ],
+   "branches": [
+    "none"
+   ],
+   "refused": true
+  },
+  {
+   "test": "tests/test_persistence/test_applied_training_params.py::test_the_record_holds_what_training_applied[string_ratio]",
+   "name": "validation_ratio",
+   "kind": "categorical",
+   "runs_optimize": true,
+   "values": [
+    "'0.45'"
+   ],
+   "branches": [
+    "str"
+   ],
+   "refused": true
+  }
+ ]
+}

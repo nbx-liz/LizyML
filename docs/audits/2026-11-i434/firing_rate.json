@@ -1,67 +1,55 @@
 {
+ "predicate": "v3",
  "total_calls": 1034,
- "training_dims_raw": 650,
- "training_dims_distinct": 525,
- "refused_raw": 5,
- "refused_distinct": 5,
- "refused_distinct_by_file": {
-  "tests/test_core/test_h0150_estimate_tune_memory.py": 2,
-  "tests/test_core/test_h0150_tune_budget_admission.py": 1,
-  "tests/test_core/test_h0150_tune_memory_candidates.py": 2
+ "training_dims_raw": 636,
+ "training_dims_distinct": 511,
+ "categorical_distinct": 82,
+ "not_running_distinct": 2,
+ "refused_raw": 3,
+ "refused_distinct": 3,
+ "refused_distinct_by_branch": {
+  "none": 3
  },
  "refused_records": [
   {
    "test": "tests/test_core/test_h0150_estimate_tune_memory.py::test_an_unevaluable_choice_is_recorded_and_the_rest_evaluated",
    "name": "early_stopping_rounds",
    "kind": "categorical",
+   "runs_optimize": true,
    "values": [
     "None",
     "40"
    ],
-   "refused": true,
-   "reason": "int(None) raises TypeError"
-  },
-  {
-   "test": "tests/test_core/test_h0150_estimate_tune_memory.py::test_the_device_is_decided_before_candidates_are_assembled",
-   "name": "validation_ratio",
-   "kind": "float",
-   "values": [
-    0.0,
-    0.3
+   "branches": [
+    "none"
    ],
-   "refused": true,
-   "reason": "range [0.0, 0.3] not inside (0,1)"
-  },
-  {
-   "test": "tests/test_core/test_h0150_tune_budget_admission.py::test_a_fixed_gpu_is_refused_even_when_a_candidate_cannot_be_assembled",
-   "name": "validation_ratio",
-   "kind": "float",
-   "values": [
-    0.0,
-    0.3
-   ],
-   "refused": true,
-   "reason": "range [0.0, 0.3] not inside (0,1)"
+   "refused": true
   },
   {
    "test": "tests/test_core/test_h0150_tune_memory_candidates.py::test_each_failed_point_is_its_own_failure",
    "name": "early_stopping_rounds",
    "kind": "categorical",
+   "runs_optimize": true,
    "values": [
     "None"
    ],
-   "refused": true,
-   "reason": "int(None) raises TypeError"
+   "branches": [
+    "none"
+   ],
+   "refused": true
   },
   {
    "test": "tests/test_core/test_h0150_tune_memory_candidates.py::test_a_failing_single_choice_is_unresolved",
    "name": "early_stopping_rounds",
    "kind": "categorical",
+   "runs_optimize": true,
    "values": [
     "None"
    ],
-   "refused": true,
-   "reason": "int(None) raises TypeError"
+   "branches": [
+    "none"
+   ],
+   "refused": true
   }
  ]
 }
