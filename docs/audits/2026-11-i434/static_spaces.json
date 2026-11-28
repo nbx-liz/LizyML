@@ -1,0 +1,299 @@
+{
+ "predicate": "v3",
+ "results": [
+  {
+   "source": "lgbm_defaults",
+   "label": "regression",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "40",
+    "240"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "regression",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.1",
+    "0.3"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "binary",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "40",
+    "240"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "binary",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.1",
+    "0.3"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "multiclass",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "40",
+    "240"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "lgbm_defaults",
+   "label": "multiclass",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.1",
+    "0.3"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
+   "label": "cell6",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "40",
+    "240"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
+   "label": "cell6",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.1",
+    "0.3"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_default",
+   "label": "4b171f2",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "50",
+    "200"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_default",
+   "label": "4b171f2",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.1",
+    "0.3"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "regression",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "regression",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "binary",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "binary",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "multiclass",
+   "name": "early_stopping_rounds",
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
+   ],
+   "branches": [],
+   "refused": false
+  },
+  {
+   "source": "studio_bounds",
+   "label": "multiclass",
+   "name": "validation_ratio",
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
+   ],
+   "branches": [],
+   "refused": false
+  }
+ ],
+ "skipped": [
+  {
+   "source": "doc:api.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block2",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block3",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block4",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block5",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block6",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block7",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block8",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block9",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block10",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block11",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block12",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block13",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:api.md",
+   "label": "block15",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block0",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:config-reference.md",
+   "label": "block2",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:faq.md",
+   "label": "block0",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:faq.md",
+   "label": "block1",
+   "why": "syntax"
+  },
+  {
+   "source": "doc:migration.md",
+   "label": "block2",
+   "why": "syntax"
+  }
+ ]
+}
