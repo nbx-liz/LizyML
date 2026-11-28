@@ -1,189 +1,5 @@
 {
- "bounds": {
-  "regression": {
-   "learning_rate": {
-    "min": 1e-08,
-    "max": 1.0
-   },
-   "feature_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "bagging_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "num_leaves_ratio": {
-    "min": 0.1,
-    "max": 1.0
-   },
-   "min_data_in_leaf_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "min_data_in_bin_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "validation_ratio": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "lambda_l1": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "lambda_l2": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "n_estimators": {
-    "min": 10,
-    "max": 10000
-   },
-   "max_depth": {
-    "min": -1
-   },
-   "max_bin": {
-    "min": 2,
-    "max": 8192
-   },
-   "bagging_freq": {
-    "min": 0,
-    "max": 100
-   },
-   "early_stopping_rounds": {
-    "min": 1,
-    "max": 5000
-   },
-   "seed": {
-    "min": 0,
-    "max": 2147483647
-   }
-  },
-  "binary": {
-   "learning_rate": {
-    "min": 1e-08,
-    "max": 1.0
-   },
-   "feature_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "bagging_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "num_leaves_ratio": {
-    "min": 0.1,
-    "max": 1.0
-   },
-   "min_data_in_leaf_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "min_data_in_bin_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "validation_ratio": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "lambda_l1": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "lambda_l2": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "n_estimators": {
-    "min": 10,
-    "max": 10000
-   },
-   "max_depth": {
-    "min": -1
-   },
-   "max_bin": {
-    "min": 2,
-    "max": 8192
-   },
-   "bagging_freq": {
-    "min": 0,
-    "max": 100
-   },
-   "early_stopping_rounds": {
-    "min": 1,
-    "max": 5000
-   },
-   "seed": {
-    "min": 0,
-    "max": 2147483647
-   }
-  },
-  "multiclass": {
-   "learning_rate": {
-    "min": 1e-08,
-    "max": 1.0
-   },
-   "feature_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "bagging_fraction": {
-    "min": 0.001,
-    "max": 1.0
-   },
-   "num_leaves_ratio": {
-    "min": 0.1,
-    "max": 1.0
-   },
-   "min_data_in_leaf_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "min_data_in_bin_ratio": {
-    "min": 0.0001,
-    "max": 0.5
-   },
-   "validation_ratio": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "lambda_l1": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "lambda_l2": {
-    "min": 0.0,
-    "max": 100.0
-   },
-   "n_estimators": {
-    "min": 10,
-    "max": 10000
-   },
-   "max_depth": {
-    "min": -1
-   },
-   "max_bin": {
-    "min": 2,
-    "max": 8192
-   },
-   "bagging_freq": {
-    "min": 0,
-    "max": 100
-   },
-   "early_stopping_rounds": {
-    "min": 1,
-    "max": 5000
-   },
-   "seed": {
-    "min": 0,
-    "max": 2147483647
-   }
-  }
- },
+ "predicate": "v3",
  "results": [
   {
    "source": "lgbm_defaults",
@@ -191,11 +7,11 @@
    "name": "early_stopping_rounds",
    "kind": "int",
    "values": [
-    40,
-    240
+    "40",
+    "240"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "lgbm_defaults",
@@ -203,11 +19,11 @@
    "name": "validation_ratio",
    "kind": "float",
    "values": [
-    0.1,
-    0.3
+    "0.1",
+    "0.3"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "lgbm_defaults",
@@ -215,11 +31,11 @@
    "name": "early_stopping_rounds",
    "kind": "int",
    "values": [
-    40,
-    240
+    "40",
+    "240"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "lgbm_defaults",
@@ -227,11 +43,11 @@
    "name": "validation_ratio",
    "kind": "float",
    "values": [
-    0.1,
-    0.3
+    "0.1",
+    "0.3"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "lgbm_defaults",
@@ -239,11 +55,11 @@
    "name": "early_stopping_rounds",
    "kind": "int",
    "values": [
-    40,
-    240
+    "40",
+    "240"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "lgbm_defaults",
@@ -251,11 +67,11 @@
    "name": "validation_ratio",
    "kind": "float",
    "values": [
-    0.1,
-    0.3
+    "0.1",
+    "0.3"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
@@ -263,11 +79,11 @@
    "name": "early_stopping_rounds",
    "kind": "int",
    "values": [
-    40,
-    240
+    "40",
+    "240"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "notebook:tutorial_regression_tuning_lgbm.ipynb",
@@ -275,108 +91,106 @@
    "name": "validation_ratio",
    "kind": "float",
    "values": [
-    0.1,
-    0.3
+    "0.1",
+    "0.3"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "studio_default",
+   "label": "4b171f2",
    "name": "early_stopping_rounds",
+   "kind": "int",
    "values": [
-    50,
-    200
+    "50",
+    "200"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
    "source": "studio_default",
+   "label": "4b171f2",
    "name": "validation_ratio",
+   "kind": "float",
    "values": [
-    0.1,
-    0.3
+    "0.1",
+    "0.3"
    ],
-   "refused": false,
-   "reason": ""
+   "branches": [],
+   "refused": false
   },
   {
-   "source": "studio_bounds:regression",
+   "source": "studio_bounds",
+   "label": "regression",
    "name": "early_stopping_rounds",
-   "bound": {
-    "min": 1,
-    "max": 5000
-   },
-   "extremes": [
-    1,
-    5000
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
    ],
+   "branches": [],
    "refused": false
   },
   {
-   "source": "studio_bounds:regression",
+   "source": "studio_bounds",
+   "label": "regression",
    "name": "validation_ratio",
-   "bound": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "extremes": [
-    0.05,
-    0.5
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
    ],
+   "branches": [],
    "refused": false
   },
   {
-   "source": "studio_bounds:binary",
+   "source": "studio_bounds",
+   "label": "binary",
    "name": "early_stopping_rounds",
-   "bound": {
-    "min": 1,
-    "max": 5000
-   },
-   "extremes": [
-    1,
-    5000
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
    ],
+   "branches": [],
    "refused": false
   },
   {
-   "source": "studio_bounds:binary",
+   "source": "studio_bounds",
+   "label": "binary",
    "name": "validation_ratio",
-   "bound": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "extremes": [
-    0.05,
-    0.5
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
    ],
+   "branches": [],
    "refused": false
   },
   {
-   "source": "studio_bounds:multiclass",
+   "source": "studio_bounds",
+   "label": "multiclass",
    "name": "early_stopping_rounds",
-   "bound": {
-    "min": 1,
-    "max": 5000
-   },
-   "extremes": [
-    1,
-    5000
+   "kind": "int",
+   "values": [
+    "1",
+    "5000"
    ],
+   "branches": [],
    "refused": false
   },
   {
-   "source": "studio_bounds:multiclass",
+   "source": "studio_bounds",
+   "label": "multiclass",
    "name": "validation_ratio",
-   "bound": {
-    "min": 0.05,
-    "max": 0.5
-   },
-   "extremes": [
-    0.05,
-    0.5
+   "kind": "float",
+   "values": [
+    "0.05",
+    "0.5"
    ],
+   "branches": [],
    "refused": false
   }
  ],

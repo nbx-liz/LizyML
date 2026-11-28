@@ -18258,7 +18258,7 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
     - `Tuner.tune` を直接呼ぶ場合（その結果は Model に入らない）。
     - `fit`・`restore_tuning`・`Model.load` に届く `best_training_params`（どれも、組み立てを通って走った trial の値である）。
     - Config の `training.early_stopping.rounds` と `inner_valid.ratio`（固定の値で、探索の次元ではない）。
-    - 既存の欠陥: 4300 桁を超える `int` の選択肢は、開いた round の宣言の比較（`dim_signature` の JSON、`lizyml/core/tuning_codec.py:366`）が `check_round_space` より前に素の `ValueError` を出しうる。training の次元に限らない形なので、この Proposal では扱わない。確かめてから別の issue に起票する。
+    - 組み立てより前にすでに起こる失敗: 4300 桁を超える `int` の選択肢は、study の記録の JSON（`lizyml/core/tuning_codec.py:87`。新しい study でも書く）や開いた round の宣言の比較（`dim_signature`、`:366`）で、`check_round_space` より前に素の `ValueError` を出しうる。training の次元に限らない既存の失敗なので、この Proposal では扱わない（管理者の判断 #434 issuecomment-7243018779）。この Proposal の規則が閉じるのは、組み立ての変換についてである。
 
 Gate-category: none
 
@@ -18301,7 +18301,7 @@ Gate-category: none
    - 検査は、計画が trial を走らせるとき（`plan.runs_optimize`）だけ行う（H-0150 の対応方針 5 と同じ条件）。走る trial の無い round（残りが 0 の開いた round など）は今と同じに閉じる。
    - config の空間、`tune(space=...)`、provider の既定の空間、resume の round の実効空間（開いた round の記録した空間も、次の round が受け継いだ空間も）のどれから来た次元にも当たる。
    - `estimate_tune_memory` は同じ計画（`_plan_tune`）を通るので、同じ条件で拒否する。
-2. **categorical の選択肢だけを検査する**: 選択肢は、その次元のどの trial でも引かれうる値である。数の範囲は検査しない。連続の範囲で端の値を引くかどうかは sampler による。今のテストと実測の空間（下の firing rate）でも、範囲の端で失敗するものは無かった。
+2. **categorical の選択肢だけを検査する**: 選択肢は、その次元のどの trial でも引かれうる値である。数の範囲は検査しない。連続の範囲で端の値を引くかどうかは sampler による。実測の sampling では、範囲の端の 0 は引かれなかった。一方、`estimate_tune_memory` は `"none"` の役割の次元の範囲の下端を評価する（H-0150）。そのため、`validation_ratio` の [0, 0.3] は今と同じに評価できない点（`incomplete`）になる。
 3. **規則**: `choices` の要素は H-0095 の閉じた集合（`None`・`bool`・`int`・`float`・`str`。型の同一性で判定する）なので、規則も型ごとに閉じる。
    - **両方の次元**: `None` を拒否する。
    - **`early_stopping_rounds`**: `str` は変換せずに型で拒否する。`int(str)` の結果は Python の整数の文字列の上限（`sys.set_int_max_str_digits`）で変わるので、組み立てと同じ変換をすると規則が実行環境に依存してしまうためである。`float` の `nan`・`inf`・`-inf` も拒否する（`int()` が例外を出す）。`bool`、`int`、有限の `float` は受け付ける（`int()` は必ず成功する）。
@@ -18310,7 +18310,7 @@ Gate-category: none
 4. **拒否の形**:
    - `CONFIG_INVALID`、`reason: "training_dimension_value"`。
    - context は `surface`、`dim`（正規名）、`value`（拒否した最初の選択肢を、例外を出さない表記で書く。H-0150 の `value_text` と同じ関数）、`rule`（`"none"`、`"str"`（`early_stopping_rounds` だけ）、`"not_finite"`、`"open_unit_interval"`（`validation_ratio` の `float()` の例外も含む）のどれか）。
-   - storage を渡しても、study・trial・属性は何も書かれない。SQLite のファイルやスキーマの初期化は、今と同じく受け付けの前に起こりうる（`_tune_planning.py:170`）。
+   - 新しい study では、storage を渡しても study は作られない。resume では、study の trial（番号・状態・値・パラメーター）と `lizyml:` の属性を変えない。SQLite のファイルやスキーマの初期化は、今と同じく受け付けの前に起こりうる（`_tune_planning.py:170`）。
 5. **受け付けた値は書き換えない**: trial に届く値は今と同じである。
 
 ### 互換性
@@ -18318,13 +18318,12 @@ Gate-category: none
 - **新しく拒否されるもの**:
   - 選択肢に `None`、`str`、非有限の `float` を持つ `early_stopping_rounds` の次元。
   - 選択肢に `None`、数でない `str`、(0, 1) の外の値を持つ `validation_ratio` の次元。
-  - そのうち `early_stopping_rounds` の `str`（`"5"`）は今は学習できるので、非互換になる。replay した空間（firing rate）に `early_stopping_rounds` の `str` の選択肢は 1 つも無かった。`validation_ratio` の数の `str`（`"0.2"`、H-0109 のテスト `test_the_record_holds_what_training_applied[string_ratio]` の `"0.45"`）は今と同じに受け付ける。
+  - そのうち `early_stopping_rounds` の `str` で今 `int()` が変換できるもの（`"5"`、`"05"`、`" +5 "` など）は今は学習できるので、全て非互換になる。replay で残した記録（trial を走らせる round の、拒否される次元）に `early_stopping_rounds` の `str` は無かった。
+  - 学習できる選択肢と失敗する選択肢が混ざった空間（例えば `validation_ratio` の `[0.5, 0.0]`）は、今は失敗する選択肢の trial だけが FAIL になり、round は COMPLETE の trial で終わりうる。今後はその空間全体を拒否する。`validation_ratio` の数の `str`（`"0.2"`、H-0109 のテスト `test_the_record_holds_what_training_applied[string_ratio]` の `"0.45"`）は今と同じに受け付ける。
 - **予算つきの tune**: これまでは trial ごとの `assessment_failed` で、study を書いた後に分かった。今後は round の前に `CONFIG_INVALID` になる。拒否の理由と時期が変わる。
 - **`estimate_tune_memory`**: v0.23.0 では、`early_stopping_rounds` の `None` の選択肢と、`validation_ratio` の (0, 1) の外の選択肢を「評価できない点」として `incomplete` にしていた。今後は、trial を走らせる round なら `CONFIG_INVALID` を出す。走る trial の無い round は今と同じに `complete`、`envelope=None` を返す。数の範囲は検査しないので、範囲だけの見積もりは変わらない。
 - **resume**:
-  - 記録した round の実効空間がこの選択肢を持つ study は、その round を走らせる resume で拒否される。その round は、引けば失敗する選択肢を今も持っている。
-  - 次の round は `tune(space=...)` でその次元を宣言し直せば（選択肢を直すか、範囲にする）、受け継がずに進める。
-  - COMPLETE の trial を持つ開いた round は宣言を変えられない（`_tuning_plan.py:421`・`:487`）。そのような study は、その round を `n_trials` 0 で閉じるか、新しい study を作る。
+  - 記録した round の実効空間がこの選択肢を持つ study では、その round か、それを受け継ぐ次の round を走らせる resume が拒否される。その study を続ける手段はこの Proposal では足さない。新しい study を作る（管理者の判断 #434 issuecomment-7243018779）。
 - **H-0150**:
   - 受け入れ 3 と、その例の 3 つのテスト（`[None, 40]`・`[None]`・`[None]` と `n_estimators` の積）は、この入力を「評価できない点」の例に使っている。この PR で、model の categorical の `n_estimators` の選択肢に差し替える（受け入れ 3）。
   - 差し替えた例は、組み立ての後の provider の見積もりで失敗する（`memory_estimate_unevaluable`）。組み立てでは失敗しない。H-0150 の記録には、改訂の注を足す。
@@ -18346,14 +18345,15 @@ Gate-category: none
 ### 受け入れ基準（テスト観点）
 
 1. **拒否**: どれも `CONFIG_INVALID`、`reason: "training_dimension_value"`、context の `dim`・`value`・`rule` を確かめる。
-   - `early_stopping_rounds`: `[None]`（`rule="none"`）、`[None, 5]`、`[float("inf")]`、`[float("nan")]`（`rule="not_finite"`）、`["5"]`（`rule="str"`）。
-   - `validation_ratio`: `[None]`、`[0.0]`、`[1.0]`、`[True]`、`[-0.1]`、`[float("nan")]`、`["x"]`（数でない `str`）、`[10**400]`（`OverflowError`）。どれも `rule="open_unit_interval"`。
+   - `early_stopping_rounds`: `[None]` と `[None, 5]`（`rule="none"`）、`[float("inf")]` と `[float("nan")]`（`rule="not_finite"`）、`["5"]` と `["05"]`（`rule="str"`）。
+   - `validation_ratio`: `[None]`（`rule="none"`）。`[0.0]`、`[1.0]`、`[True]`、`[-0.1]`、`[float("nan")]`、`["x"]`（数でない `str`）、`[10**400]`（`OverflowError`）、`[0.5, 0.0]`（混ざった空間）は `rule="open_unit_interval"`。
+   - context の `surface` も確かめる（config の空間は `tuning.optuna.space`、`space=` は `tune(space=...)` の surface）。
    - それぞれを、次の経路で確かめる:
      - (a) config の空間の新しい study。storage を渡しても study が作られない。
      - (b) 次の round の `tune(space=...)`。
      - (c) 記録した開いた round の resume。
      - (d) 記録した空間を受け継ぐ次の round。
-   - (b)〜(d) では、`snapshot_study` と `snapshot_model`（`tests/test_tuning/_resume_helpers.py:93`・`:129`）で、study（trial・状態・属性）と Model が呼ぶ前と同じであることを確かめる。
+   - (b)〜(d) では、`snapshot_study`（`tests/test_tuning/_resume_helpers.py:93`。trial の番号・状態・値・パラメーターと `lizyml:` の属性）が呼ぶ前と同じであること、`snapshot_model`（`:129`。Model の tune が持つ状態）が呼ぶ前と同じであることを確かめる。
    - `estimate_tune_memory` も、(a) で同じ `reason` を出す。
 2. **受け付け**（今と同じに学習する）:
    - `early_stopping_rounds`: `[True]`、`[0]`、`[-1]`、`[5.5]`、int の範囲 0..5。
@@ -18364,18 +18364,45 @@ Gate-category: none
    - `[None, 40]` は `n_estimators` の選択肢 `[-1, 40]` にする。`incomplete`、`failures` が 1 件、`unresolved == ("n_estimators",)`、`n_candidates == 1`、`envelope` がある。
    - 単一の選択肢 `[None]` は `[-1]` にする。`incomplete`、`failures` が 1 件、`unresolved == ("n_estimators",)`。
    - 2 つの点の失敗は `[-1]` と `max_bin` の `[63, 255]` の積にする。`failures` が 2 件、`n_candidates == 0`、`envelope is None`。
-   - 失敗の文は `LizyMLError`（`memory_estimate_unevaluable`）を確かめる。
+   - 失敗の文は、provider の文（"The memory estimate needs num_leaves and the number of rounds to be at least 1"）を含むことを確かめる。`failures` は `describe_exception` の文なので、context の `reason` は入らない。
 4. **落ちるべき例**: 受け入れ 1 の新しいテストは、今の `check_round_space` で失敗する。
 
-Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` training dimensions that reached check_round_space while replaying the 13 test directories that tune (511 distinct test/dimension pairs, 82 of them categorical; the 3 refused are `None` choices in the H-0150 fixtures this Proposal replaces), plus 0/16 static dimensions (all numeric ranges: the LightGBM provider defaults for 3 tasks, the tuning notebook, and LizyStudio's catalog defaults and parameter_bounds extremes transcribed from LizyStudio 4b171f2; docs code blocks are a lower bound, 20 blocks did not parse), measured with docs/audits/2026-11-i434/firing_rate_plugin.py (predicate v3) and static_spaces.py on 9b638fd
+Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` training dimensions that reached check_round_space while replaying the 13 test directories that tune (511 distinct test/dimension pairs, 82 of them categorical; the 3 refused are `None` choices in the H-0150 fixtures this Proposal replaces), plus 0/16 static dimensions (all numeric ranges: the LightGBM provider defaults for 3 tasks, the tuning notebook, LizyStudio's catalog default ranges transcribed from LizyStudio 4b171f2, and the parameter_bounds extremes Studio reads at runtime from the installed lizyml; docs code blocks are a lower bound, 20 blocks did not parse), measured with docs/audits/2026-11-i434/firing_rate_plugin.py (predicate v3) and static_spaces.py on 9b638fd
 
 | Conjunct | Env-dependent | Evidence | Machines | Bad input |
 |---|---|---|---|---|
 | 1. `category: training` で、名前が `early_stopping_rounds` か `validation_ratio`、かつ categorical の次元 | no | in headline | — | — |
-| 2. 計画が trial を走らせる（`plan.runs_optimize`） | no | in headline（distinct の 511 のうち 2 は走る trial の無い round で、検査しない） | — | — |
+| 2. 計画が trial を走らせる（`plan.runs_optimize`） | no | in headline（拒否は trial を走らせる round の記録だけを数える。replay は round の状態ごとの数を残していない） | — | — |
 | 3. 選択肢が `None` | no | in headline（3 件、全て H-0150 の差し替える入力）。実測の matrix で `aborts` | — | — |
 | 4. `early_stopping_rounds` の選択肢が `str` | no | in headline（0 件）。実測の matrix で `"5"` は `trains`（互換性に書いた非互換） | — | — |
 | 5. `early_stopping_rounds` の非有限の `float` | no | in headline（0 件）。実測の matrix で `inf` は `aborts`、`nan` は `round_failed` | — | — |
 | 6. `validation_ratio` の `float()` が例外、または結果が (0, 1) の外 | no | in headline（0 件）。実測の matrix で 8 つの値が `round_failed` | — | — |
 
 条件は Config と空間の値と round の計画だけで決まる。`int(str)` を使わず、`float(str)` には桁の上限が無いので、Python の設定にもよらない（A1 の no）。
+
+### レビューの記録
+
+- **round 1**（`h0151-proposal-review`、`93bf794`、CHANGES_REQUESTED）: major 10 件・minor 1 件。主なものは次のとおり。
+  - 数の範囲の端の検査が、学習できた記録した範囲と `complete` だった見積もりを壊す。
+  - `int(str)` が Python の桁の上限に依存する。
+  - 予算つきの tune と見積もりの変化が書かれていない。
+  - `n_estimators=-1` の差し替えでは H-0150 の assertion が残らない。
+  - resume の書き込みを受け入れで確かめていない。
+  - matrix の大きさと firing rate の証拠を言い過ぎている。
+
+  規則を categorical の選択肢だけに狭め（trial を走らせる round だけ、`early_stopping_rounds` の `str` は型で拒否、`validation_ratio` は組み立てと同じ `float()`）、replay をやり直した。loop 監視（absolute）は 2 つとも DELIVERABLE-FOCUSED だった。
+- **round 2**（`38318d8`、CHANGES_REQUESTED）: major 10 件で、うち 6 件は round 1 の修正から出た。対象は次のとおり。
+  - resume の復旧の手順（宣言し直す、`n_trials` 0 で閉じる）は実際にはできない。
+  - 受け入れの `rule` の書き違い。
+  - static replay のスクリプトが v3 と合っていない。
+  - 非互換を狭く書いている。
+  - 巨大な int は別の経路でも失敗する。
+  - 差し替えの assertion。
+  - snapshot の範囲。
+  - replay の数え方。
+- **管理者の判断（2026-11-29、#434 issuecomment-7243018779）**: 約束を狭めて round 3（run の最後）にする。
+  - 復旧は新しい study だけにする。
+  - replay の主張は残した記録の範囲に限る。
+  - 変換できる `early_stopping_rounds` の `str` は全て非互換と書く。
+  - 組み立てより前の既存の失敗は範囲の外にする。
+  - 事実の誤りを直す。
