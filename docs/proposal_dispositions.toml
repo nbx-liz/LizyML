@@ -536,8 +536,8 @@ disposition = "specified"
 anchors = ["training/results.py", "metrics/registry.py", "BaseCalibrationResult"]
 
 [proposals."H-0131"]
-disposition = "pending"
-reason = "Proposed (#366): BLUEPRINT is updated by the implementation PR"
+disposition = "specified"
+anchors = ["check_schema", "metric_names", "calibrator_names", "validate_calibrator_params"]
 
 [proposals."H-0132"]
 disposition = "specified"

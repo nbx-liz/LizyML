@@ -14,7 +14,6 @@ from lizyml.calibration._optimizer import (
 )
 from lizyml.calibration.base import BaseCalibratorAdapter
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import CalibratorRegistry
 
 _scipy: Any = None
 try:
@@ -37,7 +36,6 @@ def _sigmoid(x: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     return result
 
 
-@CalibratorRegistry.register("beta")
 class BetaCalibrator(BaseCalibratorAdapter):
     """Beta calibration: 3-parameter model ``sigmoid(a*log(s) + b*log(1-s) + c)``.
 

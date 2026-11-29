@@ -30,7 +30,6 @@ from lizyml.calibration._optimizer import (
 )
 from lizyml.calibration.base import BaseCalibratorAdapter
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import CalibratorRegistry
 
 #: Scores larger than this in absolute value are rescaled before optimising, as
 #: scikit-learn's ``_sigmoid_calibration`` does. Numerical only: the rescaled
@@ -51,7 +50,6 @@ def _check_target_smoothing(value: Any) -> str | None:
     return None
 
 
-@CalibratorRegistry.register("platt")
 class PlattCalibrator(BaseCalibratorAdapter):
     """Platt scaling on 1-D raw OOF scores (no X).
 

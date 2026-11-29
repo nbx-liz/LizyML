@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 
 from lizyml import Model
+from lizyml.calibration import registry as calibrator_registry
 from lizyml.calibration.isotonic import (
     _ISOTONIC_DEFAULTS,
     CALIBRATOR_OWN_PARAM_NAMES,
@@ -34,9 +35,9 @@ from lizyml.core._model_factories import (
     check_calibration_param_names,
 )
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import CalibratorRegistry
 from tests._ast_scan import lightgbm_bindings
 from tests._helpers import make_binary_df, make_config
+from tests._registry_schema import CALIBRATION_HELPER, assert_iterates_schema
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
@@ -461,13 +462,27 @@ def test_no_calibration_and_no_params_are_no_ops() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _iterated_calibrators() -> tuple[str, ...]:
+    """Every registered calibrator, through the public names (H-0131 acceptance 7)."""
+    names: tuple[str, ...] = calibrator_registry.calibrator_names()
+    assert_iterates_schema(names, CALIBRATION_HELPER, 3)
+    return names
+
+
+def test_control_a_scan_missing_a_calibrator_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    every = calibrator_registry.calibrator_names()
+    monkeypatch.setattr(calibrator_registry, "calibrator_names", lambda: every[1:])
+    with pytest.raises(AssertionError):
+        _iterated_calibrators()
+
+
 def _calibrator_modules_binding_lightgbm() -> set[str]:
     """Registered calibrator names whose module imports LightGBM."""
     found: set[str] = set()
-    # `.keys()` is this registry's own accessor returning a list, not a dict view.
-    methods = CalibratorRegistry.keys()
-    for method in methods:
-        module = CalibratorRegistry.get(method).__module__
+    for method in _iterated_calibrators():
+        module = type(calibrator_registry.get_calibrator(method)).__module__
         path = REPO / (module.replace(".", "/") + ".py")
         bindings = lightgbm_bindings(ast.parse(path.read_text(encoding="utf-8")))
         if bindings.modules or bindings.attrs:

@@ -124,7 +124,7 @@ flowchart TB
 |---|---|
 | **下方向（と許した同じ層）** | 各カテゴリは、自分より下の Layer と、BLUEPRINT §2.1 の「同じ層の中で許す参照」が認める同じ層のカテゴリ（`estimators/` → `features/`・`metrics/`）にだけ依存する（§2.1 の表と `tests/test_architecture/test_layer_rules.py`、H-0129、H-0130） |
 | **IF 経由** | Layer 2 は Layer 1 の**抽象 IF のみ**を参照（具象クラスを import しない）。Layer 3 はそれに加えて Layer 2 の IF（`training/results.py`）を参照してよい |
-| **Facade 独占** | 具象の組み立てと具象型ディスパッチ（定義は BLUEPRINT §2.1）は Layer 4 が行う。例外は二つだけ（H-0130）: provider（BLUEPRINT §2.2）が自分の factory で adapter と pipeline を組み、自分の adapter の具象型を扱うこと、各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`）が名前から登録された型を作り、IF として返すこと。テストは静的な import の辺だけを確かめる。H-0131 の実装と、それに対応する architecture のテストが merge されるまで、次の 4 つはレビューだけで守る: (1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）、(2) 具象型ディスパッチ、(3) registry の helper を迂回して registry から引くこと、(4) 登録の書き換え（実装のモジュールが自分の型を登録することは許す）（H-0130 改訂 2） |
+| **Facade 独占** | 具象の組み立てと具象型ディスパッチ（定義は BLUEPRINT §2.1）は Layer 4 が行う。例外は二つだけ（H-0130）: provider（BLUEPRINT §2.2）が自分の factory で adapter と pipeline を組み、自分の adapter の具象型を扱うこと、各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`・`validate_calibrator_params`）が名前から登録された型を作り、IF として返すこと。(1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）と (2) 具象型ディスパッチは、期限なしでレビューで守る（テストは静的な import の辺だけを確かめる。H-0130 改訂 2）。(3) registry の helper を迂回して registry から引くことと (4) 登録の書き換えは、2 つの registry を literal の schema（`_SCHEMA`）にして helper の中に閉じ、`check_schema` で import の時に検査することで作りで閉じ、テストで守る（範囲は BLUEPRINT §2.1、H-0131） |
 | **循環禁止** | カテゴリ間の双方向依存は許可しない |
 
 ### 射（カテゴリ間契約）
@@ -338,12 +338,13 @@ classDiagram
         +bind_train(y_train) BaseMetric
         +__call__(y_true, y_pred) float
     }
-    class MetricRegistry:::ifClass {
+    class MetricHelpers:::ifClass {
         <<IF, metrics/registry.py>>
         +get_metric(name) BaseMetric
         +get_metrics_for_task(names, task) list
+        +metric_names() tuple
     }
-    MetricRegistry ..> BaseMetric : builds registered metrics by name (H-0130)
+    MetricHelpers ..> BaseMetric : builds the schema's metrics by name (H-0130, H-0131)
 
     %% === calibration/ ===
     class BaseCalibratorAdapter:::ifClass {
@@ -687,7 +688,7 @@ lizyml/
 ├── core/                           ── Layer 0: Foundation ──
 │   ├── exceptions.py               LizyMLError + ErrorCode
 │   ├── logging.py                  logger + run_id + output_dir
-│   ├── registries.py               MetricRegistry (generic)
+│   ├── registries.py               check_schema (registry schema check, H-0131)
 │   ├── param_domain.py             受理するパラメーター値の集合 (H-0095; Layer 0, H-0129)
 │   ├── category_values.py          保存できるカテゴリ値の閉じた集合と符号化 (Layer 0, H-0133)
 │   ├── category_temporal.py        時刻の値の同一性のキー (Layer 0, H-0139)
@@ -742,14 +743,14 @@ lizyml/
 │
 ├── metrics/                        ── Layer 1: Metrics ──
 │   ├── base.py                     BaseMetric
-│   ├── registry.py                 MetricRegistry helpers
+│   ├── registry.py                 _SCHEMA + get_metric / get_metrics_for_task / metric_names
 │   ├── regression.py               RMSE, MAE, R2, RMSLE, MAPE, Huber
 │   └── classification.py           LogLoss, AUC, AUCPR, F1, Accuracy, Brier, ECE
 │
 ├── calibration/                    ── Layer 1: Calibration ──
 │   ├── base.py                     BaseCalibratorAdapter + BaseCalibrationResult (marker, H-0130)
 │   ├── cross_fit.py                cross_fit_calibrate + CalibrationResult
-│   ├── registry.py                 get_calibrator
+│   ├── registry.py                 _SCHEMA + get_calibrator / calibrator_names / validate_calibrator_params
 │   ├── platt.py                    PlattCalibrator
 │   ├── isotonic.py                 IsotonicCalibrator
 │   └── beta.py                     BetaCalibrator
