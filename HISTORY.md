@@ -18250,6 +18250,19 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - **ステータス**: Accepted
 - **起票日**: 2026-11-29
 - **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は PR #451（`feat/h0151-training-dim-values`）で行った。
+- **実装のレビュー**（`h0151-impl-review`）:
+  - round 1（`aa1b3fd`）: major 3 件・minor 3 件。指摘は 3 点で、Opus の maker が直した。
+    - 保存した round の拒否の表が足りない。
+    - `float()` と repr の例外が `CONFIG_INVALID` の外に出る。
+    - 文書が復旧を言い過ぎている。
+  - round 2（`f181778`）: major 1 件・minor 1 件。round 1 の直しの欠陥を含む。
+    - 管理者の判断（#434 issuecomment-7250475771）: 表記の部品を正確な `str` に写す。
+  - round 3（`f54b7ee`、run の最後）: major 3 件。provider の異常な object の扱いと、merge の mode での復旧の文の誤りだった。
+    - 管理者の判断（#434 issuecomment-7250763171）: 型の完全一致で判定し、`unsupported_type` を足す。
+  - delta check（`h0151-impl-delta`、loop round 4、`1471472`）: major 1 件。名前の判定が判断と違っていた。
+    - 管理者の判断（#434 issuecomment-7251155821）: 名前は正確な `str` だけを比べる。
+  - delta check（`h0151-impl-delta2`、loop round 5、`d3f5132`）: APPROVE。minor 1 件（拒否のテストで、定数との同一性と文も確かめるとよい）は後の PR に回した。
+  - merge: PR #451 で develop に squash merge した（`561be9a`）。#434 は手で close した。
 - **改訂の注（実装レビュー、#434 issuecomment-7250763171）**: 実装レビューの round 3 で、provider の既定の空間（H-0095 の入口の検査を通らない）が持つ subclass の選択肢や名前が、`CONFIG_INVALID` の前に生の例外を出すことが分かった。管理者の判断で、規則の閉じた集合に `unsupported_type` を足す: 選択肢の型が H-0095 の選択肢の型（`NoneType`・`bool`・`int`・`float`・`str`）のどれとも完全に一致しなければ、両方の次元で、ほかの規則の演算を呼ぶ前に拒否する。型は `type()` と `is` だけで判定する。次元の名前は型が正確に `str` のときだけ比べる（管理者の判断 #434 issuecomment-7251155821。解析した空間は名前に正確な `str` を求めるので、`str` の subclass の名前を作れるのは provider だけで、この検査はそれを扱わない）。拒否の文と context には LizyML の定数の名前を書く。config の空間は H-0095 ですでにこれらの型を拒否するので、config から来る選択肢の扱いは変わらない。
 - **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり。走る trial の無い round は検査しない、という同じ条件）、#434、#432（WAITING の trial。範囲の外）
 - **スコープ**:
@@ -18420,7 +18433,7 @@ Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` trainin
 
 ## H-0152: 閉じた round の後に残った WAITING の trial は、それを走らせる次の round に数える（#432）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-11-29
 - **関連**: H-0122（round の記録。trial の round は番号で決める。§7.1、INV-R4）、H-0128（round の trial は round の開始の番号から数える。公開の `Tuner.tune` では、enqueue した trial はその呼び出しに属する。policy 7 の開いた round の置き換え）、H-0150（`estimate_tune_memory` の `waiting_trials`）、#432
 - **スコープ**:
@@ -18612,3 +18625,27 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
 | 4. (a) 取る行がテンプレート、固定値の形・名前・値が外 | no | in headline（0/848。同じ理由で発火しない）。positive control（`positive_controls.out`）で、テンプレート、`list`・`None`・`str` でない key の `fixed_params`、空間に無い名前、範囲の外の int と float、`10**400` と `10**5000`、int の次元への `float`、数の次元への `bool`、log の次元への 0、categorical の `True` 対 `[3]`・`[1]` と `3.0` 対 `[3]` が拒否される。対照の `3` 対 `[3]`、NaN 対 `[NaN]` は拒否されない | — | — |
 
 （条件は study の trial の状態・固定値と round の計画だけで決まり、機械によらない。）
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、`h0152-proposal-review`）:
+  - round 1（`cd3787a`）: critical 1 件・major 8 件・minor 1 件。主な指摘は次のとおり。
+    - 新しい開始が、壊れた study で前の round の開始より小さくなりうる。
+    - 開いた round が、開始より小さい番号の WAITING を走らせる。
+    - template と固定値の型の扱いが決まっていない。
+    - 発火率が planner の呼び出しを測っていた。
+    - 対応: 開始を `L` で抑え、(b) を足し、固定値の述語を閉じ、`Model.tune` の受け付けの母集団で測り直した。
+  - round 2（`e574cf8`）: major 6 件・minor 1 件。round 1 の直しの欠陥を含むので、管理者に確認した。
+    - 管理者の判断（#432 issuecomment-7248508995）: 走る trial の無い round は行を取らない。categorical は同じ型で、等しいか両方が NaN のとき一致する。
+  - round 3（`15d3de6`、run の最後）: major 4 件・minor 2 件。
+    - 管理者の判断（#432 issuecomment-7248824708）: 次の 4 つを直して、delta check にかける。
+      - 予算は正で trial が始まらない round の扱いを足す。
+      - 復旧の文を狭める。
+      - 受け入れ 1 の best の変種を直す。
+      - control を足す。
+- **delta check**（`h0152-proposal-delta`、loop round 4、`f749b8d`）: major 2 件・minor 1 件。同じ開始で取り直せる条件と、拒否された呼び出しで初めて出た次元の復旧についての指摘だった。
+  - 管理者の判断（#432 issuecomment-7249336083）: 直して、もう 1 回 delta check にかける。
+- **delta check**（`h0152-proposal-delta2`、loop round 5、`41f9a74`）: APPROVE（指摘なし）。PR #452 で develop に squash merge した（`da78e1c`）。
+- **実装**: PR #453（`feat/h0152-waiting-trials`）。
+  - 新しい module `lizyml/core/_tune_waiting.py` が、取る行・固定値の述語・拒否を持つ。
+  - 拒否は `Model.tune` の `admit_budget` の直前に置き、全ての書き込みより前に行う。
