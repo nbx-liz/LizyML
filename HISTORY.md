@@ -18483,7 +18483,7 @@ LizyStudio はどれも使わない。
      - trial の列の末尾で WAITING が途切れずに続く部分を「末尾の WAITING」と呼ぶ。そのうち番号が `L` 以上の行が、新しい round の取る行になる。
      - `S` は、取る行の最小の番号にする。取る行が無ければ、今と同じに `len(trials)` にする。
      - 行を取るのは、計画が trial を走らせるとき（`plan.runs_optimize`）だけである。走る trial の無い round は行を取らず、`S` は今と同じに `len(trials)` になる。そのため、走らない行が lineage の検査（`lizyml/tuning/lineage.py` の `_trial_problem`）で新しい round の空間と比べられることは無い。その後に trial を走らせる round では、その行は `L` より小さい番号になるので、対応方針 2 (b) で拒否される。
-     - 予算は正でも、trial が 1 つも始まらない round がある（round の記録を書いた後、最初の trial の前に時間の上限が切れた場合など）。その round は計画の時点で行を取っており、取った行は取る時点で (a) を通っている。round は "no trial ran" で閉じ、取った行は WAITING のまま、その round の範囲に残る。次に trial を走らせる round では `L` がその round の開始なので、同じ行をもう一度取り、同じ開始 `S` で始まる。前の round の範囲は空になる（開始が等しいことは `lineage.py:323` の検査で許される）。そのため、行が 2 つの round に属することも、lineage が矛盾することも無い。
+     - 予算は正でも、trial が 1 つも始まらない round がある（round の記録を書いた後、最初の trial の前に時間の上限が切れた場合など）。その round は計画の時点で行を取っており、取った行は取る時点で (a) を通っている。round は `failed` で閉じ、取った行は WAITING のまま、その round の範囲に残る（`TUNING_FAILED` の文はその行を数える）。その直後の round が trial を走らせ、取った行がまだ末尾の WAITING にあり、新しい round の空間で (a) を通るなら、`L` がその round の開始なので同じ行をもう一度取り、同じ開始 `S` で始まる。前の round の範囲は空になる（開始が等しいことは `lineage.py:323` の検査で許される）。間に走る trial の無い round が記録されると、その round の開始 `len(trials)` が `L` になるので、行は `L` より小さい番号になり、(b) で拒否される。(a) に当たれば (a) で拒否される。どの場合も、行が 2 つの round に属することも、lineage が矛盾することも無い。
    - 新しい round の範囲は [S, ∞) で、前の round の範囲はその分だけ縮む。`round_of`・`trials_of_round`・`close_round`（`lizyml/core/_tune_round_close.py:42`）・`round_trial_states`・`Tuner.run` の `round_start` は、全て同じ `start_trial` から数える。そのため、新しい round の走らせた trial はその round のものになる。
    - `S` は `L` 以上なので、round の開始は減らない（`lineage.py:323` の検査を満たす）。終わった trial（WAITING でないもの）は全て `S` より小さい番号にあるので、前の round から動かない。
 2. **書く前の拒否**: `Model.tune` は、study と round の記録を書く前に、次の場合に `CONFIG_INVALID` を出す。位置は H-0122 の INV-R4 で、予算の検査 `admit_budget` の隣、H-0128 の RUNNING を FAIL にする書き込みよりも前である。
@@ -18522,8 +18522,9 @@ LizyStudio はどれも使わない。
     - 分布への変換の例外で FAIL になる。
   - 走る trial の無い round の後に残った WAITING の行。その後に trial を走らせる resume は (b) で拒否される。今は (a) の実測と同じに、前の round のものとして走る。
   - 拒否された study を続ける方法は、理由によって違う。
-    - (a) で、名前が空間に無いか、数値が範囲の外にあるだけの場合: 受け付けられる `space=` で、解決した実効空間が全ての固定の名前と値を受け入れるものがあれば、同じ study を resume できる（`space=` は拒否の判定より前に解決される）。例えば、通常の範囲の外の数値は、範囲を広げた `space=` で受け入れられる。ただし、そのような `space=` が無い場合もある。provider が拒む名前、有限の範囲に入らない値（`10**400`）、log の次元への 0、H-0122 で変えられない次元の種類や選択肢がこれに当たる。
-    - それ以外の (a)（テンプレートの行、形の崩れた `fixed_params`、型の違う値）と、上の `space=` が無い場合、そして (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
+    - (a) で、名前が空間に無いか、数値が範囲の外にあるだけの場合: 受け付けられる `space=` で、解決した実効空間が全ての固定の名前と値を受け入れるものがあれば、同じ study を resume できる（`space=` は拒否の判定より前に解決される）。例えば、通常の範囲の外の数値は、範囲を広げた `space=` で受け入れられる。ただし、そのような `space=` が無い場合もある。provider が拒む名前、有限の範囲に入らない値（`10**400`）、記録した round が持つ log の次元への 0、H-0122 で変えられない次元の種類や選択肢がこれに当たる。
+    - 拒否は round を書かないので、拒否された呼び出しで初めて出た次元は記録されていない。その次元は、次の呼び出しで種類・尺度・選択肢を変えられる（例えば、log の次元への 0 なら、線形の範囲 [0, 1] で宣言し直す。型の違う categorical の値なら、選択肢を値の型に合わせる）。この場合も、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、同じ study を resume できる。
+    - それ以外の (a)（テンプレートの行、形の崩れた `fixed_params`、記録した次元への型の違う値）と、上の `space=` が無い場合、そして (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
 - **観察できる変化**:
   - **前の round の `RoundSummary.n_trials`**（`lizyml/tuning/rounds.py:69`、round の範囲の行の数）: trial を走らせる新しい round が取った WAITING の行の分だけ減る。
   - 予算は正で trial が 1 つも始まらない round: 取った WAITING の行がその round の範囲に入るので、`TUNING_FAILED` の文の数に、走らなかった WAITING の行が入る。
@@ -18559,7 +18560,7 @@ LizyStudio はどれも使わない。
    - 前の RUNNING は FAIL になり、前の round に残る。
    - 新しい round は WAITING の最小の番号から始まる。
    - WAITING の行は新しい round で COMPLETE になり、新しい round に属する。
-   - 予算は正で trial が 1 つも始まらない round（最初の trial の前に時間の上限が切れるようにする）: 取った行が WAITING のままその round の範囲に残り、round は "no trial ran" で閉じる。次に trial を走らせる round が同じ開始で同じ行を取って走らせ、その行が新しい round に属し、lineage が `inconsistent` にならないことを確かめる。今の code では次の round の開始が `len(trials)` になるので失敗する。
+   - 予算は正で trial が 1 つも始まらない round（最初の trial の前に時間の上限が切れるようにする）: round の終わりの記録が `failed` であること、取った行が WAITING のままその round の範囲に残ること、`TUNING_FAILED` の文がその行を数えること（行が 1 つなら `1 trial(s): 0 FAIL, 0 PRUNED` の形）を確かめる。その直後に trial を走らせる round が同じ開始で同じ行を取って走らせ、その行が新しい round に属し、lineage が `inconsistent` にならないことを確かめる。間に走る trial の無い round を挟んだ場合は、次に trial を走らせる resume が (b) で拒否されることを確かめる。今の code では次の round の開始が `len(trials)` になるので失敗する。
 7. **拒否**: どれも `CONFIG_INVALID` と、その `reason`・`trial` を確かめる。
    - 拒否の前後で、次が全て同じであることを直接確かめる。
      - study の全ての trial の状態・`params`・`distributions`・`system_attrs`・`user_attrs`。
@@ -18571,7 +18572,7 @@ LizyStudio はどれも使わない。
      - (c) の最後の study（#4）。
      - round 2 を書いた後に `optimize` の前で止めた開いた round の resume。
      - WAITING の後ろに `add_trial` で COMPLETE を足した study。
-     - 走る trial の無い round の後に残った WAITING の行で、次に trial を走らせる resume。
+     - 走る trial の無い round（計画の `runs_optimize` が偽）の後に残った WAITING の行で、次に trial を走らせる resume。
      - 優先順: 1 回の呼び出しに 2 つの行を置く。`S` より小さい番号の WAITING の行と、末尾の WAITING のうち (a) に当たる取る行である。(b) が出ることを確かめる。
    - (a) に当たる入力:
      - 範囲の外の数値。
@@ -18589,8 +18590,8 @@ LizyStudio はどれも使わない。
 8. **変わらないこと**（今も通る回帰のテスト）:
    - WAITING の無い study の resume。
    - 開いた round で、開始以上の番号の WAITING。
-   - 走る trial の無い round は、WAITING があっても行を取らずに閉じ、拒否は行わない。`start_trial` は `len(trials)` で、`TUNING_FAILED` の文は今と同じである。
-   - 走る trial の無い round で、`params` を持つテンプレートの WAITING の行があり、`space=` がその名前を外す場合でも、lineage は `inconsistent` にならない。
+   - 走る trial の無い round（計画の `runs_optimize` が偽）は、WAITING があっても行を取らずに閉じ、拒否は行わない。`start_trial` は `len(trials)` で、`TUNING_FAILED` の文は今と同じである。
+   - 走る trial の無い round（計画の `runs_optimize` が偽）で、`params` を持つテンプレートの WAITING の行があり、`space=` がその名前を外す場合でも、lineage は `inconsistent` にならない。
    - H-0150 の見積もりのテストはそのまま通る。
 9. **今の code で失敗するもの**:
    - 受け入れ 1〜6。実測の (a)〜(d) と、置き換えの開始の番号で失敗する。
