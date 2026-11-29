@@ -19,10 +19,11 @@ rows it will run:
   would run inside the new round but count for an earlier one), then
   ``waiting_trial_outside_round`` for a claimed row the new round's effective
   space does not accept.
-* :func:`decides_every_waiting_row` / :func:`as_run` -- when the refusal
-  decides every WAITING row, the planning reads the study as run: a WAITING
-  row's ``params`` hold no run value (nothing trained on them), so the
-  lineage's name checks and the smart-value check do not judge them first.
+* :func:`as_run` / :func:`decides_every_waiting_row` -- ``tune`` plans from
+  the study read as run (a WAITING row's ``params`` hold no run value;
+  nothing trained on them). For a plan the refusal decides every WAITING row
+  of, the smart-value check reads it as run too; for any other plan the
+  stored rows are read strictly after the plan (``_tune_planning``).
 
 Values are judged by exact type (H-0095's ``type() is`` style), and the
 diagnostics carry names only: a fixed value is never rendered (an ``int``
@@ -139,8 +140,8 @@ class _Unrun:
 def as_run(trials: Sequence[Any]) -> list[Any]:
     """*trials* with every WAITING row's ``params`` shown empty.
 
-    For the readers of the values trials trained on (``classify_study`` and
-    ``refuse_study_smart_values``), and only where
+    For the readers of the values trials trained on: ``classify_study`` in
+    ``tune``'s planning, and ``refuse_study_smart_values`` where
     :func:`decides_every_waiting_row` holds for the plan. Every other row is
     the given object.
     """
@@ -185,19 +186,38 @@ def _inside(dim: SearchDim, value: Any) -> bool:
     return False
 
 
+def _find_fixed_params(system: Mapping[Any, Any]) -> tuple[bool, bool, Any]:
+    """``(found, malformed, value)`` of the ``fixed_params`` system attribute.
+
+    No method of a stored key runs (#432 issuecomment-7254057093): there is
+    no ``in``, no ``system[...]`` and no ``hash()``. The keys are walked, and
+    only a key that is exactly ``str`` is compared, as a plain ``str``. A key
+    of a ``str`` subclass makes the row malformed when its plain value
+    (``str.__str__``) is ``"fixed_params"``, and is ignored otherwise. Any
+    other key is ignored: it cannot be the exact ``"fixed_params"`` without
+    its own ``__eq__``, which is never run.
+    """
+    found, value = False, None
+    for key, item in system.items():
+        kind = type(key)
+        if kind is str:
+            if key == FIXED_PARAMS:
+                found, value = True, item
+        elif issubclass(kind, str) and str.__str__(key) == FIXED_PARAMS:
+            return False, True, None
+    return found, False, value
+
+
 def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str], bool]:
     """The names that put a claimed row outside the round (``[]`` when it
     fits), and whether the row's shape is wrong (no ``space=`` can fix it)."""
     if trial.params or trial.distributions:
         return ["params"], True  # a template row: values never suggested
-    system = trial.system_attrs
-    # Every key is checked for an exact `str` before any lookup: a lookup can
-    # run a stored key's `__eq__` (a `str` subclass with the same hash).
-    if not all(type(k) is str for k in system):
+    found, malformed, fixed = _find_fixed_params(trial.system_attrs)
+    if malformed:
         return [FIXED_PARAMS], True
-    if FIXED_PARAMS not in system:
+    if not found:
         return [], False  # no fixed values: every dimension is sampled
-    fixed = system[FIXED_PARAMS]
     if type(fixed) is not dict or not all(type(k) is str for k in fixed):
         return [FIXED_PARAMS], True
     names = [

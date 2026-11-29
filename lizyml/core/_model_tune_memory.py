@@ -126,15 +126,19 @@ class ModelTuneMemoryMixin:
         opening an SQLite URL can create the file and an empty schema (the same
         side effect ``read_study_lineage`` has); do not call it when the storage
         file should not exist. Arguments, call matrix and refusals are those of
-        ``tune``'s planning: ``resume=True`` with neither a held study nor a
-        storage is ``TUNING_FAILED``, and a storage without the study plans
-        round 1. ``tune``'s refusals after its planning are not made here:
-        the memory budget's, and the WAITING rows' (H-0152, ``reason``
-        ``waiting_trial_*``), which ``waiting_trials`` and ``status`` report
-        instead. The planning reads WAITING rows' values as it did before
-        H-0152, so a WAITING template with a name its round never declared
-        is refused as ``inconsistent`` here, where ``tune`` refuses it with
-        ``waiting_trial_*``.
+        the planning ``tune`` shares: ``resume=True`` with neither a held
+        study nor a storage is ``TUNING_FAILED``, and a storage without the
+        study plans round 1. ``tune``'s refusals after the planning are not
+        made here: the memory budget's, and the WAITING rows' (H-0152,
+        ``reason`` ``waiting_trial_*``). ``waiting_trials`` counts every
+        WAITING row of the study and ``status`` follows that count (any
+        WAITING row makes a round that runs trials ``incomplete``); neither
+        tells a row ``tune`` would run from one it would refuse. The estimate
+        reads WAITING rows' values as before H-0152, so a WAITING template
+        with a name its round never declared is refused as ``inconsistent``
+        here. ``tune`` refuses such a template with ``waiting_trial_*`` only
+        for a new round that runs trials; continuing an open round, or a
+        round that runs no trial, it is ``inconsistent`` there too.
 
         Raises:
             LizyMLError: ``CONFIG_INVALID`` (``reason:

@@ -22,6 +22,7 @@ Invariants pinned here:
 
 from __future__ import annotations
 
+import types
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,9 @@ from optuna.distributions import CategoricalDistribution, IntDistribution
 from optuna.trial import TrialState
 
 from lizyml import Model
+from lizyml.core import _tune_waiting
 from lizyml.core.exceptions import ErrorCode, LizyMLError
+from lizyml.core.types.search_dim import FloatDim, IntDim
 from lizyml.tuning.lineage import end_key, round_key
 from tests._train_spy import record_lightgbm_calls
 from tests.test_tuning._resume_helpers import (
@@ -203,6 +206,23 @@ def _template(storage: Any) -> None:
     )
 
 
+def _template_unsortable(storage: Any) -> None:
+    """A template whose ``params`` keys cannot be sorted (an ``int`` beside a
+    ``str``), which the strict lineage reading would sort."""
+    add_waiting(
+        storage,
+        params={7: 1, "unrouted": 2},
+        distributions={7: IntDistribution(0, 9), "unrouted": IntDistribution(0, 9)},
+    )
+
+
+def _system_key(key: Any, value: Any) -> Any:
+    def add(storage: Any) -> None:
+        add_waiting(storage, system_attrs={key: value})
+
+    return add
+
+
 #: (id, how the row is added, the max_depth declaration or None, names,
 #: needs an in-memory storage). SQLite JSON-encodes system attributes: a
 #: non-str key comes back as a str, and an int above Python's digit limit
@@ -228,6 +248,11 @@ OUTSIDE_CASES: list[tuple[str, Any, Any, list[str], bool]] = [
     # exactly-`str` keys; SQLite would turn both back into plain ones.
     ("fixed_params_ordered_dict", _system(OrderedDict(GOOD)), None, [FP], True),
     ("fixed_params_str_subclass_key", _system(_subkeyed(GOOD)), None, [FP], True),
+    # #432 issuecomment-7254057093: a `str`-subclass system key whose plain
+    # value is "fixed_params" is a malformed `fixed_params`.
+    ("system_key_str_subclass", _system_key(_Name(FP), dict(GOOD)), None, [FP], True),
+    # A template the strict lineage reading cannot sort is still (a).
+    ("template_unsortable_keys", _template_unsortable, None, ["params"], True),
 ]
 
 
@@ -312,16 +337,18 @@ class _HashesLikeFixedParams(str):
         return str.__eq__(self, other)
 
 
-def test_a_system_attribute_key_is_never_compared(
+def test_a_hostile_system_key_spelling_fixed_params_is_refused_unrun(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Every system-attribute key is checked to be exactly ``str`` before
-    ``fixed_params`` is looked up, so no stored key's method runs: the row is
-    malformed, (a) names ``fixed_params``, and the study is unchanged."""
+    """A ``str``-subclass key whose plain value is ``"fixed_params"`` makes
+    the row malformed, and LizyML's scan runs none of its methods: (a) names
+    ``fixed_params`` and the study is unchanged. (Optuna's own lookup would
+    run its ``__eq__`` at run time; that is out of scope, #432
+    issuecomment-7254057093, and the refusal comes first.)"""
     storage = optuna.storages.InMemoryStorage()
     cfg = fast_config(n_trials=2)
     round_1(tmp_path, cfg=cfg, storage=storage)
-    add_waiting(storage, system_attrs={_HashesLikeFixedParams("zzz"): 1})
+    add_waiting(storage, system_attrs={_HashesLikeFixedParams(FP): dict(GOOD)})
     before = full_snapshot(storage)
     with monkeypatch.context() as m:
         writes = count_writes(m)
@@ -339,6 +366,54 @@ def test_a_system_attribute_key_is_never_compared(
     assert writes == {"attrs": [], "fail_running": []}
     assert calls["train_params"] == [] and calls["dataset_kwargs"] == []
     assert full_snapshot(storage) == before
+
+
+def test_the_scan_runs_no_method_of_a_key_beside_fixed_params() -> None:
+    """The in-scope promise, checked on the scan itself: a colliding hostile
+    key beside a real ``fixed_params`` (a shape on which Optuna's own deep
+    copy and lookup would run its ``__eq__``, out of scope) is ignored, and
+    the fixed values are judged without running any key's method."""
+    # Built before arming: inserting FP beside the colliding key runs its
+    # `__eq__` (as Optuna's deep copy would).
+    good: dict[Any, Any] = {_HashesLikeFixedParams("zzz"): 1, FP: dict(GOOD)}
+    bad: dict[Any, Any] = {_HashesLikeFixedParams("zzz"): 1, FP: {**GOOD, NL: 50}}
+    dims = {dim.name: dim for dim in _fast_dims()}
+
+    def row(system: dict[Any, Any]) -> Any:
+        return types.SimpleNamespace(params={}, distributions={}, system_attrs=system)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(_HashesLikeFixedParams, "armed", True)
+        assert _tune_waiting._outside_names(row(good), dims) == ([], False)
+        assert _tune_waiting._outside_names(row(bad), dims) == ([NL], False)
+
+
+def _fast_dims() -> list[Any]:
+    """``fast_config``'s space as LizyML dimensions."""
+    return [IntDim(NL, 4, 8), FloatDim(LR, 0.05, 0.3, log=True)]
+
+
+def test_other_system_metadata_is_ignored_and_the_row_is_sampled(
+    tmp_path: Path,
+) -> None:
+    """Control (#432 issuecomment-7254057093): a row whose only system
+    metadata is a plain ``str``-subclass key unrelated to ``fixed_params``
+    has no fixed values, completes in the new round and samples every
+    dimension."""
+
+    class MetadataKey(str):
+        pass
+
+    storage = optuna.storages.InMemoryStorage()
+    cfg = fast_config(n_trials=2)
+    round_1(tmp_path, cfg=cfg, storage=storage)
+    add_waiting(storage, system_attrs={MetadataKey("external_note"): 1})
+    resume(storage, cfg, n_trials=1)
+    lineage, trials = lineage_of(storage)
+    assert lineage.state == "completed", lineage.reason
+    assert owner(lineage, 2) == 2
+    assert trials[2].state is TrialState.COMPLETE
+    assert set(trials[2].params) == {NL, LR}
 
 
 def test_the_replacement_path_refuses_b_too(
@@ -563,4 +638,49 @@ def test_a_widened_space_resumes_a_row_refused_for_its_range(
     assert lineage.state == "completed"
     assert trials[2].state is TrialState.COMPLETE
     assert trials[2].params["num_leaves"] == 50
+    assert owner(lineage, 2) == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "refused_dim", "retry_dim"),
+    [
+        (
+            "feature_fraction",
+            0.5,
+            {"type": "categorical", "choices": [0.6, 0.8]},
+            {"type": "float", "low": 0.5, "high": 1.0},
+        ),
+        (
+            "lambda_l1",
+            0,
+            {"type": "float", "low": 0.001, "high": 10.0, "log": True},
+            {"type": "float", "low": 0.0, "high": 1.0},
+        ),
+    ],
+    ids=["choices_to_range", "log_to_linear"],
+)
+def test_a_dimension_first_declared_by_the_refused_call_may_change_kind(
+    name: str,
+    value: Any,
+    refused_dim: dict[str, Any],
+    retry_dim: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The migration guide's recovery examples, run for real: the refusal
+    writes no round, so a dimension the refused call introduced may be
+    declared again with another kind or scale, and the estimator trains on
+    the fixed value."""
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial({**GOOD, name: value}, skip_if_exists=False)
+    space = space_of(cfg)
+    space[name] = refused_dim
+    exc = _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=2, space=space)
+    assert exc.context["names"] == [name]
+    space[name] = retry_dim
+    resume(storage, cfg, n_trials=1, space=space)
+    lineage, trials = lineage_of(storage)
+    assert lineage.state == "completed", lineage.reason
+    assert trials[2].state is TrialState.COMPLETE
+    assert trials[2].params[name] == value
     assert owner(lineage, 2) == 2

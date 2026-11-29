@@ -60,9 +60,10 @@ through `study.enqueue_trial`, `study.add_trial` with a WAITING row, or a public
     name or an out-of-range number, resume with a `space=` that accepts every
     fixed name and value. A dimension first declared by the refused call was
     not recorded (the refusal writes no round), so the retry may also change
-    its kind, scale or choices: a row fixing `max_depth=True` refused against
-    `[1]` can resume with `[True]`, and a `0` refused on a new log dimension
-    can resume with a linear range `[0, 1]`. Otherwise start a new study.
+    its kind, scale or choices: a row fixing `feature_fraction=0.5` refused
+    against a new categorical `[0.6, 0.8]` can resume with a float range
+    `[0.5, 1.0]`, and a `lambda_l1` of `0` refused on a new log dimension can
+    resume with a linear range `[0, 1]`. Otherwise start a new study.
 
 ---
 
