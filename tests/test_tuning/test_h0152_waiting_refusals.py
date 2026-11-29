@@ -23,7 +23,7 @@ Invariants pinned here:
 from __future__ import annotations
 
 import types
-from collections import OrderedDict
+from collections import OrderedDict, UserDict
 from pathlib import Path
 from typing import Any
 
@@ -434,6 +434,61 @@ def test_system_attributes_that_are_not_a_dict_are_malformed() -> None:
     system = types.MappingProxyType({FP: dict(GOOD)})
     row = types.SimpleNamespace(params={}, distributions={}, system_attrs=system)
     assert _tune_waiting._outside_names(row, dims) == ([FP], True)
+
+
+class _PosesAsDict(UserDict):  # type: ignore[type-arg]
+    """A mapping whose ``__class__`` claims ``dict``: ``isinstance`` passes."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:  # noqa: D401
+        return dict
+
+
+def test_system_attributes_are_judged_by_their_actual_type() -> None:
+    """#432 issuecomment-7254903378: a mapping that reports ``dict`` through
+    ``__class__`` is judged by ``type()``, so the row is malformed (no raw
+    ``TypeError`` from ``dict.items``)."""
+    dims = {dim.name: dim for dim in _fast_dims()}
+    system = _PosesAsDict({FP: dict(GOOD)})
+    assert isinstance(system, dict)  # the disguise works on `isinstance`
+    row = types.SimpleNamespace(params={}, distributions={}, system_attrs=system)
+    assert _tune_waiting._outside_names(row, dims) == ([FP], True)
+
+
+def _real_storages(tmp_path: Path) -> list[Any]:
+    """In-memory, SQLite and journal storages, as this Optuna provides them."""
+    storages: list[Any] = [optuna.storages.InMemoryStorage(), url(tmp_path)]
+    journal = getattr(optuna.storages, "journal", None)
+    backend = getattr(journal, "JournalFileBackend", None)
+    if backend is None:  # Optuna before 4.0
+        backend = optuna.storages.JournalFileStorage
+    storages.append(
+        optuna.storages.JournalStorage(backend(str(tmp_path / "journal.log")))
+    )
+    return storages
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["inmemory", "sqlite", "journal"])
+@pytest.mark.parametrize("enqueue", [True, False], ids=["enqueue", "add_trial"])
+def test_real_storages_return_plain_system_attributes(
+    tmp_path: Path, index: int, enqueue: bool
+) -> None:
+    """#432 issuecomment-7254903378: the system attributes a real storage
+    returns for a WAITING row are exactly a ``dict`` with exactly-``str``
+    keys, so the malformed branch never fires on an ordinary row, and the
+    row's fixed values are judged."""
+    storage = _real_storages(tmp_path)[index]
+    study = optuna.create_study(study_name="s", storage=storage)
+    if enqueue:
+        study.enqueue_trial(dict(GOOD))
+    else:
+        add_waiting(storage, system_attrs={FP: dict(GOOD)})
+    (row,) = optuna.load_study(study_name="s", storage=storage).trials
+    assert row.state is TrialState.WAITING
+    assert type(row.system_attrs) is dict
+    assert all(type(k) is str for k in row.system_attrs)
+    dims = {dim.name: dim for dim in _fast_dims()}
+    assert _tune_waiting._outside_names(row, dims) == ([], False)
 
 
 def _fast_dims() -> list[Any]:

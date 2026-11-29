@@ -193,15 +193,17 @@ def _find_fixed_params(system: Any) -> tuple[bool, bool, Any]:
     -7254701423): there is no ``in``, no ``system[...]`` and no ``hash()``,
     and the keys are walked with the base ``dict`` iteration
     (``dict.items``), because a subclass's own iteration can hash them (an
-    ``OrderedDict``'s does). System attributes that are not a ``dict`` are
-    malformed. Only a key that is exactly ``str`` is compared, as a plain
-    ``str``. A key of a ``str`` subclass makes the row malformed when its
-    plain value (``str.__str__``) is ``"fixed_params"``, and is ignored
-    otherwise. Any other key is ignored: it cannot be the exact
-    ``"fixed_params"`` without its own ``__eq__``, which is never run
-    (Optuna's own lookup may still find it; that is out of scope).
+    ``OrderedDict``'s does). System attributes whose actual type
+    (``type()``, not ``__class__``) is not a ``dict`` or a subclass of it
+    are malformed (#432 issuecomment-7254903378). Only a key that is
+    exactly ``str`` is compared, as a plain ``str``. A key of a ``str``
+    subclass makes the row malformed when its plain value
+    (``str.__str__``) is ``"fixed_params"``, and is ignored otherwise. Any
+    other key is ignored: it cannot be the exact ``"fixed_params"`` without
+    its own ``__eq__``, which is never run (Optuna's own lookup may still
+    find it; that is out of scope).
     """
-    if not isinstance(system, dict):
+    if not issubclass(type(system), dict):  # `isinstance` reads `__class__`
         return False, True, None
     found, value = False, None
     for key, item in dict.items(system):
@@ -223,7 +225,10 @@ def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str]
     if malformed:
         return [FIXED_PARAMS], True
     if not found:
-        return [], False  # no fixed values: every dimension is sampled
+        # No fixed values found by this scan: (a) does not apply. Every
+        # dimension is sampled unless Optuna's own lookup finds a key this
+        # scan ignores (out of scope, #432 issuecomment-7254701423).
+        return [], False
     if type(fixed) is not dict or not all(type(k) is str for k in fixed):
         return [FIXED_PARAMS], True
     names = [
