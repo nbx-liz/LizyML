@@ -39,7 +39,7 @@ The matrix drives three classes: the kfold `HoldoutInnerValid`, `GroupHoldoutInn
 - `0.99` fails under the kfold holdout and the time holdout, and trains under the group holdout.
 - `0.6` and `0.05` train under all three.
 
-The classes the matrix does not drive check the same `0.0 < ratio < 1.0` when they are constructed: `BlockedGroupInnerValid` at `lizyml/training/inner_valid.py:301` and `StratifiedTimeHoldoutInnerValid` at `:227`. `NoInnerValid` takes no ratio.
+The classes the matrix does not drive, among those that take a ratio, check the same `0.0 < ratio < 1.0` when they are constructed: `BlockedGroupInnerValid` at `lizyml/training/inner_valid.py:301` and `StratifiedTimeHoldoutInnerValid` at `:227`. `NoInnerValid` has no ratio constructor (`lizyml/training/inner_valid.py:47`) and is not among them.
 
 ## Fixture replacement (H-0151 acceptance 3)
 
@@ -91,5 +91,5 @@ The static replay saw 16 dimensions and refused 0 of them. All 16 are numeric ra
 - **Notebooks:** only `tutorial_regression_tuning_lgbm.ipynb` declares training dims, with the same ranges.
 - **docs/*.md python blocks:** no training-dim declaration was found. 20 blocks are not valid Python (listed under `skipped`), so this is a lower bound.
 - **LizyStudio catalog:** the default ranges are 50..200 and 0.1..0.3. They are written by hand into `static_spaces.py` from LizyStudio `4b171f2` (`src/lizystudio/backends/lizyml_ui_schema.py`).
-- **LizyStudio clamp bounds:** Studio clamps ranges to lizyml's `parameter_bounds`, which it reads at runtime. `static_spaces.py` therefore takes the extremes from the audited checkout's lizyml (it puts the repository root first on `sys.path`): early_stopping_rounds 1..5000 and validation_ratio 0.05..0.5, for all three tasks.
+- **LizyStudio clamp bounds:** Studio clamps ranges to lizyml's `parameter_bounds`, which it reads at runtime. `static_spaces.py` therefore takes the extremes from the audited checkout's lizyml (it prepends the repository root and then the audit directory to `sys.path`, so the audit directory is searched first and the repository root next, ahead of any installed package; the checkout's `lizyml` therefore takes precedence over the installed one): early_stopping_rounds 1..5000 and validation_ratio 0.05..0.5, for all three tasks.
 - **How v3 judges these:** v3 judges only categorical choices, so every one of these ranges is recorded with `refused: false` (`static_spaces.json`, `"predicate": "v3"`).

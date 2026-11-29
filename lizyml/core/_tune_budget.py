@@ -74,29 +74,50 @@ def value_text(value: Any) -> str:
     """A rendering of any *value* that never raises.
 
     An ``int`` (not a ``bool``) goes through :func:`int_text`; anything else
-    is its ``repr`` cut to :data:`MAX_TEXT`. Both carry the type name, and a
-    ``repr`` that raises or returns a non-str gives ``<unprintable TYPE>``.
+    is its ``repr`` cut to :data:`MAX_TEXT`. Both carry the type name. A
+    ``repr`` that raises or returns a non-str, or any other ``Exception``
+    while the text is built (a ``str`` subclass whose slicing or formatting
+    raises, say), gives ``<unprintable TYPE>``. A ``BaseException`` that is
+    not an ``Exception`` propagates.
     """
     name = _type_name(value)
     try:
         if isinstance(value, int) and not isinstance(value, bool):
-            text = int_text(value)
+            # an exact int: no method of an int subclass is called
+            text = int_text(int.__int__(value))
             return text if text.startswith("<") else f"{text} ({name})"
         text = repr(value)
+        if not isinstance(text, str):
+            return f"<unprintable {name}>"
+        return f"{_plain(text)[:MAX_TEXT]} ({name})"
     except Exception:  # noqa: BLE001 - the rendering must not raise
         return f"<unprintable {name}>"
-    if not isinstance(text, str):
-        return f"<unprintable {name}>"
-    return f"{text[:MAX_TEXT]} ({name})"
+
+
+def _plain(text: str) -> str:
+    """An exact ``str`` copy of *text*, calling no method of a subclass.
+
+    ``str.__str__`` is the C slot: it copies a subclass instance into an exact
+    ``str`` and raises ``TypeError`` for an object that only claims to be one.
+    Every piece :func:`value_text` returns or formats passes through here (or
+    is built from exact ``str`` values), so a ``str`` subclass whose slicing,
+    formatting or ``startswith`` raises cannot reach the caller.
+    """
+    return str.__str__(text)
 
 
 def _type_name(value: Any) -> str:
-    """The type name of *value*, cut to :data:`MAX_TEXT`; never raises."""
+    """The type name of *value*, cut to :data:`MAX_TEXT`; never raises.
+
+    The result is always an exact ``str``.
+    """
     try:
         name = type.__getattribute__(type(value), "__name__")
+        if not isinstance(name, str):
+            return "<unknown type>"
+        return _plain(name)[:MAX_TEXT]
     except Exception:  # noqa: BLE001 - the rendering must not raise
         return "<unknown type>"
-    return name[:MAX_TEXT] if isinstance(name, str) else "<unknown type>"
 
 
 @dataclass

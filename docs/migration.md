@@ -5,6 +5,36 @@ release from v0.5.0 onward.
 
 ---
 
+## Unreleased
+
+### Unusable `training` choices are refused before the study (H-0151)
+
+- `tune` (and `estimate_tune_memory`) now raises `CONFIG_INVALID`
+  (`reason: "training_dimension_value"`) when a round that runs trials has a
+  categorical `early_stopping_rounds` choice that is `None`, a `str` or a
+  non-finite `float`, or a categorical `validation_ratio` choice that is `None`,
+  whose `float()` raises (a non-numeric `str` such as `"x"`, an `int` too large
+  for a float such as `10**400`), or that falls outside (0, 1) once converted
+  with `float()`. A choice of either dimension whose type is not exactly
+  `None`, `bool`, `int`, `float` or `str` (a subclass or a numpy scalar, which
+  only a provider's default space can carry) is refused too
+  (`rule: "unsupported_type"`). Fix the choice list.
+- `early_stopping_rounds: ["5"]` trained before and is refused now; write `5`.
+  Numeric strings for `validation_ratio` (`"0.2"`) are still accepted.
+- A resume is refused too when it would run trials from a stored round whose
+  effective space still holds such a choice: continuing that open round, or
+  starting a next round that inherits its space. This release adds no way to
+  run such a round with its recorded choices. The study can be kept only
+  through a `space=` with `space_mode: replace` whose resolved space no longer
+  holds the dimension: after a closed round as the next round's space, or, for
+  an open round with no COMPLETE trial, as its H-0128 replacement. Under the
+  default `space_mode: merge`, omitting the dimension brings back the
+  provider's numeric default, which an open round's replacement refuses as a
+  change of kind. To keep the dimension with other choices, start a new study.
+- Numeric ranges and rounds that run no trial are unchanged.
+
+---
+
 ## v0.23.0
 
 No action is needed for ordinary use. Every change is additive, or it fixes a
