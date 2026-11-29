@@ -1,0 +1,10 @@
+[run-exclusive] i432-q2m_outside starting; load was 0.39
+run-heavy: pgid=55 (stop with: kill -- -55)
+  EXC LizyMLError ErrorCode.TUNING_FAILED [TUNING_FAILED] Round 2 ended with no completed trial (no trial ran (n_trials=1, timeout=None)). The study keeps the results of earlier rounds. Check the parameter ranges, then start round 3 with tune(resume=True, space=...).
+  warnings: ['Fixed parameter num_leaves with value 50 is out of range for distribution IntDistribution(high=8, log=False, low=4, step=1).']
+  [after resume] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'COMPLETE', {'num_leaves': 50, 'learning_rate': 0.1}, {'num_leaves': 50, 'learning_rate': 0.1})
+  [after resume] lineage=('failed', None, [(1, 'completed', 2, 3), (2, 'failed', 1, 0)]) round_start_trials={1: 0, 2: 3}
+[run-exclusive] i432-q2m_outside finished in 1s, exit 0

@@ -1,0 +1,21 @@
+{
+ "plan_tune_entries_in_model_tune": 1496,
+ "planning_raised": 632,
+ "measure_errors": [],
+ "reached_predicate": 864,
+ "by_kind": {
+  "first": 653,
+  "new": 168,
+  "open": 43
+ },
+ "by_kind_runs_optimize": {
+  "first/runs_optimize=True": 652,
+  "new/runs_optimize=True": 168,
+  "open/runs_optimize=True": 28,
+  "open/runs_optimize=False": 15,
+  "first/runs_optimize=False": 1
+ },
+ "calls_with_waiting": 0,
+ "refusals_by_reason": {},
+ "records_with_waiting": []
+}

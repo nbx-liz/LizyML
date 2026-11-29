@@ -1,0 +1,42 @@
+[W 2026-11-29 03:25:03,285] Trial 0 failed with parameters: {'x': 0.5, 'k': 2} because of the following error: ValueError("'q' not in ('a', 'b').").
+Traceback (most recent call last):
+  File "/home/rem/repos/LizyML/.venv/lib/python3.12/site-packages/optuna/study/_optimize.py", line 206, in _run_trial
+    value_or_values = func(trial)
+                      ^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-rem-repos-LizyML/8a6bdac2-e5b9-4be2-a2c4-1b26b17d088f/scratchpad/i432-audit/q2_optuna.py", line 8, in obj
+    c = t.suggest_categorical("c", ["a", "b"])
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rem/repos/LizyML/.venv/lib/python3.12/site-packages/optuna/trial/_trial.py", line 410, in suggest_categorical
+    return self._suggest(name, CategoricalDistribution(choices=choices))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rem/repos/LizyML/.venv/lib/python3.12/site-packages/optuna/trial/_trial.py", line 613, in _suggest
+    if self._is_fixed_param(name, distribution):
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rem/repos/LizyML/.venv/lib/python3.12/site-packages/optuna/trial/_trial.py", line 638, in _is_fixed_param
+    param_value_in_internal_repr = distribution.to_internal_repr(param_value)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rem/repos/LizyML/.venv/lib/python3.12/site-packages/optuna/distributions.py", line 522, in to_internal_repr
+    raise ValueError(f"'{param_value_in_external_repr}' not in {self.choices}.")
+ValueError: 'q' not in ('a', 'b').
+[W 2026-11-29 03:25:03,290] Trial 0 failed with value None.
+--- i outside float: fixed={'x': 5.0, 'k': 2, 'c': 'a'}
+  before optimize: state WAITING params {} system_attrs {'fixed_params': {'x': 5.0, 'k': 2, 'c': 'a'}} distributions {}
+  after: state COMPLETE params {'x': 5.0, 'k': 2, 'c': 'a'} value 7.0
+  warnings: ['Fixed parameter x with value 5.0 is out of range for distribution FloatDistribution(high=1.0, log=False, low=0.0, step=None).']
+--- i outside int: fixed={'x': 0.5, 'k': 99, 'c': 'a'}
+  before optimize: state WAITING params {} system_attrs {'fixed_params': {'x': 0.5, 'k': 99, 'c': 'a'}} distributions {}
+  after: state COMPLETE params {'x': 0.5, 'k': 99, 'c': 'a'} value 99.5
+  warnings: ['Fixed parameter k with value 99 is out of range for distribution IntDistribution(high=5, log=False, low=1, step=1).']
+--- ii name not in space: fixed={'x': 0.5, 'k': 2, 'c': 'a', 'zzz': 7}
+  before optimize: state WAITING params {} system_attrs {'fixed_params': {'x': 0.5, 'k': 2, 'c': 'a', 'zzz': 7}} distributions {}
+  after: state COMPLETE params {'x': 0.5, 'k': 2, 'c': 'a'} value 2.5
+  warnings: []
+--- iii cat not in choices: fixed={'x': 0.5, 'k': 2, 'c': 'q'}
+  before optimize: state WAITING params {} system_attrs {'fixed_params': {'x': 0.5, 'k': 2, 'c': 'q'}} distributions {}
+  EXC ValueError 'q' not in ('a', 'b').
+  after: state FAIL params {'x': 0.5, 'k': 2} value None
+  warnings: []
+--- iv missing name: fixed={'x': 0.5}
+  before optimize: state WAITING params {} system_attrs {'fixed_params': {'x': 0.5}} distributions {}
+  after: state COMPLETE params {'x': 0.5, 'k': 3, 'c': 'a'} value 3.5
+  warnings: []

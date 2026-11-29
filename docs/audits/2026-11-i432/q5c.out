@@ -1,0 +1,9 @@
+[run-exclusive] i432-q5c starting; load was 0.48
+run-heavy: pgid=202 (stop with: kill -- -202)
+  add_trial(WAITING) accepted
+  [after] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'WAITING', {}, None)
+  [after] lineage=('completed', None, [(1, 'completed', 2, 2)]) round_start_trials={1: 0}
+[run-exclusive] i432-q5c finished in 1s, exit 0
