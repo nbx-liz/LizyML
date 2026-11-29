@@ -1,0 +1,359 @@
+"""H-0152 (#432) acceptance 7: the refusals before any write.
+
+When the round runs trials, ``Model.tune`` raises ``CONFIG_INVALID`` before
+it writes anything (the H-0128 RUNNING-to-FAIL write and the replaced round's
+end record included):
+
+* ``reason: "waiting_trial_unattributable"`` (b) for a WAITING row numbered
+  below the round's start ``S``, judged first;
+* ``reason: "waiting_trial_outside_round"`` (a) for a row a new round claims
+  that is a template (``params`` / ``distributions``), carries a malformed
+  ``fixed_params``, or fixes a name outside the round's effective space or a
+  value outside its dimension (by exact type; a NaN matches a NaN choice).
+
+Invariants pinned here:
+
+* INV-W5: a refusal changes no trial (state, params, distributions, system
+  and user attributes) and no study attribute, writes no ``lizyml:`` record,
+  FAILs no RUNNING row and trains nothing.
+* INV-W6: (b) is judged before (a).
+* INV-W7: the diagnostic names parameters only; it never renders a value.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import optuna
+import pytest
+from optuna.trial import TrialState
+
+from lizyml import Model
+from lizyml.core.exceptions import ErrorCode, LizyMLError
+from lizyml.tuning.lineage import end_key, round_key
+from tests._train_spy import record_lightgbm_calls
+from tests.test_tuning._resume_helpers import (
+    ProcessDeath,
+    die_in_objective,
+    fast_config,
+    frame,
+    space_of,
+    url,
+)
+from tests.test_tuning._waiting_helpers import (
+    DISTRIBUTIONS,
+    GOOD,
+    add_finished,
+    add_waiting,
+    count_writes,
+    full_snapshot,
+    lineage_of,
+    owner,
+    resume,
+    round_1,
+    starts,
+    study_of,
+    without_claim,
+)
+
+UNATTRIBUTABLE = "waiting_trial_unattributable"
+OUTSIDE = "waiting_trial_outside_round"
+NAN = float("nan")
+
+
+def _refused(
+    storage: Any,
+    cfg: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    reason: str,
+    trial: int,
+    **kw: Any,
+) -> LizyMLError:
+    """Resume, expect the refusal, and check that nothing changed."""
+    before = full_snapshot(storage)
+    with monkeypatch.context() as m:
+        writes = count_writes(m)
+        with record_lightgbm_calls() as calls, pytest.raises(LizyMLError) as info:
+            resume(storage, cfg, **{"n_trials": 1, **kw})
+    exc = info.value
+    assert exc.code is ErrorCode.CONFIG_INVALID
+    assert exc.context["reason"] == reason
+    assert exc.context["trial"] == trial
+    assert exc.context["surface"] == "tuning.study"
+    assert writes == {"attrs": [], "fail_running": []}
+    assert calls["train_params"] == [] and calls["dataset_kwargs"] == []
+    assert full_snapshot(storage) == before
+    return exc
+
+
+# ---------------------------------------------------------------------------
+# (b): a WAITING row below the round's start
+# ---------------------------------------------------------------------------
+
+
+def test_the_damaged_study_of_case_c_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage, cfg = round_1(tmp_path)
+    for lr in (0.07, 0.08, 0.09):
+        study_of(storage).enqueue_trial({"num_leaves": 5, "learning_rate": lr})
+    with monkeypatch.context() as m:
+        without_claim(m)  # the two resumes the code before H-0152 ran
+        for _ in range(2):
+            with pytest.raises(LizyMLError):
+                resume(storage, cfg, n_trials=1)
+    lineage, trials = lineage_of(storage)
+    assert starts(lineage) == [0, 5, 5]
+    assert trials[4].state is TrialState.WAITING
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=4)
+
+
+def test_an_open_round_stopped_before_optimize_by_the_old_code_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial(dict(GOOD))
+
+    def die(self: Any, *args: Any, **kwargs: Any) -> None:
+        raise ProcessDeath("died after the round record")
+
+    with monkeypatch.context() as m:
+        without_claim(m)
+        m.setattr(Model, "_run_tune_round", die)
+        with pytest.raises(ProcessDeath):
+            resume(storage, cfg, n_trials=1)
+    lineage, _ = lineage_of(storage)
+    assert lineage.state == "open" and starts(lineage) == [0, 3]
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=2, n_trials=None)
+
+
+def test_a_waiting_row_followed_by_a_finished_row_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial(dict(GOOD))
+    add_finished(storage)
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=2)
+
+
+def test_a_waiting_row_left_by_a_round_that_ran_no_trial_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial(dict(GOOD))
+    with pytest.raises(LizyMLError) as zero:
+        resume(storage, cfg, n_trials=0)
+    assert zero.value.code is ErrorCode.TUNING_FAILED
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=2)
+
+
+def test_b_is_judged_before_a(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial(dict(GOOD))  # #2, below S
+    add_finished(storage)  # #3
+    study_of(storage).enqueue_trial(
+        {**GOOD, "num_leaves": 50}, skip_if_exists=False
+    )  # #4, claimed and outside the space
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=2)
+
+
+# ---------------------------------------------------------------------------
+# (a): a claimed row outside the new round -- after a closed round and on the
+# H-0128 replacement path
+# ---------------------------------------------------------------------------
+
+
+def _max_depth(choices: list[Any] | None = None) -> dict[str, Any]:
+    if choices is None:
+        return {"type": "int", "low": 3, "high": 5}
+    return {"type": "categorical", "choices": choices}
+
+
+def _enqueue(fixed: dict[str, Any]) -> Any:
+    def add(storage: Any) -> None:
+        study_of(storage).enqueue_trial(fixed, skip_if_exists=False)
+
+    return add
+
+
+def _system(fixed: Any) -> Any:
+    def add(storage: Any) -> None:
+        add_waiting(storage, system_attrs={"fixed_params": fixed})
+
+    return add
+
+
+def _template(storage: Any) -> None:
+    add_waiting(
+        storage,
+        params={"num_leaves": 5},
+        distributions={"num_leaves": DISTRIBUTIONS["num_leaves"]},
+    )
+
+
+#: (id, how the row is added, the max_depth declaration or None, names,
+#: needs an in-memory storage). SQLite JSON-encodes system attributes: a
+#: non-str key comes back as a str, and an int above Python's digit limit
+#: cannot be encoded, so those two rows use an in-memory storage.
+NL, LR, MD, FP = "num_leaves", "learning_rate", "max_depth", "fixed_params"
+OUTSIDE_CASES: list[tuple[str, Any, Any, list[str], bool]] = [
+    ("int_out_of_range", _enqueue({**GOOD, NL: 50}), None, [NL], False),
+    ("float_out_of_range", _enqueue({**GOOD, LR: 0.9}), None, [LR], False),
+    ("huge_int_on_float", _enqueue({**GOOD, LR: 10**400}), None, [LR], False),
+    ("int_above_digit_limit", _system({**GOOD, LR: 10**5000}), None, [LR], True),
+    ("unknown_name", _enqueue({**GOOD, "zzz": 1}), None, ["zzz"], False),
+    ("float_on_int", _enqueue({**GOOD, NL: 5.0}), None, [NL], False),
+    ("bool_on_float", _enqueue({**GOOD, LR: True}), None, [LR], False),
+    ("bool_on_int", _enqueue({**GOOD, NL: True}), None, [NL], False),
+    ("zero_on_log", _enqueue({**GOOD, LR: 0}), None, [LR], False),
+    ("cat_true_vs_1", _enqueue({**GOOD, MD: True}), [1], [MD], False),
+    ("cat_float_vs_int", _enqueue({**GOOD, MD: 3.0}), [3], [MD], False),
+    ("template", _template, None, ["params"], False),
+    ("fixed_params_list", _system([1, 2]), None, [FP], False),
+    ("fixed_params_none", _system(None), None, [FP], False),
+    ("fixed_params_int_key", _system({1: 5, LR: 0.1}), None, [FP], True),
+]
+
+
+def _space(cfg: dict[str, Any], choices: Any, replacing: bool) -> Any:
+    """The resume's ``space=``: a max_depth declaration, or none after a
+    closed round; a replacement needs a different space either way."""
+    if choices is None and not replacing:
+        return None
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth(choices)
+    return space
+
+
+def _open_round_with_running_row(storage: Any, cfg: dict[str, Any]) -> None:
+    """Round 1 closed; round 2 open, #2 left RUNNING, no COMPLETE."""
+    model = Model(cfg, data=frame())
+    model.tune(storage=storage, study_name="s")
+    with pytest.MonkeyPatch.context() as m:
+        die_in_objective(m, model, at_call=1)
+        with pytest.raises(ProcessDeath):
+            model.tune(resume=True, n_trials=1)
+
+
+@pytest.mark.parametrize("replacing", [False, True], ids=["closed", "replacement"])
+@pytest.mark.parametrize(
+    ("add_row", "choices", "names", "in_memory"),
+    [case[1:] for case in OUTSIDE_CASES],
+    ids=[case[0] for case in OUTSIDE_CASES],
+)
+def test_a_claimed_row_outside_the_round_is_refused(
+    add_row: Any,
+    choices: Any,
+    names: list[str],
+    in_memory: bool,
+    replacing: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage: Any = optuna.storages.InMemoryStorage() if in_memory else url(tmp_path)
+    cfg = fast_config(n_trials=2)
+    if replacing:
+        _open_round_with_running_row(storage, cfg)
+    else:
+        round_1(tmp_path, cfg=cfg, storage=storage)
+    add_row(storage)
+    claimed = len(study_of(storage).trials) - 1
+    exc = _refused(
+        storage,
+        cfg,
+        monkeypatch,
+        reason=OUTSIDE,
+        trial=claimed,
+        space=_space(cfg, choices, replacing),
+    )
+    assert exc.context["names"] == names
+    # A wrong row shape cannot be fixed by a space=; a name or value may be.
+    fixable = names not in (["params"], ["fixed_params"])
+    assert ("space=" in exc.user_message) is fixable
+    assert "new study" in exc.user_message
+    # Names only: no value is rendered (10**5000 cannot be).
+    assert "0000000000" not in exc.user_message
+    assert all(type(v) in (str, int, list) for v in exc.context.values())
+    if replacing:
+        study = study_of(storage)
+        assert study.trials[2].state is TrialState.RUNNING
+        assert end_key(2) not in study.user_attrs
+        assert round_key(3) not in study.user_attrs
+
+
+def test_the_replacement_path_refuses_b_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = url(tmp_path)
+    cfg = fast_config(n_trials=2)
+    _open_round_with_running_row(storage, cfg)
+    study_of(storage).enqueue_trial(dict(GOOD))  # #3
+    add_finished(storage, TrialState.FAIL)  # #4: #3 is no longer trailing
+    _refused(
+        storage,
+        cfg,
+        monkeypatch,
+        reason=UNATTRIBUTABLE,
+        trial=3,
+        space=_space(cfg, None, replacing=True),
+    )
+    study = study_of(storage)
+    assert study.trials[2].state is TrialState.RUNNING
+    assert end_key(2) not in study.user_attrs
+
+
+# ---------------------------------------------------------------------------
+# Controls: rows (a) does not refuse
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("replacing", [False, True], ids=["closed", "replacement"])
+@pytest.mark.parametrize(
+    ("choices", "value"), [([3], 3), ([NAN], NAN)], ids=["int_vs_int", "nan_vs_nan"]
+)
+def test_a_categorical_value_of_the_same_type_is_claimed_and_run(
+    choices: list[Any],
+    value: Any,
+    replacing: bool,
+    tmp_path: Path,
+) -> None:
+    storage = url(tmp_path)
+    cfg = fast_config(n_trials=2)
+    if replacing:
+        _open_round_with_running_row(storage, cfg)
+    else:
+        round_1(tmp_path, cfg=cfg, storage=storage)
+    study_of(storage).enqueue_trial({**GOOD, "max_depth": value}, skip_if_exists=False)
+    claimed = len(study_of(storage).trials) - 1
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth(choices)
+    try:
+        resume(storage, cfg, n_trials=1, space=space)
+    except LizyMLError as exc:
+        # A NaN max_depth may fail to train; the row was still admitted.
+        assert exc.code is ErrorCode.TUNING_FAILED
+    lineage, trials = lineage_of(storage)
+    assert lineage.state in ("completed", "failed"), lineage.reason
+    assert trials[claimed].state is not TrialState.WAITING
+    assert owner(lineage, claimed) == lineage.rounds[-1].round
+    assert lineage.rounds[-1].start_trial == claimed
+    if value == 3:
+        assert trials[claimed].state is TrialState.COMPLETE
+
+
+def test_a_widened_space_resumes_a_row_refused_for_its_range(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage, cfg = round_1(tmp_path)
+    study_of(storage).enqueue_trial({**GOOD, "num_leaves": 50}, skip_if_exists=False)
+    _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=2)
+    space = space_of(cfg)
+    space["num_leaves"] = {"type": "int", "low": 4, "high": 64}
+    resume(storage, cfg, n_trials=1, space=space)
+    lineage, trials = lineage_of(storage)
+    assert lineage.state == "completed"
+    assert trials[2].state is TrialState.COMPLETE
+    assert trials[2].params["num_leaves"] == 50
+    assert owner(lineage, 2) == 2

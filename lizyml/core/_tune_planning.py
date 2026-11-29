@@ -4,7 +4,9 @@
 this one function (policy 4), so the estimate cannot judge a round another way
 than the tune that follows it (DC3). Phases A to D only read: arguments, data,
 locating and judging the study, and planning the round (H-0122). Every refusal
-of a tune call is raised here, before any study write (INV-R4). The caller owns
+of a tune call is raised here, before any study write (INV-R4), except the two
+``tune`` raises from the returned plan before its first write: the memory
+budget's (H-0150) and the WAITING rows' (H-0152). The caller owns
 what comes after: the writes and the trials (``tune``), or the envelope (the
 estimate).
 """
@@ -73,6 +75,9 @@ class TunePlan:
     round_payload: Any
     held_storage: Any
     held_name: str | None
+    #: The study's trials as phase C read them; the plan was made from these
+    #: (H-0152: ``tune`` judges its WAITING rows against the same list).
+    trials: tuple[Any, ...] = ()
 
 
 class TunePlanningMixin:
@@ -268,4 +273,5 @@ class TunePlanningMixin:
             round_payload=round_payload,
             held_storage=held_storage,
             held_name=held_name,
+            trials=tuple(trials),
         )

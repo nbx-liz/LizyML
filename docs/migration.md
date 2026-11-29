@@ -33,6 +33,32 @@ release from v0.5.0 onward.
   change of kind. To keep the dimension with other choices, start a new study.
 - Numeric ranges and rounds that run no trial are unchanged.
 
+### WAITING trials after a closed round count for the round that runs them (H-0152)
+
+No action is needed when a study has no WAITING trial: `Model.tune` creates
+none, and LizyStudio adds none. A WAITING trial reaches a stored study only
+through `study.enqueue_trial`, `study.add_trial` with a WAITING row, or a public
+`Tuner.tune(enqueue_params=...)` that started no trial.
+
+- A new round that runs trials now starts at the trailing WAITING trials
+  numbered at or above the last round's start, and they belong to it.
+  Resumes that used to end `failed` ("no trial ran") or make the lineage
+  `inconsistent` now succeed. The previous round's `RoundSummary.n_trials`
+  drops by the claimed rows.
+- `tune` now refuses, before it writes anything, with `CONFIG_INVALID`:
+  - `reason: "waiting_trial_unattributable"`: a WAITING trial numbered below
+    the round's start (for example a study an earlier release attributed
+    wrongly, or a WAITING row followed by a finished one). Start a new study:
+    Optuna has no public API to delete a WAITING trial.
+  - `reason: "waiting_trial_outside_round"`: a claimed WAITING trial that is a
+    template (`params` or `distributions` set), whose `fixed_params` is
+    malformed, or whose fixed values have a name outside the round's space or
+    a value outside its dimension by exact type (`True` does not match `[1]`,
+    `3.0` does not match `[3]`, a float on an int dimension is outside). When
+    the only problem is an unknown name or an out-of-range number, resume with
+    a `space=` that accepts every fixed name and value; otherwise start a new
+    study.
+
 ---
 
 ## v0.23.0

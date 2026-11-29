@@ -27,6 +27,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from lizyml.core._tune_waiting import claim_waiting_trials
 from lizyml.core._tuning_space import (
     Declaration,
     ResolvedSpace,
@@ -520,7 +521,7 @@ def _plan_after_closed(
     # study's best may come from an earlier round with another step.
     complete = any(t.state.name == "COMPLETE" for t in trials)
     best = study.best_trial if complete else None
-    return plan_next_round(
+    plan = plan_next_round(
         cfg,
         provider,
         lineage=lineage,
@@ -534,6 +535,17 @@ def _plan_after_closed(
         boundary_threshold=boundary_threshold,
         declaration=declaration,
     )
+    # H-0152: a round that runs trials starts at the trailing WAITING rows
+    # numbered at or above the last recorded round's start, which Optuna runs
+    # first; a round that runs no trial claims none (start = len(trials)).
+    last = lineage.last_round
+    assert last is not None  # noqa: S101 -- C / F / a replaced O
+    claimed = (
+        claim_waiting_trials(trials, last.start_trial) if plan.runs_optimize else ()
+    )
+    if not claimed:
+        return plan
+    return dataclasses.replace(plan, start_trial=claimed[0])
 
 
 def plan_round(

@@ -1176,7 +1176,7 @@ boundary_report: BoundaryReport | None  # この round の境界の分析（下�
 round: int  # どの round の試行か (1-indexed)。試行の番号と study の round の記録から決まる
 ```
 
-round k の試行は、round k の記録の「開始時の試行数」以上で、round k+1 の記録の「開始時の試行数」未満の番号を持つもの（最後の round は上限なし）。`failed` の round の試行も、その round の番号で `trials` に残る。
+round k の試行は、round k の記録の開始の番号（`start_trial`）以上で、round k+1 の記録の `start_trial` 未満の番号を持つもの（最後の round は上限なし。`start_trial` の決め方は §11.5.3「WAITING の試行と round の開始」）。`failed` の round の試行も、その round の番号で `trials` に残る。
 
 ### 刻みのある次元の試行の値（H-0124）
 
@@ -1318,8 +1318,8 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
 キーは `lizyml:` で始める。一緒に書くべきものは一つのキーの値にまとめ、書き込みの途中で落ちても読み手が判断できるようにする。
 
 - `lizyml:study`: study を作ったときに一度だけ書く。形式の版（`schema`。読めない版なら `CONFIG_INVALID`）、同一性の要約と要素ごとの要約、ライブラリの版、`space_mode`、`fixed`、study を作ったときの config の探索空間。
-- `lizyml:round:<k>`: round k の準備がすべて済んでから、試行を足す前に一度だけ書く。宣言の元の形（`space=`、無ければ「直前の宣言のまま」）と次元ごとの出どころ（利用者 / 既定）、宣言空間、実効空間、拡張と `BoundaryReport` の全体、解決した `expand_boundary`、予算（`n_trials`、`timeout`）、開始時の試行数と最良値、その round で増えた次元の経路。次元の記録は `step` を持つ（無ければ `null`。H-0124、形式の版は 1 のまま）。`step` の無い次元の記録は刻み無しと読み、知らないキーを持つ次元の記録（数の次元でもカテゴリの次元でも）は読めず、その study は `"inconsistent"`（下の表）。記録された次元が §11.1 の大きさの規則に外れるか、記録された `min_allowed` / `max_allowed` が有限の `float` でない（巨大な `int`、NaN、無限大）ときも、その記録は読めない（`lizyml:study` なら `"unreadable"`、round の記録なら `"inconsistent"`。H-0124 改訂 1）。resume と `restore_tuning` は計画（端の検出、試行の値の決定）より前にこれを拒否する。
-- `lizyml:round:<k>:end`: round を閉じたときに書く。終わり方（`completed` / `failed`）、終了時の最良値（COMPLETE の試行が無ければ空）、時刻。**その round の試行**（番号が round の開始時の試行数以上のもの）に COMPLETE が一つも無いまま round が終われば `failed` と書いたうえで `TUNING_FAILED` を送出する（Model の状態は変えない。H-0128 で「study に」から「その round に」に改めた: 前の round に COMPLETE があっても、試行が全て失敗した round は `completed` にならない）。`TUNING_FAILED` の context は `round`・`n_trials`・`status` に加えて `trial_states`（その round の試行の `{"trials", "FAIL", "PRUNED", "interrupted"}` の数。`interrupted` は再接続で RUNNING から FAIL にした数で、`FAIL` にも数える）と、この呼び出しの中で目的関数が出した例外があれば最初のものの `first_error`（型の名前と文。それぞれ 500 文字まで）を持つ。理由が必ず分かることは約束しない（例外を出さずに FAIL になった試行、別のプロセスの試行）。閉じた round は再開の対象にならず、次の `resume=True` は新しい round を始める。
+- `lizyml:round:<k>`: round k の準備がすべて済んでから、試行を足す前に一度だけ書く。宣言の元の形（`space=`、無ければ「直前の宣言のまま」）と次元ごとの出どころ（利用者 / 既定）、宣言空間、実効空間、拡張と `BoundaryReport` の全体、解決した `expand_boundary`、予算（`n_trials`、`timeout`）、開始の番号 `start_trial`（開始時の試行数。ただし試行を走らせる新しい round が末尾の WAITING の試行を取るときは、その最小の番号。H-0152）と最良値、その round で増えた次元の経路。次元の記録は `step` を持つ（無ければ `null`。H-0124、形式の版は 1 のまま）。`step` の無い次元の記録は刻み無しと読み、知らないキーを持つ次元の記録（数の次元でもカテゴリの次元でも）は読めず、その study は `"inconsistent"`（下の表）。記録された次元が §11.1 の大きさの規則に外れるか、記録された `min_allowed` / `max_allowed` が有限の `float` でない（巨大な `int`、NaN、無限大）ときも、その記録は読めない（`lizyml:study` なら `"unreadable"`、round の記録なら `"inconsistent"`。H-0124 改訂 1）。resume と `restore_tuning` は計画（端の検出、試行の値の決定）より前にこれを拒否する。
+- `lizyml:round:<k>:end`: round を閉じたときに書く。終わり方（`completed` / `failed`）、終了時の最良値（COMPLETE の試行が無ければ空）、時刻。**その round の試行**（番号が round の `start_trial` 以上のもの）に COMPLETE が一つも無いまま round が終われば `failed` と書いたうえで `TUNING_FAILED` を送出する（Model の状態は変えない。H-0128 で「study に」から「その round に」に改めた: 前の round に COMPLETE があっても、試行が全て失敗した round は `completed` にならない）。`TUNING_FAILED` の context は `round`・`n_trials`・`status` に加えて `trial_states`（その round の試行の `{"trials", "FAIL", "PRUNED", "interrupted"}` の数。`interrupted` は再接続で RUNNING から FAIL にした数で、`FAIL` にも数える）と、この呼び出しの中で目的関数が出した例外があれば最初のものの `first_error`（型の名前と文。それぞれ 500 文字まで）を持つ。理由が必ず分かることは約束しない（例外を出さずに FAIL になった試行、別のプロセスの試行）。閉じた round は再開の対象にならず、次の `resume=True` は新しい round を始める。
 - 書く順序: round の準備を決める → `lizyml:round:<k>` → 試行を足す → `lizyml:round:<k>:end`。試行の round は試行の番号で決まり、試行ごとの属性は置かない。
 
 ### study の状態（閉じた表）
@@ -1349,6 +1349,26 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
 - 引数: `n_trials`、`expand_boundary`、`space=` は、`None` 以外を渡したときだけ、その round の記録の解決した値と比べる。同じなら通し、違えば `CONFIG_INVALID`（「この round は記録の値で始まっている」）。`space=` は宣言空間に解決して次元の集合として比べるので、省略の書き方や dict の並びの違いは同じとみなす（`step` は比べる。`step` だけが違う拒否のメッセージでも二つの空間は `step` で違って見える。H-0124）。config の `tuning.optuna.params.n_trials` は使わず、記録と違えば警告を出す。終わった round のあとの新しい round では、これらの引数は自由に変えられる。
 - **成功の無い開いた round の差し替え（H-0128）**: 渡した `space=` が記録した宣言空間と違い、その round の試行に COMPLETE が一つも無い（試行が 0 件を含む）ときは、上の比べ合わせで拒否せず、その round を `failed` で閉じて、渡した `space=` で次の round を始める（新しい round として `n_trials` と `expand_boundary` も自由）。書く順序は、RUNNING の試行を FAIL にする → 開いた round の `:end` を `failed` で書く（`UserWarning` で知らせる。`TUNING_FAILED` は送出しない）→ 次の round の記録 → 試行 → 閉じる。どの段の間で落ちても、状態は `"open"`・`"failed"`・`"completed"` のどれかとして読める。COMPLETE のある round と違う `space=`、記録と違う `n_trials` / `expand_boundary` は、今のとおり `CONFIG_INVALID`。
 - 検査の順序: 照合と引数の比べ合わせを、RUNNING の試行を FAIL にすることを含むすべての書き込みより先に行う。拒否したときは、試行の状態も study の属性も変わらない。
+
+### WAITING の試行と round の開始（H-0152、[#432](https://github.com/nbx-liz/LizyML/issues/432)）
+
+`Model.tune` は WAITING の試行を作らない。WAITING の試行が保存した study に入るのは外からだけである（Optuna の公開の API での試行の予約、WAITING の行の `study.add_trial`、予約の引数を渡して試行が 1 つも始まらなかった公開の `Tuner.tune`）。Optuna の `optimize` は WAITING の行を先に取り出して走らせ、試行の round は番号で決まるので、round の開始 `start_trial` を次のように決める。
+
+- 開いた round を続けるときは、記録した `start_trial` のまま。
+- 新しい round（閉じた round の後と、H-0128 の差し替え）で、計画が試行を走らせるとき（`plan.runs_optimize`）: `L` を最後に記録した round の `start_trial` とする。試行の列の末尾で途切れずに続く WAITING の行（末尾の WAITING）のうち、番号が `L` 以上のものをその round が取り、`start_trial` は取る行の最小の番号になる。取る行が無ければ試行の数。走る試行の無い round は行を取らず、`start_trial` は試行の数。
+- 取った行は新しい round の範囲 [`start_trial`, ∞) に入り、前の round の範囲はその分だけ縮む（前の round の `RoundSummary.n_trials` が取った行の数だけ減る）。終わった試行（WAITING でないもの）は全て `start_trial` より小さい番号にあるので round を変えず、開始は `L` 以上なので減らない。`round_of`・round の `:end` と `trial_states`・進捗の `current_trial` は、全て同じ `start_trial` から数える。
+- 予算は正でも試行が 1 つも始まらない round（round の記録を書いた後、最初の試行の前に時間の上限が切れた場合など）は、取った行を WAITING のままその範囲に残して `failed` で閉じ、`TUNING_FAILED` の文と `trial_states` はその行を数える。直後に試行を走らせる round は、その行がまだ末尾の WAITING にあり (a) を通れば、同じ開始で取り直す（前の round の範囲は空になる。等しい開始は許される）。間に走る試行の無い round が記録されれば、その行は `L` より小さい番号になり、(b) で拒否される。
+- **書く前の拒否**: 計画が試行を走らせるとき、`Model.tune` は予算の検査（`admit_budget`）の前、study と round の記録への全ての書き込み（H-0128 の RUNNING を FAIL にする書き込みと、差し替えの `:end` を含む）より前に、次を `CONFIG_INVALID` で拒否する。2 つが重なるときは (b) を先に判定する。
+  - (b) `reason: "waiting_trial_unattributable"`: `start_trial` より小さい番号に WAITING の行がある（開いた round でも新しい round でも）。走れば番号の上で前の round のものになる。context は `trial`（番号）と `surface: "tuning.study"`。
+  - (a) `reason: "waiting_trial_outside_round"`: 新しい round が取る行に、次のどれかに当たるものがある。context は `trial`、`names`（当たった名前）、`surface: "tuning.study"`。
+    - `params` か `distributions` が空でない（テンプレートの行。`names` は `["params"]`）。
+    - Optuna の system 属性 `fixed_params` の key があり、その値が `str` の key の `dict` でない（`None` を含む。`names` は `["fixed_params"]`）。key が無ければ固定値の無い行で、全ての次元を sample する。
+    - `fixed_params` に round の実効空間に無い名前がある。
+    - 値がその次元の外にある。生の固定値を型で判定する。int の次元は `type(v) is int` で `low` 以上 `high` 以下。float の次元は `bool` でない `int`（大きさを問わず、`float` に変換せずに境界と比べる）か有限の `float` で `low` 以上 `high` 以下（log の次元の 0 以下は外）。categorical は、型が同じ（`type(c) is type(v)`）で値が等しいか両方が NaN の選択肢がある（`True` は `[1]` に、`3.0` は `[3]` に一致しない）。`step` の格子は判定せず、受け付けた値は sample した値と同じ suggest の経路を通る（格子に丸めた値で学習する）。
+  - 文と context は名前だけを持ち、固定値を文字にしない（Python の桁数の上限を超える `int` も例外にならない）。
+  - `estimate_tune_memory` は同じ計画を通るが、この拒否はしない（H-0150 のまま）。
+  - 続ける方法: (a) で名前が空間に無いか数値が範囲の外にあるだけなら、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、それで同じ study を resume できる（provider が拒む名前、有限の範囲に入らない値、記録した log の次元への 0 などでは、そのような `space=` は無い）。それ以外の (a) と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
+- 開いた round の、開始以上の番号の WAITING の行は、今のとおりその round の範囲で走る（(a) は判定しない）。
 
 ## 11.5.4 系譜を読む関数 `read_study_lineage`（H-0122）
 

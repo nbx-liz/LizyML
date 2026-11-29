@@ -1,0 +1,228 @@
+"""_tune_waiting -- WAITING trials and the round that runs them (H-0152, #432).
+
+``Model.tune`` itself never creates a WAITING trial; one reaches a stored study
+only from outside (``study.enqueue_trial``, ``study.add_trial`` with a WAITING
+row, or a public ``Tuner.tune(enqueue_params=...)`` that started no trial).
+Optuna's ``optimize`` runs WAITING rows before it samples, and a trial's round
+is decided by its number alone (``round_of``), so a round must start at the
+rows it will run:
+
+* :func:`claim_waiting_trials` -- the rows a new round that runs trials
+  claims: the trailing WAITING rows numbered at or above ``L``, the last
+  recorded round's ``start_trial``. The round's ``start_trial`` becomes the
+  smallest of them, so the new round's range ``[S, inf)`` holds them and the
+  earlier round's range shrinks by exactly those rows. A finished (not
+  WAITING) trial is always below ``S`` and keeps its round.
+* :func:`refuse_waiting_trials` -- what ``Model.tune`` refuses before any
+  write (INV-R4) when the round runs trials (``plan.runs_optimize``), (b)
+  first: ``waiting_trial_unattributable`` for a WAITING row below ``S`` (it
+  would run inside the new round but count for an earlier one), then
+  ``waiting_trial_outside_round`` for a claimed row the new round's effective
+  space does not accept.
+
+Values are judged by exact type (H-0095's ``type() is`` style), and the
+diagnostics carry names only: a fixed value is never rendered (an ``int``
+above Python's digit limit cannot be).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Protocol
+
+from lizyml.core.exceptions import ErrorCode, LizyMLError
+from lizyml.core.types.search_dim import CategoricalDim, FloatDim, IntDim, SearchDim
+
+if TYPE_CHECKING:
+    from lizyml.tuning.lineage import TrialLike
+
+
+class RoundPlan(Protocol):
+    """The part of ``_tuning_plan.RoundPlan`` the refusal reads.
+
+    A protocol, so this module (which ``_tuning_plan`` imports) imports
+    nothing back from it.
+    """
+
+    @property
+    def kind(self) -> str: ...
+
+    @property
+    def round_number(self) -> int: ...
+
+    @property
+    def start_trial(self) -> int: ...
+
+    @property
+    def effective(self) -> Sequence[SearchDim]: ...
+
+    @property
+    def runs_optimize(self) -> bool: ...
+
+
+__all__ = [
+    "OUTSIDE_ROUND",
+    "SURFACE",
+    "UNATTRIBUTABLE",
+    "claim_waiting_trials",
+    "refuse_waiting_trials",
+]
+
+UNATTRIBUTABLE = "waiting_trial_unattributable"
+OUTSIDE_ROUND = "waiting_trial_outside_round"
+SURFACE = "tuning.study"
+#: The Optuna system attribute that holds an enqueued row's fixed values.
+FIXED_PARAMS = "fixed_params"
+
+
+def _is_waiting(trial: Any) -> bool:
+    return bool(trial.state.name == "WAITING")
+
+
+def claim_waiting_trials(
+    trials: Sequence[TrialLike], last_start: int
+) -> tuple[int, ...]:
+    """The numbers of the trailing WAITING rows at or above *last_start*.
+
+    "Trailing" is the unbroken run of WAITING rows at the end of the trial
+    list in number order; a WAITING row followed by any other row is not
+    claimed (it would make a finished trial part of the new round).
+    """
+    claimed: list[int] = []
+    for trial in sorted(trials, key=lambda t: t.number, reverse=True):
+        if not _is_waiting(trial) or trial.number < last_start:
+            break
+        claimed.append(trial.number)
+    return tuple(sorted(claimed))
+
+
+# ---------------------------------------------------------------------------
+# The closed fixed-value predicate (policy 2 (a))
+# ---------------------------------------------------------------------------
+
+
+def _same_choice(choice: Any, value: Any) -> bool:
+    """Same type exactly, and equal, or both NaN (a NaN choice is storable)."""
+    if type(choice) is not type(value):
+        return False
+    if type(value) is float and math.isnan(value) and math.isnan(choice):
+        return True
+    return bool(choice == value)
+
+
+def _inside(dim: SearchDim, value: Any) -> bool:
+    """Whether the raw fixed *value* lies in *dim*, by exact type.
+
+    An ``int`` on a float dimension is compared with the bounds as it is,
+    never converted (``10**400`` is out of range, not an ``OverflowError``).
+    """
+    if isinstance(dim, CategoricalDim):
+        return any(_same_choice(choice, value) for choice in dim.choices)
+    kind = type(value)
+    if isinstance(dim, IntDim):
+        return kind is int and bool(dim.low <= value <= dim.high)
+    assert isinstance(dim, FloatDim)  # noqa: S101 -- SearchDim is closed
+    if kind is int:
+        return bool(dim.low <= value <= dim.high)
+    if kind is float:
+        return math.isfinite(value) and bool(dim.low <= value <= dim.high)
+    return False
+
+
+def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str], bool]:
+    """The names that put a claimed row outside the round (``[]`` when it
+    fits), and whether the row's shape is wrong (no ``space=`` can fix it)."""
+    if trial.params or trial.distributions:
+        return ["params"], True  # a template row: values never suggested
+    system = trial.system_attrs
+    if FIXED_PARAMS not in system:
+        return [], False  # no fixed values: every dimension is sampled
+    fixed = system[FIXED_PARAMS]
+    if type(fixed) is not dict or not all(type(k) is str for k in fixed):
+        return [FIXED_PARAMS], True
+    names = [
+        name
+        for name, value in fixed.items()
+        if name not in dims or not _inside(dims[name], value)
+    ]
+    return names, False
+
+
+# ---------------------------------------------------------------------------
+# The refusal (policy 2)
+# ---------------------------------------------------------------------------
+
+
+def _refuse_unattributable(number: int, plan: RoundPlan) -> None:
+    raise LizyMLError(
+        code=ErrorCode.CONFIG_INVALID,
+        user_message=(
+            f"trial {number} of the study is WAITING but numbered below round "
+            f"{plan.round_number}'s first trial {plan.start_trial}: if it ran, its "
+            "number would count it for an earlier round. Optuna has no public API "
+            "to delete a WAITING trial; continue in a new study."
+        ),
+        context={"reason": UNATTRIBUTABLE, "trial": number, "surface": SURFACE},
+    )
+
+
+def _refuse_outside(
+    number: int, names: list[str], plan: RoundPlan, *, shape: bool
+) -> None:
+    if shape:
+        what = f"it is not a plain enqueued row ({', '.join(names)})"
+        hint = (
+            "Optuna has no public API to delete a WAITING trial; continue in a "
+            "new study."
+        )
+    else:
+        what = f"its fixed values do not fit the round's space ({', '.join(names)})"
+        hint = (
+            "Resume with a space= whose dimensions accept every fixed name and "
+            "value, if there is one; otherwise continue in a new study."
+        )
+    raise LizyMLError(
+        code=ErrorCode.CONFIG_INVALID,
+        user_message=(
+            f"trial {number} of the study is WAITING and round "
+            f"{plan.round_number} would run it, but {what}. {hint}"
+        ),
+        context={
+            "reason": OUTSIDE_ROUND,
+            "trial": number,
+            "names": names,
+            "surface": SURFACE,
+        },
+    )
+
+
+def refuse_waiting_trials(plan: RoundPlan, trials: Sequence[Any]) -> None:
+    """Refuse a round that would run a WAITING row it cannot own (policy 2).
+
+    Only when the round runs trials. (b) is judged first, for open and new
+    rounds alike: a WAITING row numbered below ``plan.start_trial``. Then,
+    for a new round only, (a): each claimed row (a WAITING row at or above
+    ``plan.start_trial``) that is a template, carries a malformed
+    ``fixed_params``, or fixes a name outside ``plan.effective`` or a value
+    outside its dimension. Reads only.
+
+    Raises:
+        LizyMLError: ``CONFIG_INVALID`` with ``reason``
+            ``"waiting_trial_unattributable"`` (context ``trial``,
+            ``surface``) or ``"waiting_trial_outside_round"`` (context
+            ``trial``, ``names``, ``surface``).
+    """
+    if not plan.runs_optimize:
+        return
+    waiting = sorted((t for t in trials if _is_waiting(t)), key=lambda t: int(t.number))
+    for trial in waiting:
+        if trial.number < plan.start_trial:
+            _refuse_unattributable(trial.number, plan)
+    if plan.kind != "next":  # only a new round after a recorded one claims
+        return
+    dims = {dim.name: dim for dim in plan.effective}
+    for trial in waiting:
+        names, shape = _outside_names(trial, dims)
+        if names:
+            _refuse_outside(trial.number, names, plan, shape=shape)
