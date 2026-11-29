@@ -27,7 +27,11 @@ rows it will run:
 
 Values are judged by exact type (H-0095's ``type() is`` style), and the
 diagnostics carry names only: a fixed value is never rendered (an ``int``
-above Python's digit limit cannot be).
+above Python's digit limit cannot be). Each operation on a stored row's
+objects takes one of two forms (the H-0152 table, #432
+issuecomment-7255229559): (a) a base-type operation (``dict.__len__``,
+``dict.items``, ``str.__str__``) after a ``type()`` judgment, or (b) a read
+of a value Optuna built (the trial, its ``number`` and ``state``).
 """
 
 from __future__ import annotations
@@ -86,6 +90,7 @@ FIXED_PARAMS = "fixed_params"
 
 
 def _is_waiting(trial: Any) -> bool:
+    # Form (b): the trial, its `state` member and the member's `name`.
     return bool(trial.state.name == "WAITING")
 
 
@@ -159,7 +164,11 @@ def as_run(trials: Sequence[Any]) -> list[Any]:
 
 
 def _same_choice(choice: Any, value: Any) -> bool:
-    """Same type exactly, and equal, or both NaN (a NaN choice is storable)."""
+    """Same type exactly, and equal, or both NaN (a NaN choice is storable).
+
+    A choice is exactly ``None`` / ``bool`` / ``int`` / ``float`` / ``str``
+    (LizyML's own space), so ``==`` runs between two exact builtins.
+    """
     if type(choice) is not type(value):
         return False
     if type(value) is float and math.isnan(value) and math.isnan(choice):
@@ -209,17 +218,28 @@ def _find_fixed_params(system: Any) -> tuple[bool, bool, Any]:
     for key, item in dict.items(system):
         kind = type(key)
         if kind is str:
-            if key == FIXED_PARAMS:
+            if str.__eq__(key, FIXED_PARAMS):
                 found, value = True, item
         elif issubclass(kind, str) and str.__str__(key) == FIXED_PARAMS:
             return False, True, None
     return found, False, value
 
 
+def _is_empty_dict(value: Any) -> bool:
+    """A ``dict`` (or subclass, by ``type()``) that ``dict.__len__`` finds
+    empty; no method of *value* runs (#432 issuecomment-7255229559)."""
+    return issubclass(type(value), dict) and dict.__len__(value) == 0
+
+
 def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str], bool]:
     """The names that put a claimed row outside the round (``[]`` when it
-    fits), and whether the row's shape is wrong (no ``space=`` can fix it)."""
-    if trial.params or trial.distributions:
+    fits), and whether the row's shape is wrong (no ``space=`` can fix it).
+
+    Every operation on the row's objects is a base-type operation after a
+    ``type()`` judgment, or reads a value Optuna built (the H-0152 table,
+    #432 issuecomment-7255229559).
+    """
+    if not (_is_empty_dict(trial.params) and _is_empty_dict(trial.distributions)):
         return ["params"], True  # a template row: values never suggested
     found, malformed, fixed = _find_fixed_params(trial.system_attrs)
     if malformed:
@@ -229,11 +249,15 @@ def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str]
         # dimension is sampled unless Optuna's own lookup finds a key this
         # scan ignores (out of scope, #432 issuecomment-7254701423).
         return [], False
-    if type(fixed) is not dict or not all(type(k) is str for k in fixed):
+    if type(fixed) is not dict:
         return [FIXED_PARAMS], True
+    items = list(dict.items(fixed))
+    if not all(type(name) is str for name, _ in items):
+        return [FIXED_PARAMS], True
+    # Exact `str` names against LizyML's own `dims`: `str` hash and equality.
     names = [
         name
-        for name, value in fixed.items()
+        for name, value in items
         if name not in dims or not _inside(dims[name], value)
     ]
     return names, False

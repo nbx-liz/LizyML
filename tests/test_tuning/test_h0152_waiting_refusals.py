@@ -30,12 +30,12 @@ from typing import Any
 import optuna
 import pytest
 from optuna.distributions import CategoricalDistribution, IntDistribution
-from optuna.trial import TrialState
+from optuna.trial import FrozenTrial, TrialState
 
 from lizyml import Model
 from lizyml.core import _tune_waiting
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.types.search_dim import FloatDim, IntDim
+from lizyml.core.types.search_dim import CategoricalDim, FloatDim, IntDim
 from lizyml.tuning.lineage import end_key, round_key
 from tests._train_spy import record_lightgbm_calls
 from tests.test_tuning._resume_helpers import (
@@ -787,3 +787,290 @@ def test_a_dimension_first_declared_by_the_refused_call_may_change_kind(
     assert trials[2].state is TrialState.COMPLETE
     assert trials[2].params[name] == value
     assert owner(lineage, 2) == 2
+
+
+# ---------------------------------------------------------------------------
+# The operation table (#432 issuecomment-7255229559): every operation on a
+# stored row's objects is (a) a base-type operation after a `type()`
+# judgment, or (b) a read of a value Optuna built. Each row is pinned with
+# hostile objects whose own methods raise once armed (after the row is
+# built: building one runs them, as Optuna's deep copy would).
+# ---------------------------------------------------------------------------
+
+
+class _Arm:
+    on = False
+
+
+def _trap(method: str, fallback: Any) -> Any:
+    def run(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if _Arm.on:
+            raise AssertionError(f"{type(self).__name__}.{method} ran")
+        return fallback(self, *args, **kwargs)
+
+    return run
+
+
+#: The methods of a stored mapping a truth test, a lookup, an iteration, a
+#: comparison or a hash would run.
+DICT_METHODS = [
+    "__bool__",
+    "__len__",
+    "__iter__",
+    "__eq__",
+    "__hash__",
+    "__getitem__",
+    "__contains__",
+    "keys",
+    "items",
+    "values",
+    "get",
+]
+_DICT_FALLBACK: dict[str, Any] = {
+    "__bool__": lambda self: dict.__len__(self) != 0,
+    "__hash__": lambda self: id(self),
+}
+
+
+def _hostile_dict(method: str) -> type:
+    fallback = _DICT_FALLBACK.get(method) or getattr(dict, method)
+    return type(f"_Hostile_{method}", (dict,), {method: _trap(method, fallback)})
+
+
+class _ReportsEmpty(dict):  # type: ignore[type-arg]
+    """A non-empty mapping whose truth test and length say empty."""
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __len__(self) -> int:
+        return 0
+
+
+#: The methods of a stored scalar a comparison, a hash, a conversion or a
+#: formatting would run (those its base type has).
+SCALAR_METHODS = [
+    "__eq__",
+    "__ne__",
+    "__lt__",
+    "__le__",
+    "__gt__",
+    "__ge__",
+    "__hash__",
+    "__bool__",
+    "__len__",
+    "__index__",
+    "__int__",
+    "__float__",
+    "__str__",
+    "__repr__",
+    "__format__",
+]
+
+
+def _hostile_scalar(base: type) -> type:
+    methods = {
+        m: _trap(m, getattr(base, m)) for m in SCALAR_METHODS if hasattr(base, m)
+    }
+    return type(f"_Hostile_{base.__name__}", (base,), methods)
+
+
+class _MetaTrap(type):
+    """A metaclass whose class equality raises once armed."""
+
+    def __eq__(cls, other: object) -> bool:
+        if _Arm.on:
+            raise AssertionError("a metaclass __eq__ ran")
+        return type.__eq__(cls, other)
+
+    __hash__ = type.__hash__
+
+
+class _OddValue(metaclass=_MetaTrap):
+    pass
+
+
+BOOSTING = "boosting"
+#: ``fast_config``'s space plus a categorical dimension of ``str`` choices.
+TABLE_DIMS = (*_fast_dims(), CategoricalDim(BOOSTING, ("gbdt", "dart")))
+TABLE_PLAN = types.SimpleNamespace(
+    kind="next",
+    round_number=2,
+    start_trial=2,
+    effective=TABLE_DIMS,
+    runs_optimize=True,
+)
+
+
+def _row(**fields: Any) -> FrozenTrial:
+    """WAITING trial #2, built directly (no deep copy runs its objects)."""
+    values: dict[str, Any] = {"params": {}, "distributions": {}, "system_attrs": {}}
+    values.update(fields)
+    return FrozenTrial(
+        number=2,
+        state=TrialState.WAITING,
+        value=None,
+        datetime_start=None,
+        datetime_complete=None,
+        user_attrs={},
+        intermediate_values={},
+        trial_id=2,
+        **values,
+    )
+
+
+def _verdict(row: FrozenTrial) -> Any:
+    """The refusal's context for *row* with every trap armed (None: admitted)."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(_Arm, "on", True)
+        try:
+            _tune_waiting.refuse_waiting_trials(TABLE_PLAN, [row])
+        except LizyMLError as exc:
+            assert exc.code is ErrorCode.CONFIG_INVALID
+            return exc.context
+    return None
+
+
+def _outside(names: list[str]) -> dict[str, Any]:
+    return {"reason": OUTSIDE, "trial": 2, "names": names, "surface": "tuning.study"}
+
+
+TEMPLATE_VALUES = {
+    "params": {NL: 5},
+    "distributions": {NL: DISTRIBUTIONS[NL]},
+}
+
+
+@pytest.mark.parametrize("method", DICT_METHODS)
+@pytest.mark.parametrize("field", ["params", "distributions"])
+def test_a_template_field_is_judged_by_its_base_length(field: str, method: str) -> None:
+    """Table rows 1-2: ``params`` / ``distributions`` are judged by
+    ``issubclass(type(x), dict)`` and ``dict.__len__``; none of the
+    mapping's own methods runs. Non-empty: a template (``["params"]``);
+    empty: no template, and the row is judged on (no fixed values)."""
+    cls = _hostile_dict(method)
+    full = _row(**{field: cls(TEMPLATE_VALUES[field])})
+    assert type(getattr(full, field)) is cls and dict.__len__(getattr(full, field))
+    assert _verdict(full) == _outside(["params"])
+    assert _verdict(_row(**{field: cls()})) is None
+
+
+@pytest.mark.parametrize("field", ["params", "distributions"])
+def test_a_template_that_reports_empty_is_still_a_template(field: str) -> None:
+    """The defect of loop round 5 (#432 issuecomment-7255229559): a
+    non-empty template whose ``__bool__`` and ``__len__`` say empty."""
+    value = _ReportsEmpty(TEMPLATE_VALUES[field])
+    assert not value and dict.__len__(value) == 1
+    assert _verdict(_row(**{field: value})) == _outside(["params"])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [types.MappingProxyType({}), [], (), None, _PosesAsDict()],
+    ids=["mappingproxy", "list", "tuple", "none", "poses_as_dict"],
+)
+@pytest.mark.parametrize("field", ["params", "distributions"])
+def test_a_template_field_that_is_not_a_dict_is_a_template(
+    field: str, value: Any
+) -> None:
+    """A ``params`` / ``distributions`` whose actual type is not a ``dict``
+    (or a subclass) is a template, empty or not: no length is asked of it."""
+    assert _verdict(_row(**{field: value})) == _outside(["params"])
+
+
+@pytest.mark.parametrize("method", DICT_METHODS)
+def test_system_attributes_of_a_hostile_subclass_are_read_by_base_operations(
+    method: str,
+) -> None:
+    """Table row 3: the system attributes are walked with ``dict.items``
+    after ``issubclass(type(x), dict)``; none of their own methods runs."""
+    cls = _hostile_dict(method)
+    assert _verdict(_row(system_attrs=cls({FP: dict(GOOD)}))) is None
+    assert _verdict(_row(system_attrs=cls({FP: {**GOOD, NL: 50}}))) == _outside([NL])
+    assert _verdict(_row(system_attrs=cls({"external_note": 1}))) is None
+
+
+@pytest.mark.parametrize("method", DICT_METHODS)
+def test_a_fixed_params_value_of_a_dict_subclass_is_malformed_unrun(
+    method: str,
+) -> None:
+    """Table row 6: the ``fixed_params`` value is exactly a ``dict`` or the
+    row is malformed (``["fixed_params"]``); its own methods never run."""
+    row = _row(system_attrs={FP: _hostile_dict(method)(GOOD)})
+    assert _verdict(row) == _outside([FP])
+
+
+@pytest.mark.parametrize("method", ["__hash__", "__eq__", "__str__", "__len__"])
+def test_a_fixed_name_of_a_str_subclass_is_malformed_unrun(method: str) -> None:
+    """Table row 7: a fixed name is exactly a ``str`` or the row is
+    malformed; the name's own methods never run."""
+    methods = {"__hash__": str.__hash__, method: _trap(method, getattr(str, method))}
+    name = type("_Name", (str,), methods)(NL)
+    fixed = {name: 5, LR: 0.1}  # built before arming: building hashes the key
+    assert _verdict(_row(system_attrs={FP: fixed})) == _outside([FP])
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        (NL, _hostile_scalar(int)(5)),
+        (LR, _hostile_scalar(float)(0.1)),
+        (LR, _hostile_scalar(int)(0)),
+        (BOOSTING, _hostile_scalar(str)("gbdt")),
+        (BOOSTING, _OddValue()),
+        (NL, _OddValue()),
+    ],
+    ids=[
+        "int_on_int",
+        "float_on_float",
+        "int_on_float",
+        "str_on_cat",
+        "odd_cat",
+        "odd_int",
+    ],
+)
+def test_a_fixed_value_of_a_subclass_is_outside_unrun(name: str, value: Any) -> None:
+    """Table rows 8-9: a fixed value is judged by ``type()`` identity before
+    any comparison, so a subclass of ``int`` / ``float`` / ``str`` (or a
+    class whose metaclass has its own ``__eq__``) is outside its dimension
+    and none of its methods runs; the comparisons that do run are between
+    exact builtins (the dimension's bounds and choices are LizyML's own)."""
+    fixed = {**GOOD, name: value}
+    assert _verdict(_row(system_attrs={FP: fixed})) == _outside([name])
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [(NL, 5), (LR, 0.1), (LR, 0), (BOOSTING, "dart")],
+    ids=["int_on_int", "float_on_float", "int_on_float", "str_on_cat"],
+)
+def test_a_fixed_value_of_the_exact_type_is_admitted(name: str, value: Any) -> None:
+    """Control for rows 8-9: the same values of the exact types fit
+    (``0`` on the log-scaled ``learning_rate`` aside, which is below it)."""
+    fixed = {**GOOD, name: value}
+    expected = _outside([LR]) if (name, value) == (LR, 0) else None
+    assert _verdict(_row(system_attrs={FP: fixed})) == expected
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["inmemory", "sqlite", "journal"])
+@pytest.mark.parametrize("enqueue", [True, False], ids=["enqueue", "add_trial"])
+def test_real_storages_build_the_trial_its_number_and_state(
+    tmp_path: Path, index: int, enqueue: bool
+) -> None:
+    """Table rows 10-12, form (b): for a row made by ``enqueue_trial`` or by
+    ``add_trial(create_trial(...))``, ``study.trials`` gives exactly a
+    ``FrozenTrial`` whose ``number`` is exactly an ``int`` Optuna assigned
+    and whose ``state`` is the ``TrialState.WAITING`` member, and exact
+    ``dict`` mappings."""
+    storage = _real_storages(tmp_path)[index]
+    study = optuna.create_study(study_name="s", storage=storage)
+    study.enqueue_trial(dict(GOOD))
+    if enqueue:
+        study.enqueue_trial(dict(GOOD), skip_if_exists=False)
+    else:
+        add_waiting(storage, system_attrs={FP: dict(GOOD)})
+    row = optuna.load_study(study_name="s", storage=storage).trials[1]
+    assert type(row) is FrozenTrial
+    assert type(row.number) is int and row.number == 1
+    assert row.state is TrialState.WAITING and type(row.state.name) is str
+    assert type(row.params) is dict and type(row.distributions) is dict
