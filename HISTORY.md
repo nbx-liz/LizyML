@@ -18250,6 +18250,7 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - **ステータス**: Accepted
 - **起票日**: 2026-11-29
 - **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は PR #451（`feat/h0151-training-dim-values`）で行った。
+- **改訂の注（実装レビュー、#434 issuecomment-7250763171）**: 実装レビューの round 3 で、provider の既定の空間（H-0095 の入口の検査を通らない）が持つ subclass の選択肢や名前が、`CONFIG_INVALID` の前に生の例外を出すことが分かった。管理者の判断で、規則の閉じた集合に `unsupported_type` を足す: 選択肢の型が H-0095 の選択肢の型（`NoneType`・`bool`・`int`・`float`・`str`）のどれとも完全に一致しなければ、両方の次元で、ほかの規則の演算を呼ぶ前に拒否する。型は `type()` と `is` だけで判定する。次元の名前は正確な `str` に写してから比べ、拒否の文と context には LizyML の定数の名前を書く。config の空間は H-0095 ですでにこれらの型を拒否するので、config から来る選択肢の扱いは変わらない。
 - **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり。走る trial の無い round は検査しない、という同じ条件）、#434、#432（WAITING の trial。範囲の外）
 - **スコープ**:
   - `lizyml/core/_tuning_admission.py` の `check_round_space` に、training の次元の categorical の選択肢の検査を足す。テスト、H-0150 のテストの入力の差し替え、BLUEPRINT（§ 探索次元の近く、H-0125 の段落の隣）、CHANGELOG も直す。

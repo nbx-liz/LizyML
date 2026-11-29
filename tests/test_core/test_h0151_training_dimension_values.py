@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import numpy as np
 import optuna
 import pytest
 
@@ -525,12 +526,13 @@ def _ratio_dim(*choices: Any) -> list[Any]:
     return [CategoricalDim(name=VR, choices=tuple(choices), category="training")]
 
 
-def test_a_ratio_whose_float_raises_any_exception_is_config_invalid() -> None:
+def test_a_choice_of_another_type_is_refused_before_float_runs() -> None:
+    # float() is never called on a choice whose type is not exact
     choice = _FloatRaises(RuntimeError("no float"))
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(_ratio_dim(choice), surface="s")
     _assert_refused(
-        caught.value, surface="s", name=VR, value=choice, rule="open_unit_interval"
+        caught.value, surface="s", name=VR, value=choice, rule="unsupported_type"
     )
 
 
@@ -540,7 +542,7 @@ def test_a_repr_whose_slicing_raises_is_copied_to_an_exact_str() -> None:
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(_ratio_dim(_HostileRepr()), surface="s")
     assert caught.value.context["value"] == "hostile (_HostileRepr)"
-    assert caught.value.context["rule"] == "open_unit_interval"
+    assert caught.value.context["rule"] == "unsupported_type"
 
 
 class _HostileName:
@@ -618,7 +620,7 @@ def test_a_hostile_type_name_is_copied_to_an_exact_str(choice_type: type) -> Non
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(_ratio_dim(choice), surface="s")
     assert caught.value.context["value"] == text
-    assert caught.value.context["rule"] == "open_unit_interval"
+    assert caught.value.context["rule"] == "unsupported_type"
 
 
 def test_a_hostile_repr_result_is_copied_to_an_exact_str() -> None:
@@ -643,8 +645,64 @@ def test_an_object_only_claiming_to_be_a_str_is_unprintable() -> None:
     assert text == "<unprintable _FakeStrRepr>"
 
 
-def test_a_base_exception_from_float_or_repr_propagates() -> None:
+def test_a_base_exception_from_repr_propagates() -> None:
     with pytest.raises(_Death):
-        check_training_dimension_values(_ratio_dim(_FloatRaises(_Death())), surface="s")
+        check_training_dimension_values(_ratio_dim(_ReprRaises(_Death())), surface="s")
     with pytest.raises(_Death):
         value_text(_ReprRaises(_Death()))
+
+
+class _ClassRaises(float):
+    """A float subclass whose ``__class__`` raises (an isinstance trap)."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:
+        raise RuntimeError("no class")
+
+
+class _HostileDimName(str):
+    def __format__(self, spec: str) -> str:
+        raise RuntimeError("no format")
+
+    def __eq__(self, other: object) -> bool:
+        raise RuntimeError("no eq")
+
+    def __hash__(self) -> int:
+        raise RuntimeError("no hash")
+
+
+@pytest.mark.parametrize("name", [ESR, VR])
+def test_a_float_subclass_whose_class_raises_is_unsupported(name: str) -> None:
+    choice = _ClassRaises(float("inf"))
+    dims = [CategoricalDim(name=name, choices=(choice,), category="training")]
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(dims, surface="s")
+    assert caught.value.context["rule"] == "unsupported_type"
+    assert caught.value.context["dim"] == name
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [np.float64(0.5), np.int64(5), np.str_("5"), np.bool_(True), _HostileInt(5)],
+    ids=["np.float64", "np.int64", "np.str_", "np.bool_", "int subclass"],
+)
+@pytest.mark.parametrize("name", [ESR, VR])
+def test_a_subclass_or_numpy_choice_is_unsupported(name: str, choice: Any) -> None:
+    dims = [CategoricalDim(name=name, choices=(choice,), category="training")]
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(dims, surface="s")
+    _assert_refused(
+        caught.value, surface="s", name=name, value=choice, rule="unsupported_type"
+    )
+
+
+def test_a_hostile_dimension_name_is_matched_and_reported_as_the_constant() -> None:
+    dims = [
+        CategoricalDim(name=_HostileDimName(VR), choices=(None,), category="training")
+    ]
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(dims, surface="s")
+    assert type(caught.value.context["dim"]) is str
+    assert caught.value.context["dim"] == VR
+    assert caught.value.context["rule"] == "none"
+    assert VR in caught.value.user_message
