@@ -534,11 +534,12 @@ def test_a_ratio_whose_float_raises_any_exception_is_config_invalid() -> None:
     )
 
 
-def test_a_repr_whose_slicing_raises_is_rendered_unprintable() -> None:
-    assert value_text(_HostileRepr()) == "<unprintable _HostileRepr>"
+def test_a_repr_whose_slicing_raises_is_copied_to_an_exact_str() -> None:
+    # the exact-str copy never calls the subclass's raising __getitem__
+    assert value_text(_HostileRepr()) == "hostile (_HostileRepr)"
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(_ratio_dim(_HostileRepr()), surface="s")
-    assert caught.value.context["value"] == "<unprintable _HostileRepr>"
+    assert caught.value.context["value"] == "hostile (_HostileRepr)"
     assert caught.value.context["rule"] == "open_unit_interval"
 
 
@@ -549,14 +550,97 @@ class _HostileName:
 _HostileName.__name__ = _SliceRaises("hostile")
 
 
-def test_a_type_name_whose_slicing_raises_is_rendered_unknown() -> None:
-    choice = _HostileName()
+class _HostileStr(str):
+    """A ``str`` subclass whose slicing returns itself and whose other
+    methods raise: only an exact ``str`` copy is safe to use."""
+
+    def __getitem__(self, key: Any) -> str:
+        return self
+
+    def __format__(self, spec: str) -> str:
+        raise RuntimeError("no format")
+
+    def __str__(self) -> str:
+        raise RuntimeError("no str")
+
+    def startswith(self, *args: Any) -> bool:  # type: ignore[override]
+        raise RuntimeError("no startswith")
+
+    def __add__(self, other: Any) -> str:
+        raise RuntimeError("no add")
+
+
+class _HostileNameFormat:
+    """A type whose ``__name__`` slices to itself and cannot be formatted."""
+
+
+_HostileNameFormat.__name__ = _HostileStr("hostile")
+
+
+class _HostileReprFormat:
+    def __float__(self) -> float:
+        raise TypeError("no float")
+
+    def __repr__(self) -> str:
+        return _HostileStr("hostile repr")
+
+
+class _HostileInt(int):
+    def __str__(self) -> str:
+        return _HostileStr("5")
+
+    def __repr__(self) -> str:
+        return _HostileStr("5")
+
+    def bit_length(self) -> int:
+        raise RuntimeError("no bit_length")
+
+
+class _FakeStr:
+    """An object that claims to be a ``str`` through ``__class__``."""
+
+    @property  # type: ignore[misc]
+    def __class__(self) -> type:
+        return str
+
+
+class _FakeStrRepr:
+    def __repr__(self) -> Any:
+        return _FakeStr()
+
+
+@pytest.mark.parametrize("choice_type", [_HostileName, _HostileNameFormat])
+def test_a_hostile_type_name_is_copied_to_an_exact_str(choice_type: type) -> None:
+    choice = choice_type()
     text = value_text(choice)
-    assert text.endswith(" (<unknown type>)")
+    assert type(text) is str
+    assert text.endswith(" (hostile)")
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(_ratio_dim(choice), surface="s")
     assert caught.value.context["value"] == text
     assert caught.value.context["rule"] == "open_unit_interval"
+
+
+def test_a_hostile_repr_result_is_copied_to_an_exact_str() -> None:
+    choice = _HostileReprFormat()
+    text = value_text(choice)
+    assert type(text) is str
+    assert text == "hostile repr (_HostileReprFormat)"
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(_ratio_dim(choice), surface="s")
+    assert caught.value.context["value"] == text
+
+
+def test_an_int_subclass_is_rendered_as_an_exact_int() -> None:
+    text = value_text(_HostileInt(5))
+    assert type(text) is str
+    assert text == "5 (_HostileInt)"
+
+
+def test_an_object_only_claiming_to_be_a_str_is_unprintable() -> None:
+    text = value_text(_FakeStrRepr())
+    assert type(text) is str
+    assert text == "<unprintable _FakeStrRepr>"
 
 
 def test_a_base_exception_from_float_or_repr_propagates() -> None:

@@ -21,7 +21,11 @@ release from v0.5.0 onward.
 - A resume is refused too when it would run trials from a stored round whose
   effective space still holds such a choice: continuing that open round, or
   starting a next round that inherits its space. This release adds no way to
-  continue such a round; start a new study.
+  run such a round with its recorded choices. The existing ways to keep the
+  study still apply: after a closed round, start the next round with a
+  `space=` that drops the dimension (`space_mode: replace`); an open round with
+  no COMPLETE trial can be replaced through `space=` (H-0128). To keep the
+  dimension with other choices, start a new study.
 - Numeric ranges and rounds that run no trial are unchanged.
 
 ---
