@@ -18251,6 +18251,7 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - 対応方針 1〜7 のとおり実装した（develop `b98a834` から）。helper の `_build()` は実装のモジュールを `import lizyml.metrics.classification as classification` の形で import する。`import lizyml.metrics.classification` の形では、パッケージを読み込んでいる途中に `lizyml.metrics` が `lizyml` の属性にまだ無く、`lizyml` の import が失敗した。
 - 校正の helper の `_NOT_IMPLEMENTED` は `_build()` の中の局所の名前（同じ名前）で、`get_calibrator` と `validate_calibrator_params` は、その 2 つの表を閉じ込めた内側の関数 `resolve` を通して引く。
 - 受け入れ 1〜10 のテスト: `tests/test_architecture/test_h0131_registry_seal.py`（1・2・3・5）、`tests/test_architecture/test_h0131_helper_contract.py`（4・6・8）、移したテスト 3 つ（7）、`tests/test_docs/test_h0131_docs.py`（10）。9 は今の `test_layer_rules.py`。負の対照は、monkeypatch、文を書き換えたコピーを `exec` で読み込むこと（書き換える文が 1 回だけ現れなければ `AssertionError` でない例外で止まる）、新しい process で壊すこと、`lizyml/` を一時のディレクトリに複写して書き換えること（import の時の起動）で作った。
+- 受け入れ 10 の docs テストは、文書を Markdown の構造でなく文で読む。改行を空白にして `。` と `. ` で文に分け、古い名前と H-0131 の期限の文を文ごとに確かめる。`. ` は前の文字が数字でないときだけ文の終わりとする（番号つきの list の印で文を分けないため）。古い名前を書いてよいのは、BLUEPRINT §2.1 の消したことを述べる 1 文と完全に等しい文だけである。この文を書き換えるときは、同じ変更でテストの `REMOVAL_SENTENCE` も直す。意味で照合せず閉じた規則にするための、意図した振る舞いである（#366 issuecomment-7258396281）。
 
 ## H-0151: tune の受け付けで、試行が組み立てられない training の次元の選択肢を拒否する（#434）
 

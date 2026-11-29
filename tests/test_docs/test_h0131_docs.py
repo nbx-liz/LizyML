@@ -5,9 +5,22 @@ said four concerns were reviewed by hand until H-0131's implementation was
 merged, and documented ``MetricRegistry`` / ``CalibratorRegistry`` as a shared
 store implementation modules register into. After it, concerns 1 and 2 are
 reviewed with no deadline, 3 and 4 are held by tests within a stated boundary,
-and the two names may appear only where a line says H-0131 removed them (the
-H-0051 disposition still anchors them in BLUEPRINT). Each check has a negative
-control that puts one old line back and shows the check fails.
+and the two names may appear only in the one sentence of BLUEPRINT §2.1 that
+says H-0131 removed them (the H-0051 disposition still anchors them there).
+Each check has a negative control that puts old text back and shows the check
+fails.
+
+The documents are read by sentence, not by Markdown structure (owner ruling,
+#366 issuecomment-7258396281): every newline becomes a space and the text is
+split at ``。`` and at ``. ``, so neither wrapping nor a line prefix (``#``,
+``-``, a number) can split a sentence away from the check. 「`. ` は前の文字が
+数字でないときだけ文の終わりとする（番号つきの list の印で文を分けないため）」:
+a ``1. `` that lands mid-sentence after the newline is joined stays inside
+the sentence. The removal
+exception is closed on purpose: a sentence may name the old registries only
+when it equals ``REMOVAL_SENTENCE`` exactly. Rewording that sentence in
+BLUEPRINT.md means updating ``REMOVAL_SENTENCE`` in the same change; that
+failure is the intended behaviour, not a defect of the check.
 """
 
 from __future__ import annotations
@@ -27,7 +40,9 @@ DOCUMENTS = (
 _OLD_NAME = re.compile(
     r"(?<![A-Za-z0-9_])(MetricRegistry|CalibratorRegistry)(?![A-Za-z0-9_])"
 )
-_DEADLINE = re.compile(r"H-0131[^。.;]*(まで|merged)|until H-0131", re.IGNORECASE)
+#: ``。``, or ``. `` after a character that is not a digit (so ``1. `` does not
+#: end a sentence).
+_SENTENCE_END = re.compile(r"。|(?<![0-9])\. ")
 
 
 def _read(name: str) -> str:
@@ -39,58 +54,37 @@ def _section(text: str, start: str, end: str) -> str:
     return text[head : text.index(end, head)]
 
 
-#: The only wording in which the old names may stay: BLUEPRINT §2.1's removal
-#: line, which keeps H-0051's anchors. Compared whole, after line joining.
-REMOVAL_LINES = frozenset(
-    {
-        "- 旧 `MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は "
-        "H-0131 で消した。"
-    }
+#: The one sentence that may name the old registries: BLUEPRINT §2.1's removal
+#: sentence, which keeps H-0051's anchors, as :func:`_sentences` yields it (its
+#: list-item prefix included). Closed on purpose: rewording the sentence in
+#: BLUEPRINT.md fails this test until this constant changes in the same change.
+REMOVAL_SENTENCE = (
+    "- 旧 `MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は H-0131 で消した"
 )
-#: A stripped line that starts a new Markdown block instead of continuing one.
-_BLOCK_START = re.compile(r"(?:[-*+] |\d+[.)] |#|\||>|[│├└])")
-#: Blocks that never take a wrapped continuation line.
-_UNWRAPPED = ("#", "|", "│", "├", "└")
 
 
-def _logical_lines(text: str) -> list[tuple[int, str]]:
-    """``(first line number, text)`` of each Markdown line, wraps joined.
+def _sentences(text: str) -> list[str]:
+    """*text* with every newline made a space, split at ``。`` and ``. ``."""
+    joined = text.replace("\r\n", " ").replace("\n", " ")
+    return [part.strip() for part in _SENTENCE_END.split(joined) if part.strip()]
 
-    A paragraph or list item wrapped over several physical lines is one logical
-    line, joined with single spaces, so a sentence cannot pass by being split.
-    Blank lines, fences and the lines inside them, headings, table rows and tree
-    lines end a block and are never joined to.
-    """
-    lines: list[tuple[int, str]] = []
-    joinable = False
-    in_fence = False
-    for number, raw in enumerate(text.splitlines(), start=1):
-        stripped = raw.strip()
-        fence = stripped.startswith("```")
-        if fence:
-            in_fence = not in_fence
-        if fence or in_fence or not stripped:
-            if stripped:
-                lines.append((number, stripped))
-            joinable = False
-            continue
-        if joinable and not _BLOCK_START.match(stripped):
-            first, previous = lines[-1]
-            lines[-1] = (first, f"{previous} {stripped}")
-            continue
-        lines.append((number, stripped))
-        joinable = not stripped.startswith(_UNWRAPPED)
-    return lines
+
+def _is_deadline(sentence: str) -> bool:
+    """H-0131 together with まで / merged, or "until H-0131"."""
+    lowered = sentence.lower()
+    return ("H-0131" in sentence and ("まで" in sentence or "merged" in lowered)) or (
+        "until h-0131" in lowered
+    )
 
 
 def _stale_lines(name: str, text: str) -> list[str]:
-    """Logical lines of *text* that still describe the registries as they were."""
+    """Sentences of *text* that still describe the registries as they were."""
     stale: list[str] = []
-    for number, line in _logical_lines(text):
-        if _OLD_NAME.search(line) and line not in REMOVAL_LINES:
-            stale.append(f"{name}:{number}: old registry name: {line[:120]}")
-        if _DEADLINE.search(line):
-            stale.append(f"{name}:{number}: deadline sentence: {line[:120]}")
+    for sentence in _sentences(text):
+        if _OLD_NAME.search(sentence) and sentence != REMOVAL_SENTENCE:
+            stale.append(f"{name}: old registry name: {sentence[:160]}")
+        if _is_deadline(sentence):
+            stale.append(f"{name}: deadline sentence: {sentence[:160]}")
     return stale
 
 
@@ -144,9 +138,42 @@ def test_control_a_deadline_wrapped_over_two_lines_is_caught(name: str) -> None:
         "この規則は H-0131 の実装と、それに対応する architecture のテストが\n"
         "merge されるまで、レビューだけで守る。\n"
     )
-    assert not any(_DEADLINE.search(line) for line in wrapped.splitlines())
+    assert not any(_is_deadline(line) for line in wrapped.splitlines())
     with pytest.raises(AssertionError):
         _assert_current(name, _read(name) + "\n\n" + wrapped)
+
+
+#: Deadline sentences wrapped so that a continuation line starts with a prefix
+#: Markdown would read as a new block. The first is the round-2 reviewer's case.
+PREFIXED_DEADLINES = {
+    "issue_reference": (
+        "この規則は H-0131 の実装（\n"
+        "#366）と、それに対応する architecture のテストが merge されるまで、"
+        "レビューだけで守る。\n"
+    ),
+    "list_item": (
+        "この規則は H-0131 の実装と、\n"
+        "- それに対応する architecture のテストが merge されるまで、"
+        "レビューだけで守る。\n"
+    ),
+    "heading": (
+        "この規則は H-0131 の実装と、\n"
+        "## それに対応する architecture のテストが merge されるまで、"
+        "レビューだけで守る。\n"
+    ),
+    "numbered_item": "この規則は H-0131 の\n1. 実装が merge されるまで守る。\n",
+}
+
+
+@pytest.mark.parametrize("case", sorted(PREFIXED_DEADLINES))
+@pytest.mark.parametrize("name", DOCUMENTS)
+def test_control_a_deadline_split_by_a_line_prefix_is_caught(
+    name: str, case: str
+) -> None:
+    text = PREFIXED_DEADLINES[case]
+    assert not any(_is_deadline(line) for line in text.splitlines()), case
+    with pytest.raises(AssertionError):
+        _assert_current(name, _read(name) + "\n\n" + text)
 
 
 @pytest.mark.parametrize("name", DOCUMENTS)
@@ -169,6 +196,7 @@ def test_the_removal_line_keeps_both_old_names_in_blueprint() -> None:
     assert len(lines) == 1, lines
     assert "MetricRegistry" in lines[0] and "CalibratorRegistry" in lines[0]
     assert "H-0131 で消した" in lines[0]
+    assert _sentences(_read("BLUEPRINT.md")).count(REMOVAL_SENTENCE) == 1
 
 
 def test_blueprint_states_how_each_concern_is_held() -> None:
