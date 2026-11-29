@@ -26,8 +26,11 @@ import pytest
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from tests._registry_schema import (
     CALIBRATION_HELPER,
+    CALIBRATOR_ROWS,
     METRIC_HELPER,
+    METRIC_ROWS,
     REPO,
+    TASK_PAIRS,
     load_copy,
     patched_source,
     shipped_schema,
@@ -73,6 +76,57 @@ def _assert_calibrator_returns(helper: types.ModuleType) -> None:
     names = helper.calibrator_names()
     assert type(names) is tuple and names
     assert all(type(name) is str for name in names)
+
+
+def _spy_on(cls: type, calls: dict[str, int], mp: pytest.MonkeyPatch) -> None:
+    """Count *cls*'s constructions and its ``validate_params`` calls."""
+    real_init = cls.__init__
+    real_validate = cls.__dict__["validate_params"].__func__
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        calls["init"] += 1
+        real_init(self, *args, **kwargs)
+
+    def validate(klass: type, params: dict[str, Any]) -> None:
+        calls["validate"] += 1
+        real_validate(klass, params)
+
+    mp.setattr(cls, "__init__", init)
+    mp.setattr(cls, "validate_params", classmethod(validate))
+
+
+def _assert_validates_without_building(
+    helper: types.ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Policy 3: the class validator runs, and no calibrator is constructed."""
+    for row in shipped_schema(CALIBRATION_HELPER):
+        calls = {"init": 0, "validate": 0}
+        with monkeypatch.context() as mp:
+            _spy_on(_row_class(row), calls, mp)
+            assert helper.validate_calibrator_params(row[0], {}) is None
+        assert calls == {"init": 0, "validate": 1}, (row, calls)
+
+
+def test_validate_calibrator_params_builds_no_calibrator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _assert_validates_without_building(_calibration(), monkeypatch)
+
+
+def test_control_validation_through_a_built_calibrator_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    copy = load_copy(
+        CALIBRATION_HELPER,
+        [
+            (
+                "        resolve(name).validate_params(params)\n",
+                "        get_calibrator(name, params)\n",
+            )
+        ],
+    )
+    with pytest.raises(AssertionError):
+        _assert_validates_without_building(copy, monkeypatch)
 
 
 def test_the_metric_helpers_return_instances_and_names() -> None:
@@ -175,14 +229,40 @@ def test_every_calibrator_key_builds_its_schema_class() -> None:
         assert type(helper.get_calibrator(row[0])) is _row_class(row), row
 
 
-def test_every_task_and_key_pair_passes_the_task_check() -> None:
-    helper = _metrics()
+def _assert_baseline_task_pairs(helper: types.ModuleType) -> None:
+    """The 23 measured pairs pass, and the task table declares exactly them."""
     classes = {row[0]: _row_class(row) for row in shipped_schema(METRIC_HELPER)}
-    pairs = [(task, key) for task, keys in helper._TASK_METRICS.items() for key in keys]
-    assert len(pairs) == 23
-    for task, key in pairs:
-        built = helper.get_metrics_for_task([key], task)
+    assert len(TASK_PAIRS) == 23
+    for task, key in sorted(TASK_PAIRS):
+        try:
+            built = helper.get_metrics_for_task([key], task)
+        except LizyMLError as err:
+            raise AssertionError(f"{(task, key)} refused: {err}") from err
         assert [type(m) for m in built] == [classes[key]], (task, key)
+    declared = {
+        (task, key) for task, keys in helper._TASK_METRICS.items() for key in keys
+    }
+    assert declared == TASK_PAIRS, sorted(declared ^ TASK_PAIRS)
+
+
+def test_every_task_and_key_pair_passes_the_task_check() -> None:
+    _assert_baseline_task_pairs(_metrics())
+
+
+def test_control_a_same_count_substitution_is_caught() -> None:
+    """Multiclass ``brier`` swapped for ``ece``: still 23 pairs, still 17 keys."""
+    copy = load_copy(
+        METRIC_HELPER,
+        [
+            (
+                '["logloss", "f1", "accuracy", "auc", "auc_pr", "brier"]',
+                '["logloss", "f1", "accuracy", "auc", "auc_pr", "ece"]',
+            )
+        ],
+    )
+    assert sum(len(keys) for keys in copy._TASK_METRICS.values()) == 23
+    with pytest.raises(AssertionError):
+        _assert_baseline_task_pairs(copy)
 
 
 #: The messages measured at develop 4b3ca6a (docs/audits/2026-11-i366/helper_reach.out).
@@ -337,19 +417,25 @@ target = os.path.realpath(
     os.path.join(spec.submodule_search_locations[0], "core", "registries.py")
 )
 counts = {}
+schemas = {}
 def profile(frame, event, arg):
     code = frame.f_code
     if event == "call" and code.co_name == "check_schema" and (
         os.path.realpath(code.co_filename) == target
     ):
-        category = frame.f_locals.get("category")
+        args = frame.f_locals
+        category = args.get("category")
         counts[category] = counts.get(category, 0) + 1
+        schemas.setdefault(category, []).append(
+            [list(row) for row in args.get("schema", ())]
+        )
 sys.setprofile(profile)
 importlib.import_module(%(first)r)
 helpers = {"metrics": "lizyml.metrics.registry",
            "calibration": "lizyml.calibration.registry"}
 loaded = sorted(c for c, name in helpers.items() if name in sys.modules)
 at_import = dict(counts)
+schemas_at_import = {c: list(s) for c, s in schemas.items()}
 import lizyml.metrics.registry as m, lizyml.calibration.registry as c
 sizes = {"metric_names": len(m.metric_names()),
          "calibrator_names": len(c.calibrator_names())}
@@ -357,7 +443,8 @@ m.get_metric("rmse"); c.get_calibrator("platt")
 sys.setprofile(None)
 import lizyml
 print(json.dumps({"file": lizyml.__file__, "loaded": loaded,
-                  "at_import": at_import, "after_calls": counts, "sizes": sizes}))
+                  "at_import": at_import, "after_calls": counts, "sizes": sizes,
+                  "schemas_at_import": schemas_at_import}))
 """
 
 FIRST_IMPORTS = (
@@ -390,6 +477,11 @@ def _assert_started_at_import(seen: dict[str, Any], first: str) -> None:
     if first.startswith("lizyml.calibration"):
         assert "calibration" in loaded
     assert seen["at_import"] == dict.fromkeys(loaded, 1), seen
+    # Each call validates the shipped schema, not some other tuple (`()` included).
+    shipped = {"metrics": METRIC_ROWS, "calibration": CALIBRATOR_ROWS}
+    assert seen["schemas_at_import"] == {
+        category: [[list(row) for row in shipped[category]]] for category in loaded
+    }, seen["schemas_at_import"]
     assert seen["after_calls"] == {"metrics": 1, "calibration": 1}, seen
     assert seen["sizes"] == {"metric_names": 17, "calibrator_names": 3}
 
@@ -407,7 +499,8 @@ _LAZY_BUILD = (
 )
 
 
-def test_control_a_helper_built_on_first_call_is_caught(tmp_path: Path) -> None:
+def _patched_tree(tmp_path: Path, helper: Path, change: tuple[str, str]) -> Path:
+    """A copy of ``lizyml/`` whose *helper* has *change* applied."""
     root = tmp_path / "copy"
     root.mkdir()
     shutil.copytree(
@@ -415,11 +508,86 @@ def test_control_a_helper_built_on_first_call_is_caught(tmp_path: Path) -> None:
         root / "lizyml",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    lazy = patched_source(METRIC_HELPER, [_LAZY_BUILD])
-    (root / "lizyml" / "metrics" / "registry.py").write_text(lazy, encoding="utf-8")
+    target = root / helper.relative_to(REPO)
+    target.write_text(patched_source(helper, [change]), encoding="utf-8")
+    return root
+
+
+def test_control_a_helper_built_on_first_call_is_caught(tmp_path: Path) -> None:
+    root = _patched_tree(tmp_path, METRIC_HELPER, _LAZY_BUILD)
     seen = _count_startups(root, "lizyml")
     with pytest.raises(AssertionError):
         _assert_started_at_import(seen, "lizyml")
+
+
+#: helper -> its startup call with the shipped schema replaced by ``()``.
+_EMPTY_SCHEMA = {
+    "metrics": (
+        METRIC_HELPER,
+        ('check_schema("metrics", _SCHEMA,', 'check_schema("metrics", (),'),
+    ),
+    "calibration": (
+        CALIBRATION_HELPER,
+        ('check_schema("calibration", _SCHEMA,', 'check_schema("calibration", (),'),
+    ),
+}
+
+
+@pytest.mark.parametrize("category", sorted(_EMPTY_SCHEMA))
+def test_control_a_helper_checking_an_empty_schema_is_caught(
+    tmp_path: Path, category: str
+) -> None:
+    """Call counts and name totals stay the same; only the schema argument shows it."""
+    helper, change = _EMPTY_SCHEMA[category]
+    root = _patched_tree(tmp_path, helper, change)
+    first = "lizyml.calibration.registry"
+    seen = _count_startups(root, first)
+    assert seen["sizes"] == {"metric_names": 17, "calibrator_names": 3}
+    with pytest.raises(AssertionError):
+        _assert_started_at_import(seen, first)
+
+
+#: helper -> a shipped row changed to an alias its module also binds.
+_ALIASED_ROW = {
+    "metrics": (
+        METRIC_HELPER,
+        ("huber", "lizyml.metrics.regression", "BaseMetric"),
+        '("huber", "lizyml.metrics.regression", "HuberLoss")',
+    ),
+    "calibration": (
+        CALIBRATION_HELPER,
+        ("platt", "lizyml.calibration.platt", "BaseCalibratorAdapter"),
+        '("platt", "lizyml.calibration.platt", "PlattCalibrator")',
+    ),
+}
+
+
+def _assert_aliased_row_refused(
+    helper: Path, row: tuple[str, str, str], replacements: list[tuple[str, str]]
+) -> None:
+    try:
+        load_copy(helper, replacements)
+    except RuntimeError as err:
+        assert repr(row) in str(err) and "is an alias" in str(err), err
+        return
+    raise AssertionError(f"{row} reached the sealed table")
+
+
+@pytest.mark.parametrize("category", sorted(_ALIASED_ROW))
+def test_a_helper_with_an_aliased_row_refuses_to_start(category: str) -> None:
+    helper, row, shipped = _ALIASED_ROW[category]
+    _assert_aliased_row_refused(helper, row, [(shipped, repr(row))])
+
+
+@pytest.mark.parametrize("category", sorted(_ALIASED_ROW))
+def test_control_an_aliased_row_with_an_empty_schema_checked_is_caught(
+    category: str,
+) -> None:
+    helper, row, shipped = _ALIASED_ROW[category]
+    with pytest.raises(AssertionError):
+        _assert_aliased_row_refused(
+            helper, row, [(shipped, repr(row)), _EMPTY_SCHEMA[category][1]]
+        )
 
 
 # ---------------------------------------------------------------------------

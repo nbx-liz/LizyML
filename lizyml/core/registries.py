@@ -36,20 +36,23 @@ def check_schema(
 
     Raises:
         RuntimeError: Naming every refused row and its reasons: a key that
-            appears more than once, a module outside the category package, a
+            appears more than once (naming the row that first declared it,
+            too), a module outside the category package, a
             module the helper did not import, a qualname the module does not
             define, an alias (the class's ``__module__`` or ``__qualname__``
             differs from the row), or a class that does not subclass *base*.
     """
     package = f"lizyml.{category}."
     by_name = {module.__name__: module for module in modules}
-    seen: set[str] = set()
+    first: dict[str, tuple[str, str, str]] = {}
     problems: list[str] = []
     for row in schema:
         key, module_name, qualname = row
-        if key in seen:
-            problems.append(f"{row!r}: key {key!r} appears more than once")
-        seen.add(key)
+        if key in first:
+            problems.append(
+                f"{row!r}: key {key!r} appears more than once, first in {first[key]!r}"
+            )
+        first.setdefault(key, row)
         if not module_name.startswith(package):
             problems.append(
                 f"{row!r}: module {module_name!r} is outside the package {package}"

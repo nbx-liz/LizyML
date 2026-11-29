@@ -39,16 +39,58 @@ def _section(text: str, start: str, end: str) -> str:
     return text[head : text.index(end, head)]
 
 
+#: The only wording in which the old names may stay: BLUEPRINT §2.1's removal
+#: line, which keeps H-0051's anchors. Compared whole, after line joining.
+REMOVAL_LINES = frozenset(
+    {
+        "- 旧 `MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は "
+        "H-0131 で消した。"
+    }
+)
+#: A stripped line that starts a new Markdown block instead of continuing one.
+_BLOCK_START = re.compile(r"(?:[-*+] |\d+[.)] |#|\||>|[│├└])")
+#: Blocks that never take a wrapped continuation line.
+_UNWRAPPED = ("#", "|", "│", "├", "└")
+
+
+def _logical_lines(text: str) -> list[tuple[int, str]]:
+    """``(first line number, text)`` of each Markdown line, wraps joined.
+
+    A paragraph or list item wrapped over several physical lines is one logical
+    line, joined with single spaces, so a sentence cannot pass by being split.
+    Blank lines, fences and the lines inside them, headings, table rows and tree
+    lines end a block and are never joined to.
+    """
+    lines: list[tuple[int, str]] = []
+    joinable = False
+    in_fence = False
+    for number, raw in enumerate(text.splitlines(), start=1):
+        stripped = raw.strip()
+        fence = stripped.startswith("```")
+        if fence:
+            in_fence = not in_fence
+        if fence or in_fence or not stripped:
+            if stripped:
+                lines.append((number, stripped))
+            joinable = False
+            continue
+        if joinable and not _BLOCK_START.match(stripped):
+            first, previous = lines[-1]
+            lines[-1] = (first, f"{previous} {stripped}")
+            continue
+        lines.append((number, stripped))
+        joinable = not stripped.startswith(_UNWRAPPED)
+    return lines
+
+
 def _stale_lines(name: str, text: str) -> list[str]:
-    """Lines of *text* that still describe the registries as they were."""
+    """Logical lines of *text* that still describe the registries as they were."""
     stale: list[str] = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if _OLD_NAME.search(line) and not (
-            "H-0131" in line and ("消した" in line or "removed" in line)
-        ):
-            stale.append(f"{name}:{number}: old registry name: {line.strip()[:120]}")
+    for number, line in _logical_lines(text):
+        if _OLD_NAME.search(line) and line not in REMOVAL_LINES:
+            stale.append(f"{name}:{number}: old registry name: {line[:120]}")
         if _DEADLINE.search(line):
-            stale.append(f"{name}:{number}: deadline sentence: {line.strip()[:120]}")
+            stale.append(f"{name}:{number}: deadline sentence: {line[:120]}")
     return stale
 
 
@@ -96,6 +138,27 @@ def test_control_the_blueprint_deadline_sentence_put_back_is_caught() -> None:
         _assert_current("BLUEPRINT.md", _read("BLUEPRINT.md") + "\n" + old + "\n")
 
 
+@pytest.mark.parametrize("name", DOCUMENTS)
+def test_control_a_deadline_wrapped_over_two_lines_is_caught(name: str) -> None:
+    wrapped = (
+        "この規則は H-0131 の実装と、それに対応する architecture のテストが\n"
+        "merge されるまで、レビューだけで守る。\n"
+    )
+    assert not any(_DEADLINE.search(line) for line in wrapped.splitlines())
+    with pytest.raises(AssertionError):
+        _assert_current(name, _read(name) + "\n\n" + wrapped)
+
+
+@pytest.mark.parametrize("name", DOCUMENTS)
+def test_control_an_old_name_beside_other_removal_words_is_caught(name: str) -> None:
+    loose = (
+        "H-0131 removed the review deadline. Use MetricRegistry.register to add "
+        "a metric."
+    )
+    with pytest.raises(AssertionError):
+        _assert_current(name, _read(name) + "\n\n" + loose + "\n")
+
+
 def test_the_removal_line_keeps_both_old_names_in_blueprint() -> None:
     """The H-0051 disposition anchors both names; only the removal line holds them."""
     lines = [
@@ -117,6 +180,21 @@ def test_blueprint_states_how_each_concern_is_held() -> None:
     assert "テストが守る範囲" in section and "範囲の外" in section
     for name in ("metric_names", "calibrator_names", "validate_calibrator_params"):
         assert f"`{name}`" in section, name
+
+
+def test_architecture_says_the_validator_builds_nothing() -> None:
+    """``validate_calibrator_params`` is not one of the helpers returning an IF."""
+    row = next(
+        line
+        for line in _read("ARCHITECTURE.md").splitlines()
+        if line.startswith("| **Facade 独占** |")
+    )
+    builders = row[row.index("registry の helper（") : row.index("IF として返すこと")]
+    assert "validate_calibrator_params" not in builders, builders
+    assert (
+        "`validate_calibrator_params` は、instance を作らずにクラスの "
+        "`validate_params` を呼び、何も返さない" in row
+    )
 
 
 def test_the_pr_template_asks_only_about_concerns_one_and_two() -> None:

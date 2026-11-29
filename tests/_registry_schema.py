@@ -29,6 +29,74 @@ CORE_REGISTRIES = REPO / "lizyml" / "core" / "registries.py"
 METRIC_HELPER = REPO / "lizyml" / "metrics" / "registry.py"
 CALIBRATION_HELPER = REPO / "lizyml" / "calibration" / "registry.py"
 
+#: The rows each registry held at develop 4b3ca6a, before H-0131, in their
+#: registration order (acceptance 2): docs/audits/2026-11-i366/registry_census.out
+#: for the rows, helper_reach.out for the order.
+METRIC_ROWS = (
+    ("logloss", "lizyml.metrics.classification", "LogLoss"),
+    ("auc", "lizyml.metrics.classification", "AUC"),
+    ("auc_pr", "lizyml.metrics.classification", "AUCPR"),
+    ("f1", "lizyml.metrics.classification", "F1"),
+    ("accuracy", "lizyml.metrics.classification", "Accuracy"),
+    ("brier", "lizyml.metrics.classification", "Brier"),
+    ("ece", "lizyml.metrics.classification", "ECE"),
+    ("precision_at_k", "lizyml.metrics.classification", "PrecisionAtK"),
+    ("rmse", "lizyml.metrics.regression", "RMSE"),
+    ("mae", "lizyml.metrics.regression", "MAE"),
+    ("r2", "lizyml.metrics.regression", "R2"),
+    ("rmsle", "lizyml.metrics.regression", "RMSLE"),
+    ("mape", "lizyml.metrics.regression", "MAPE"),
+    ("huber", "lizyml.metrics.regression", "HuberLoss"),
+    ("smape", "lizyml.metrics.regression", "SMAPE"),
+    ("wape", "lizyml.metrics.regression", "WAPE"),
+    ("mase", "lizyml.metrics.regression", "MASE"),
+)
+CALIBRATOR_ROWS = (
+    ("beta", "lizyml.calibration.beta", "BetaCalibrator"),
+    ("isotonic", "lizyml.calibration.isotonic", "IsotonicCalibrator"),
+    ("platt", "lizyml.calibration.platt", "PlattCalibrator"),
+)
+
+#: The 23 (task, metric) pairs ``get_metrics_for_task([key], task)`` accepted at
+#: develop 4b3ca6a, before H-0131 (docs/audits/2026-11-i366/helper_reach.out).
+#: Written out, not derived from ``_TASK_METRICS``, so a change to that table is
+#: compared with the baseline instead of with itself.
+TASK_PAIRS = frozenset(
+    {
+        *(
+            ("regression", key)
+            for key in (
+                "huber",
+                "mae",
+                "mape",
+                "mase",
+                "r2",
+                "rmse",
+                "rmsle",
+                "smape",
+                "wape",
+            )
+        ),
+        *(
+            ("binary", key)
+            for key in (
+                "accuracy",
+                "auc",
+                "auc_pr",
+                "brier",
+                "ece",
+                "f1",
+                "logloss",
+                "precision_at_k",
+            )
+        ),
+        *(
+            ("multiclass", key)
+            for key in ("accuracy", "auc", "auc_pr", "brier", "f1", "logloss")
+        ),
+    }
+)
+
 _copies = itertools.count()
 
 

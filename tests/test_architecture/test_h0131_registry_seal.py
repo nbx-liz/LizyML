@@ -25,8 +25,10 @@ import pytest
 
 from tests._registry_schema import (
     CALIBRATION_HELPER,
+    CALIBRATOR_ROWS,
     CORE_REGISTRIES,
     METRIC_HELPER,
+    METRIC_ROWS,
     REPO,
     closure_cells,
     load_copy,
@@ -77,31 +79,6 @@ def test_control_a_restored_handle_is_caught(
 # ---------------------------------------------------------------------------
 # Acceptance 2: the literal schemas and the startup check
 # ---------------------------------------------------------------------------
-
-METRIC_ROWS = (
-    ("logloss", "lizyml.metrics.classification", "LogLoss"),
-    ("auc", "lizyml.metrics.classification", "AUC"),
-    ("auc_pr", "lizyml.metrics.classification", "AUCPR"),
-    ("f1", "lizyml.metrics.classification", "F1"),
-    ("accuracy", "lizyml.metrics.classification", "Accuracy"),
-    ("brier", "lizyml.metrics.classification", "Brier"),
-    ("ece", "lizyml.metrics.classification", "ECE"),
-    ("precision_at_k", "lizyml.metrics.classification", "PrecisionAtK"),
-    ("rmse", "lizyml.metrics.regression", "RMSE"),
-    ("mae", "lizyml.metrics.regression", "MAE"),
-    ("r2", "lizyml.metrics.regression", "R2"),
-    ("rmsle", "lizyml.metrics.regression", "RMSLE"),
-    ("mape", "lizyml.metrics.regression", "MAPE"),
-    ("huber", "lizyml.metrics.regression", "HuberLoss"),
-    ("smape", "lizyml.metrics.regression", "SMAPE"),
-    ("wape", "lizyml.metrics.regression", "WAPE"),
-    ("mase", "lizyml.metrics.regression", "MASE"),
-)
-CALIBRATOR_ROWS = (
-    ("beta", "lizyml.calibration.beta", "BetaCalibrator"),
-    ("isotonic", "lizyml.calibration.isotonic", "IsotonicCalibrator"),
-    ("platt", "lizyml.calibration.platt", "PlattCalibrator"),
-)
 
 
 def test_the_metric_schema_is_the_measured_literal_in_order() -> None:
@@ -162,20 +139,21 @@ def _owned(cls: type, module: str, qualname: str) -> type:
 
 
 def _bad_cases() -> dict[str, tuple[Any, ...]]:
-    """case -> (schema, modules, base, refused row, phrase): each trips one check."""
+    """case -> (schema, modules, base, refused rows, phrase): each trips one check."""
     from lizyml.metrics.base import BaseMetric
 
     inside = "lizyml.metrics._h0131_fake"
     outside = "lizyml.calibration._h0131_fake"
     good = _owned(type("Good", (BaseMetric,), {}), inside, "Good")
+    twin = _owned(type("Twin", (BaseMetric,), {}), inside, "Twin")
     plain = _owned(type("Plain", (), {}), inside, "Plain")
     stray = _owned(type("Stray", (BaseMetric,), {}), outside, "Stray")
-    fake = _fake_module(inside, Good=good, Plain=plain, Alias=good)
+    fake = _fake_module(inside, Good=good, Twin=twin, Plain=plain, Alias=good)
     other = _fake_module(outside, Stray=stray)
     good_row = ("good", inside, "Good")
     cases: dict[str, tuple[Any, ...]] = {
         "duplicate_key": (
-            (good_row, ("good", inside, "Good")),
+            (good_row, ("good", inside, "Twin")),
             (fake,),
             "more than once",
         ),
@@ -198,13 +176,20 @@ def _bad_cases() -> dict[str, tuple[Any, ...]]:
         ),
     }
     return {
-        case: (schema, modules, BaseMetric, schema[-1], phrase)
+        # The duplicate case names both conflicting rows; the others one.
+        case: (
+            schema,
+            modules,
+            BaseMetric,
+            schema if case == "duplicate_key" else schema[-1:],
+            phrase,
+        )
         for case, (schema, modules, phrase) in cases.items()
     }
 
 
 def _assert_refuses(check: Callable[..., Any], case: str) -> None:
-    schema, modules, base, row, phrase = _bad_cases()[case]
+    schema, modules, base, rows, phrase = _bad_cases()[case]
     try:
         check("metrics", schema, modules=modules, base=base)
     except RuntimeError as err:
@@ -213,7 +198,8 @@ def _assert_refuses(check: Callable[..., Any], case: str) -> None:
         raise AssertionError(f"{type(err).__name__}, not RuntimeError") from err
     else:
         raise AssertionError(f"{case}: the schema was accepted")
-    assert repr(row) in message, message
+    for row in rows:
+        assert repr(row) in message, message
     assert phrase in message, message
 
 
@@ -228,7 +214,7 @@ BAD_CASES = (
 
 #: case -> the one check a broken copy of core/registries.py loses.
 CHECK_REMOVED = {
-    "duplicate_key": ("        if key in seen:\n", "        if False:\n"),
+    "duplicate_key": ("        if key in first:\n", "        if False:\n"),
     "outside_package": (
         "        if not module_name.startswith(package):\n",
         "        if False:\n",
@@ -262,6 +248,12 @@ def test_control_each_check_removed_is_caught(case: str) -> None:
     copy = load_copy(CORE_REGISTRIES, [CHECK_REMOVED[case]])
     with pytest.raises(AssertionError):
         _assert_refuses(copy.check_schema, case)
+
+
+def test_control_a_duplicate_naming_only_the_second_row_is_caught() -> None:
+    copy = load_copy(CORE_REGISTRIES, [(", first in {first[key]!r}", "")])
+    with pytest.raises(AssertionError):
+        _assert_refuses(copy.check_schema, "duplicate_key")
 
 
 def test_check_schema_accepts_a_sound_schema() -> None:
