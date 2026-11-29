@@ -1,0 +1,45 @@
+[run-exclusive] waiting: 'i432-firing2 (pid 3, since 2026-11-29T03:48:38+09:00)' holds the lock
+[run-exclusive] i432-pc starting; load was 7.73
+run-heavy: pgid=14 (stop with: kill -- -14)
+== q1a one trailing WAITING  (expect: claimed, S=2, no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+== q4 initial (#2-#4 WAITING)  (expect: S=2, no refusal)
+    kind=new L=0 S=2 today_start=5 waiting=[2, 3, 4] claimed=[2, 3, 4] runs_optimize=True
+    verdict=no refusal 
+== q4 final damaged (starts [0,5,5], #4 WAITING)  (expect: (b))
+    (resume raised LizyMLError)
+    (resume raised LizyMLError)
+    kind=new L=5 S=5 today_start=5 waiting=[4] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== interrupted O (round 2 start 3, #2 WAITING)  (expect: (b) on resume)
+    kind=open L=3 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== WAITING then COMPLETE via add_trial  (expect: (b))
+    kind=new L=0 S=4 today_start=4 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== WAITING template with params/distributions  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 has params/distributions
+== fixed num_leaves=50 out of range  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 num_leaves=50
+== fixed learning_rate=0.9 out of range  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate=0.9
+== fixed unknown name zzz  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 zzz=1
+== categorical True vs choices [3]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth=True
+== categorical 3 vs choices [3] (negative control)  (expect: no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+== fixed_params malformed (list)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== zero-budget new round with trailing WAITING  (expect: no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=False
+    verdict=no refusal 
+[run-exclusive] i432-pc finished in 10s, exit 0

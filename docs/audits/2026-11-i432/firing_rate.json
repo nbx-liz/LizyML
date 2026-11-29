@@ -1,25 +1,21 @@
 {
- "calls": 193,
- "calls_with_waiting": 2,
- "calls_refused": 0,
- "records_with_waiting": [
-  {
-   "test": "tests/test_core/test_h0150_estimate_tune_memory.py::test_a_waiting_trial_makes_a_running_round_incomplete",
-   "n_trials": 3,
-   "waiting": [
-    2
-   ],
-   "start_trial": 3,
-   "refused": []
-  },
-  {
-   "test": "tests/test_core/test_h0150_estimate_tune_memory.py::test_the_study_is_not_written",
-   "n_trials": 3,
-   "waiting": [
-    2
-   ],
-   "start_trial": 3,
-   "refused": []
-  }
- ]
+ "tune_calls_total": 1496,
+ "planning_raised": 632,
+ "measure_errors": [],
+ "reached_predicate": 864,
+ "by_kind": {
+  "first": 653,
+  "new": 168,
+  "open": 43
+ },
+ "by_kind_runs_optimize": {
+  "first/runs_optimize=True": 652,
+  "new/runs_optimize=True": 168,
+  "open/runs_optimize=True": 28,
+  "open/runs_optimize=False": 15,
+  "first/runs_optimize=False": 1
+ },
+ "calls_with_waiting": 0,
+ "refusals_by_reason": {},
+ "records_with_waiting": []
 }
