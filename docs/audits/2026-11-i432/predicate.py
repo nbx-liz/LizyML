@@ -6,13 +6,24 @@ import math
 from typing import Any
 
 
+def _same(c: Any, v: Any) -> bool:
+    if type(c) is not type(v):
+        return False
+    if isinstance(v, float) and math.isnan(v) and math.isnan(c):
+        return True
+    return bool(c == v)
+
+
 def outside_dim(dim: Any, value: Any) -> bool:
     name = type(dim).__name__
     if name == "CategoricalDim":
-        return not any(type(c) is type(value) and c == value for c in dim.choices)
+        return not any(_same(c, value) for c in dim.choices)
     if name == "IntDim":
         return type(value) is not int or not (dim.low <= value <= dim.high)
-    if type(value) not in (int, float) or not math.isfinite(value):
+    if type(value) is int:
+        # compared as an int, never converted: 10**400 is out of range, not an error
+        return not (dim.low <= value <= dim.high)
+    if type(value) is not float or not math.isfinite(value):
         return True
     return not (dim.low <= value <= dim.high)
 
@@ -35,7 +46,8 @@ def evaluate(plan: Any, lineage: Any, trials: list[Any]) -> dict[str, Any]:
                 break
             block.append(t)
         block.reverse()
-        claimed = [t for t in block if t.number >= L]
+        # a round that runs no trial claims nothing (H-0152 round 2 ruling)
+        claimed = [t for t in block if t.number >= L] if plan.runs_optimize else []
         S = min(t.number for t in claimed) if claimed else len(ordered)
     rec: dict[str, Any] = {
         "kind": kind,
@@ -62,9 +74,9 @@ def evaluate(plan: Any, lineage: Any, trials: list[Any]) -> dict[str, Any]:
                 rec["refusal"] = "a_outside"
                 rec["why"] = f"#{t.number} has params/distributions"
                 return rec
-            fixed = t.system_attrs.get("fixed_params")
-            if fixed is None:
+            if "fixed_params" not in t.system_attrs:
                 continue
+            fixed = t.system_attrs["fixed_params"]
             if not isinstance(fixed, dict) or not all(
                 isinstance(k, str) for k in fixed
             ):

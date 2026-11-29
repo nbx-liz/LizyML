@@ -70,7 +70,7 @@ def pytest_sessionfinish(session: Any, exitstatus: Any) -> None:
     errs = [c for c in _CALLS if "measure_error" in c]
     reached = [c for c in _CALLS if "kind" in c]
     data = {
-        "tune_calls_total": len(_CALLS),
+        "plan_tune_entries_in_model_tune": len(_CALLS),
         "planning_raised": len(raised),
         "measure_errors": errs,
         "reached_predicate": len(reached),

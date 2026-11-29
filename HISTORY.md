@@ -18415,7 +18415,6 @@ Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` trainin
   - static replay の bounds の出所。
 - **管理者の判断（2026-11-29、#434 issuecomment-7243565738）**: 6 件を直し（受け入れに `_tuning_history_available` の比較を足す）、loop 監視の後に新しい run で 1 round の delta check を走らせる。
 
-
 ## H-0152: 閉じた round の後に残った WAITING の trial は、それを走らせる次の round に数える（#432）
 
 - **ステータス**: Proposed
@@ -18483,7 +18482,7 @@ LizyStudio はどれも使わない。
      - `L` を、最後に記録した round の `start_trial` とする。
      - trial の列の末尾で WAITING が途切れずに続く部分を「末尾の WAITING」と呼ぶ。そのうち番号が `L` 以上の行が、新しい round の取る行になる。
      - `S` は、取る行の最小の番号にする。取る行が無ければ、今と同じに `len(trials)` にする。
-     - 取る行があるときは、走る trial の無い round（`plan.runs_optimize` が偽）でも `S` を同じに決める。そのときは取る行は走らず、次の round がもう一度それを取る。
+     - 行を取るのは、計画が trial を走らせるとき（`plan.runs_optimize`）だけである。走る trial の無い round は行を取らず、`S` は今と同じに `len(trials)` になる。そのため、走らない行が lineage の検査（`lizyml/tuning/lineage.py` の `_trial_problem`）で新しい round の空間と比べられることは無い。その後に trial を走らせる round では、その行は `L` より小さい番号になるので、対応方針 2 (b) で拒否される。
    - 新しい round の範囲は [S, ∞) で、前の round の範囲はその分だけ縮む。`round_of`・`trials_of_round`・`close_round`（`lizyml/core/_tune_round_close.py:42`）・`round_trial_states`・`Tuner.run` の `round_start` は、全て同じ `start_trial` から数える。そのため、新しい round の走らせた trial はその round のものになる。
    - `S` は `L` 以上なので、round の開始は減らない（`lineage.py:323` の検査を満たす）。終わった trial（WAITING でないもの）は全て `S` より小さい番号にあるので、前の round から動かない。
 2. **書く前の拒否**: `Model.tune` は、study と round の記録を書く前に、次の場合に `CONFIG_INVALID` を出す。位置は H-0122 の INV-R4 で、予算の検査 `admit_budget` の隣、H-0128 の RUNNING を FAIL にする書き込みよりも前である。
@@ -18495,12 +18494,12 @@ LizyStudio はどれも使わない。
      - `add_trial` で後ろに終わった行を足された WAITING。
    - **(a) `reason: "waiting_trial_outside_round"`**: 新しい round が取る行のうち、次のどれかに当たるものがある。context は `trial`、`names`（当たった名前。テンプレートなら `params`）、`surface: "tuning.study"`。
      - `params` か `distributions` が空でない（テンプレートの行）。
-     - `fixed_params` があるが、`str` の key の `dict` でない。
+     - `system_attrs` に `fixed_params` の key があり、その値が `str` の key の `dict` でない（`None` も含む）。key が無ければ固定値の無い行である。
      - `fixed_params` に、新しい round の実効空間に無い名前がある。
      - 値がその次元の外にある。判定は生の固定値に対して行う。
        - int の次元: `type(v) is int` で、`low` 以上 `high` 以下。
-       - float の次元: `bool` でない `int` か有限の `float` で、`low` 以上 `high` 以下（log の次元は `low > 0` なので、0 以下の値はこれで拒否される）。
-       - categorical: 型の同一性と等しさで、選択肢のどれかに一致する（`type(c) is type(v) and c == v`）。この Proposal の規則で、H-0095 が宣言の選択肢の型に使う判定と同じ考えを固定値に当てる。`True` は `[1]` に一致しない。
+       - float の次元: `bool` でない `int` か有限の `float` で、`low` 以上 `high` 以下。`int` は大きさを問わず、`float` に変換せずにそのまま境界と比べる（`10**400` も変換の例外ではなく範囲の外として拒否する）。log の次元は `low > 0` なので、0 以下の値はこれで拒否される。
+       - categorical: 選択肢のどれかと型が同じ（`type(c) is type(v)`）で、値が等しい（`c == v`）か、両方が NaN である。NaN の選択肢は `lizyml/core/tuning_codec.py` で保存できるので、同じ型の NaN は一致とする。この Proposal の規則で、H-0095 が宣言の選択肢の型に使う判定と同じ考えを固定値に当てる。Optuna は `True` と `1`、`3.0` と `3` を等しいとみなす（H-0122）が、ここでは `True` は `[1]` に、`3.0` は `[3]` に一致しない。
      - 受け付けた値で学習する値は、sample した値と同じ suggest の経路を通った値である。`step` の次元では格子に丸めた値になる（`lizyml/tuning/_step_grid.py:280`）。
    - 拒否により、新しい round が空間の外の名前を持つ trial を作ることは無い。round の開始が減ることも無いので、`inconsistent` は起こらない。
    - `estimate_tune_memory` は同じ計画を通る。この拒否は `Model.tune` の側にあるので、見積もりは H-0150 のまま変わらない。走る trial がある round では、WAITING の行があれば `incomplete` と `waiting_trials` を返す。走る trial の無い round では、`complete` と `waiting_trials` を返す。
@@ -18517,12 +18516,16 @@ LizyStudio はどれも使わない。
   - 対応方針 2 (a) に当たる WAITING の行。今は次のどれかになっていた。
     - 範囲の外の値のまま COMPLETE になる。
     - 名前を黙って捨てる。
-    - categorical なら、その trial だけが FAIL になる。
+    - categorical で選択肢に無い値なら、その trial だけが FAIL になる。
+    - categorical で型の違う等しい値（`True` 対 `[1]`、`3.0` 対 `[3]`）なら、Optuna が等しいとみなして、その選択肢で COMPLETE になる。
     - 分布への変換の例外で FAIL になる。
-  - Optuna には WAITING の行を消す公開の API が無いので、拒否された study を続けるには新しい study を作る。
+  - 走る trial の無い round の後に残った WAITING の行。その後に trial を走らせる resume は (b) で拒否される。今は (a) の実測と同じに、前の round のものとして走る。
+  - 拒否された study を続ける方法は、理由によって違う。
+    - (a) で、名前が空間に無いか、数値が範囲の外にあるだけなら、その名前・値を含む `space=` で同じ study を resume できる（H-0122 は数値の範囲の変更と次元の追加を許す。`space=` は拒否の判定より前に解決される）。
+    - それ以外の (a)（テンプレートの行、形の崩れた `fixed_params`、型の違う値）と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
 - **観察できる変化**:
-  - **走る trial の無い新しい round**: 末尾の WAITING を取るので、`TUNING_FAILED` の文の数（`round_trial_states`、`lizyml/tuning/trial_failure.py:45`）には、走らなかった WAITING の行が入る。
-  - **前の round の `RoundSummary.n_trials`**（`lizyml/tuning/rounds.py:69`、round の範囲の行の数）: 取られた WAITING の行の分だけ減る。
+  - **前の round の `RoundSummary.n_trials`**（`lizyml/tuning/rounds.py:69`、round の範囲の行の数）: trial を走らせる新しい round が取った WAITING の行の分だけ減る。
+  - 走る trial の無い round は行を取らないので、`TUNING_FAILED` の文（`round_trial_states`、`lizyml/tuning/trial_failure.py:45`）を含め、今と変わらない。
 - **変わらないもの**:
   - WAITING の行の無い study（LizyStudio と、`Model.tune` だけを使う利用は全てこれ）。`start_trial == len(trials)` のままである。
   - 開いた round で、開始以上の番号の WAITING の行。
@@ -18542,7 +18545,7 @@ LizyStudio はどれも使わない。
    - round 2 の `start_trial == 2` で、#2 は round 2 に属する（`round_of`）。
    - 呼び出しは成功し、lineage は `completed` で、round 2 の完了した trial は 1 である。
    - 進捗の番号（`Tuner.run` の `current_trial`）は 1 から始まる。
-   - 次の resume で、最良のパラメーターは #2 の round の次元で読まれる。
+   - 最良のパラメーターの読み出しを区別する変種: round 2 の `space=` で、ある数値の次元の `step` を round 1 と変え、#2 の固定値をその round 2 の格子の上の値にする。目的関数を差し替えて #2 を study の最良にし、次の resume で最良のパラメーターが round 2 の次元（round 2 の格子）で読まれることを確かめる。
 2. **実測の (b)**: `space=` で `max_depth` を足しても、#2 は round 2 に属し、lineage は `inconsistent` にならない。
 3. **実測の (c)**: WAITING が 3 つで `n_trials=1` の場合。
    - round 2 は #2 から始まり、#2 を走らせる。
@@ -18565,33 +18568,39 @@ LizyStudio はどれも使わない。
      - (c) の最後の study（#4）。
      - round 2 を書いた後に `optimize` の前で止めた開いた round の resume。
      - WAITING の後ろに `add_trial` で COMPLETE を足した study。
-     - (a) にも当たる行で (b) が先に出ること。
+     - 走る trial の無い round の後に残った WAITING の行で、次に trial を走らせる resume。
+     - 優先順: 1 回の呼び出しに 2 つの行を置く。`S` より小さい番号の WAITING の行と、末尾の WAITING のうち (a) に当たる取る行である。(b) が出ることを確かめる。
    - (a) に当たる入力:
      - 範囲の外の数値。
+     - float の次元への `10**400`。
      - 空間に無い名前。
      - int の次元への `float`。
      - 数の次元への `bool`。
-     - categorical の `True` 対 `[1]`。
+     - categorical の `True` 対 `[1]` と、`3.0` 対 `[3]`。
      - `params` を持つテンプレートの行。
-     - `list` の `fixed_params`。
+     - `list` の `fixed_params` と、`None` の `fixed_params`。
      - log の次元への 0。
+   - (a) に当たらない対照: categorical の `3` 対 `[3]`、同じ型の NaN 対 `[NaN]`、固定値の無い行。
    - 閉じた round の後の経路と、置き換えの経路の両方で確かめる。
+   - 範囲の外の数値で拒否された study は、その値を含む `space=` で resume でき、その行が新しい round で COMPLETE になる。
 8. **変わらないこと**（今も通る回帰のテスト）:
    - WAITING の無い study の resume。
    - 開いた round で、開始以上の番号の WAITING。
-   - 走る trial の無い round は、WAITING があっても閉じる。拒否は行わない。`TUNING_FAILED` の文の数は、対応方針の「観察できる変化」のとおりになる。
+   - 走る trial の無い round は、WAITING があっても行を取らずに閉じ、拒否は行わない。`start_trial` は `len(trials)` で、`TUNING_FAILED` の文は今と同じである。
+   - 走る trial の無い round で、`params` を持つテンプレートの WAITING の行があり、`space=` がその名前を外す場合でも、lineage は `inconsistent` にならない。
    - H-0150 の見積もりのテストはそのまま通る。
 9. **今の code で失敗するもの**:
    - 受け入れ 1〜6。実測の (a)〜(d) と、置き換えの開始の番号で失敗する。
    - 受け入れ 7。今は拒否が無いので失敗する。
    - 受け入れ 8 は今も通る。
 
-Firing rate: 0/864 of the `Model.tune` calls whose planning returned would refuse, while replaying the 13 test directories (1496 calls, 632 of which raised during planning before the refusal point; of the 864, 848 run trials; none had a WAITING row, so the start change also moved no start); `Model.tune` and LizyStudio create no WAITING row (the only producer in lizyml/ is `Tuner.tune(enqueue_params=...)` at lizyml/tuning/tuner.py:388); measured with docs/audits/2026-11-i432/firing_plugin.py v2 and predicate.py on cd3787a (lizyml/ as on develop 6563989); the 13 positive controls in positive_controls.out each give the expected verdict
+Firing rate: the start moves in 0/168 of the returned new-round plans that run trials, and the refusal fires in 0/848 of the returned plans that run trials, while replaying the 13 test directories (1496 entries into `_plan_tune` inside `Model.tune`, of which 632 raised during planning and 864 returned a plan, 848 of them running trials; `Model.tune` calls refused before planning are not counted; no returned plan had a WAITING row); `Model.tune` and LizyStudio create no WAITING row (the only producer in lizyml/ is `Tuner.tune(enqueue_params=...)` at lizyml/tuning/tuner.py:388); measured with docs/audits/2026-11-i432/firing_plugin.py v2 and predicate.py (round-2 rule) on e574cf8 (lizyml/ as on develop 6563989); the 20 positive controls in positive_controls.out each give the expected verdict
 
 | Conjunct | Env-dependent | Evidence | Machines | Bad input |
 |---|---|---|---|---|
-| 1. `Model.tune` の呼び出しで、計画が trial を走らせる（`plan.runs_optimize`） | no | in headline | — | — |
+| 1. `Model.tune` の計画が返り、trial を走らせる（`plan.runs_optimize`）。開始の変更と拒否の両方に共通 | no | in headline | — | — |
 | 2. study に WAITING の行がある | no | in headline（0/864） | — | — |
+| S. 開始の変更: 新しい round が末尾の WAITING のうち `L` 以上の行を取る | no | in headline（0/168。WAITING の行が無いので動かない）。positive control で q1a と (c) の最初の study では開始が動き、走る trial の無い round では動かない | — | — |
 | 3. (b) `S` より小さい番号の WAITING | no | in headline（0/848。WAITING の行が無いので発火しない）。positive control（`positive_controls.out`）で、(c) の最後の study、止まった開いた round、後ろに `add_trial` した study が拒否される | — | — |
 | 4. (a) 取る行がテンプレート、固定値の形・名前・値が外 | no | in headline（0/848。同じ理由で発火しない）。positive control で各場合が拒否される | — | — |
 

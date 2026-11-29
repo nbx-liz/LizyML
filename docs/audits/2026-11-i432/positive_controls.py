@@ -203,6 +203,53 @@ def c_zero_budget() -> dict[str, Any]:
     return verdict(url, cfg, n=0)
 
 
+def c_after_zero_budget() -> dict[str, Any]:
+    url, cfg = round1("azb")
+    study_of(url).enqueue_trial(GOOD)
+    resume(url, cfg, n=0)
+    return verdict(url, cfg)
+
+
+def c_precedence() -> dict[str, Any]:
+    url, cfg = round1("prec")
+    s = study_of(url)
+    s.enqueue_trial(GOOD)
+    s.add_trial(
+        create_trial(
+            value=1.0,
+            params={"num_leaves": 5, "learning_rate": 0.1},
+            distributions={
+                "num_leaves": IntDistribution(4, 8),
+                "learning_rate": FloatDistribution(0.05, 0.3, log=True),
+            },
+        )
+    )
+    s.enqueue_trial({**GOOD, "num_leaves": 50}, skip_if_exists=False)
+    return verdict(url, cfg)
+
+
+def cat_case(case: str, choice: Any, value: Any) -> Any:
+    def run() -> dict[str, Any]:
+        url, cfg = round1(case)
+        sp = space_of(cfg)
+        sp["max_depth"] = {"type": "categorical", "choices": [choice]}
+        study_of(url).enqueue_trial(
+            {**GOOD, "max_depth": value}, skip_if_exists=False
+        )
+        return verdict(url, cfg, space=sp)
+
+    return run
+
+
+def c_null_fixed() -> dict[str, Any]:
+    url, cfg = round1("nullf")
+    s = study_of(url)
+    s.enqueue_trial(GOOD)
+    t = s.trials[-1]
+    s._storage.set_trial_system_attr(t._trial_id, "fixed_params", None)
+    return verdict(url, cfg)
+
+
 CASES = [
     ("q1a one trailing WAITING", "claimed, S=2, no refusal", c_q1a),
     ("q4 initial (#2-#4 WAITING)", "S=2, no refusal", c_q4_initial),
@@ -216,7 +263,14 @@ CASES = [
     ("categorical True vs choices [3]", "(a)", c_cat_true),
     ("categorical 3 vs choices [3] (negative control)", "no refusal", c_cat_ok),
     ("fixed_params malformed (list)", "(a)", c_malformed),
-    ("zero-budget new round with trailing WAITING", "no refusal", c_zero_budget),
+    ("zero-budget new round with trailing WAITING", "no claim, S=3, no refusal", c_zero_budget),
+    ("optimizing resume after a zero-budget round", "(b)", c_after_zero_budget),
+    ("precedence: WAITING below S plus an (a) row in the trailing block", "(b)", c_precedence),
+    ("fixed learning_rate=10**400", "(a)", fixed_case("big", {**GOOD, "learning_rate": 10**400})),
+    ("fixed_params explicit null", "(a)", c_null_fixed),
+    ("categorical True vs choices [1]", "(a)", cat_case("cat1", 1, True)),
+    ("categorical 3.0 vs choices [3]", "(a)", cat_case("cat30", 3, 3.0)),
+    ("categorical NaN vs choices [NaN] (negative control)", "no refusal", cat_case("catnan", float("nan"), float("nan"))),
 ]
 
 if __name__ == "__main__":

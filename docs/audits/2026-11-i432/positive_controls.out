@@ -1,6 +1,5 @@
-[run-exclusive] waiting: 'i432-firing2 (pid 3, since 2026-11-29T03:48:38+09:00)' holds the lock
-[run-exclusive] i432-pc starting; load was 7.73
-run-heavy: pgid=14 (stop with: kill -- -14)
+[run-exclusive] i432-pc2 starting; load was 0.57
+run-heavy: pgid=13 (stop with: kill -- -13)
 == q1a one trailing WAITING  (expect: claimed, S=2, no refusal)
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=no refusal 
@@ -39,7 +38,29 @@ run-heavy: pgid=14 (stop with: kill -- -14)
 == fixed_params malformed (list)  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=a_outside #2 malformed fixed_params
-== zero-budget new round with trailing WAITING  (expect: no refusal)
-    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=False
+== zero-budget new round with trailing WAITING  (expect: no claim, S=3, no refusal)
+    kind=new L=0 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=False
     verdict=no refusal 
-[run-exclusive] i432-pc finished in 10s, exit 0
+== optimizing resume after a zero-budget round  (expect: (b))
+    (resume raised LizyMLError)
+    kind=new L=3 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== precedence: WAITING below S plus an (a) row in the trailing block  (expect: (b))
+    kind=new L=0 S=4 today_start=5 waiting=[2, 4] claimed=[4] runs_optimize=True
+    verdict=b_unattributable 
+== fixed learning_rate=10**400  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate=10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+== fixed_params explicit null  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== categorical True vs choices [1]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth=True
+== categorical 3.0 vs choices [3]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth=3.0
+== categorical NaN vs choices [NaN] (negative control)  (expect: no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+[run-exclusive] i432-pc2 finished in 4s, exit 0

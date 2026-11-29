@@ -65,22 +65,24 @@ The refusal fires when a WAITING row's fixed value has a name outside the round'
 
 ## Firing rate v2 (`firing_plugin.py`, `predicate.py`, `firing_rate.json`) -- the admission population
 
-v1 above measured planner calls (`_plan_after_closed`), a population that includes `estimate_tune_memory`. v2 measures the population the revised predicate applies to: calls of `Model.tune` (the plugin wraps `ModelTuningMixin.tune` to set a flag, and `TunePlanningMixin._plan_tune` to read `ctx`; estimate calls are excluded). A planning exception is counted as "planning raised". `predicate.py` holds the predicate as a pure function: kind (open, new; `first` is a plan with no earlier round, evaluated as new with L=0), L, S, claimed rows, refusal (b before a).
+v1 above measured planner calls (`_plan_after_closed`), a population that includes `estimate_tune_memory`. v2 measures the population the revised predicate applies to. The plugin wraps `ModelTuningMixin.tune` to set a flag, and `TunePlanningMixin._plan_tune` to read `ctx`, so it records every entry into `_plan_tune` from inside `Model.tune` and excludes estimate calls. `Model.tune` calls refused before planning (for example by the memory-budget validation, which `tests/test_core/test_h0150_tune_budget.py` asserts never reaches planning) are not recorded. A planning exception is counted as "planning raised". `predicate.py` holds the predicate as a pure function: kind (open, new; `first` is a plan with no earlier round, evaluated as new with L=0), L, S, claimed rows (only when the plan runs trials), refusal (b before a).
 
-    bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i432-firing2 3600 env PYTHONPATH=docs/audits/2026-11-i432 .venv/bin/python -m pytest -q -m "" -p firing_plugin -p no:cacheprovider --maxfail=100000 tests/test_tuning tests/test_core tests/test_e2e tests/test_calibration tests/test_codegen tests/test_config tests/test_docs tests/test_estimators tests/test_features tests/test_notebooks tests/test_persistence tests/test_plots tests/test_splitters
+The numbers below are from the rerun after review round 2 (label `i432-firing3`), with the round-2 predicate: a round that runs no trial claims no row, an explicit `fixed_params: None` is malformed, a plain int on a float dimension is compared without conversion, and a categorical NaN matches a NaN choice of the same type.
+
+    bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i432-firing3 3600 env PYTHONPATH=docs/audits/2026-11-i432 .venv/bin/python -m pytest -q -m "" -p firing_plugin -p no:cacheprovider --maxfail=100000 tests/test_tuning tests/test_core tests/test_e2e tests/test_calibration tests/test_codegen tests/test_config tests/test_docs tests/test_estimators tests/test_features tests/test_notebooks tests/test_persistence tests/test_plots tests/test_splitters
 
 **Run summary.** 6 failed, 23455 passed, 264 skipped. Five failures are caused by the plugin wrapping `tune` (a changed warning stacklevel in two `test_h0150_tune_memory_resume.py` tests, and signature/docstring checks in `test_resume_docs.py` x2 and `test_index_recording.py`); the sixth is the environmental `test_version.py`. v1 had only the environmental failure.
 
 **Results.**
-- `Model.tune` calls: 1496. Planning raised: 632 (refusal tests). Reached the predicate: 864.
-- By kind: first 653, new 168, open 43. `runs_optimize` false: 15 open, 1 first.
-- Calls with any WAITING row: 0. Refusals (a) or (b): 0. No measurement errors.
+- `_plan_tune` entries inside `Model.tune`: 1496. Planning raised: 632 (refusal tests). Plans returned: 864.
+- By kind: first 653, new 168, open 43. `runs_optimize` false: 15 open, 1 first. So 848 returned plans run trials, 168 of them new rounds.
+- Plans with any WAITING row: 0. Start moved (a new round claimed a row): 0 of 168. Refusals (a) or (b): 0 of 848. No measurement errors.
 
-So in the test suite the predicate never has a WAITING row to judge on the `Model.tune` path (v1's 2 WAITING planner calls came from `estimate_tune_memory` tests).
+So in the test suite neither the start change nor the refusal has a WAITING row to act on along the `Model.tune` path (v1's 2 WAITING planner calls came from `estimate_tune_memory` tests).
 
 ## Positive controls (`positive_controls.py`, `positive_controls.out`)
 
-Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, not committed), runs `Model._plan_tune` (no writes) and the predicate. All 13 cases match their expectation:
+Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, not committed), runs `Model._plan_tune` (no writes) and the predicate. All 20 cases match their expectation:
 
 | Case | Verdict |
 |---|---|
@@ -91,8 +93,12 @@ Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, n
 | WAITING then COMPLETE via `add_trial` | (b) |
 | WAITING template with params and distributions | (a) |
 | fixed num_leaves=50, learning_rate=0.9, unknown name | (a) each |
-| categorical `True` vs choices `[3]` (via `space=` max_depth) | (a); negative control `3` vs `[3]`: no refusal |
-| `fixed_params` a list (set through the storage's system-attr setter) | (a) |
-| zero-budget new round, trailing WAITING | `runs_optimize` false, no refusal |
+| fixed learning_rate=`10**400` | (a), no exception |
+| categorical `True` vs `[3]`, `True` vs `[1]`, `3.0` vs `[3]` (via `space=` max_depth) | (a) each |
+| categorical `3` vs `[3]`, NaN vs `[NaN]` (negative controls) | no refusal |
+| `fixed_params` a list, and an explicit `None` (set through the storage's system-attr setter) | (a) each |
+| zero-budget new round, trailing WAITING | no claim, S=3 (= today), no refusal |
+| optimizing resume after that zero-budget round | (b): L=3, #2 below S |
+| precedence: #2 WAITING below S, #3 COMPLETE, #4 WAITING with num_leaves=50 | (b), not (a) |
 
-Notes: choices `[3]` replace the `[1]` of the brief because `max_depth` is the parameter used. In the q4-final case the two earlier resumes raised `LizyMLError` (as in `q4.out`).
+Notes: in the q4-final case the two earlier resumes raised `LizyMLError` (as in `q4.out`).
