@@ -1362,12 +1362,13 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
   - (b) `reason: "waiting_trial_unattributable"`: `start_trial` より小さい番号に WAITING の行がある（開いた round でも新しい round でも）。走れば番号の上で前の round のものになる。context は `trial`（番号）と `surface: "tuning.study"`。
   - (a) `reason: "waiting_trial_outside_round"`: 新しい round が取る行に、次のどれかに当たるものがある。context は `trial`、`names`（当たった名前）、`surface: "tuning.study"`。
     - `params` か `distributions` が空でない（テンプレートの行。`names` は `["params"]`）。
-    - Optuna の system 属性 `fixed_params` の key があり、その値が `str` の key の `dict` でない（`None` を含む。`names` は `["fixed_params"]`）。key が無ければ固定値の無い行で、全ての次元を sample する。
+    - Optuna の system 属性 `fixed_params` の key があり、その値がちょうど `dict` で key がちょうど `str` のものでない（`None`、`OrderedDict`、`str` の派生クラスの key を含む。#432 issuecomment-7252470425）。system 属性に、ちょうど `str` でない key がある場合も同じである（その key の比較を走らせないため、`fixed_params` を引く前に判定する）。どちらも `names` は `["fixed_params"]`。key が無ければ固定値の無い行で、全ての次元を sample する。
     - `fixed_params` に round の実効空間に無い名前がある。
     - 値がその次元の外にある。生の固定値を型で判定する。int の次元は `type(v) is int` で `low` 以上 `high` 以下。float の次元は `bool` でない `int`（大きさを問わず、`float` に変換せずに境界と比べる）か有限の `float` で `low` 以上 `high` 以下（log の次元の 0 以下は外）。categorical は、型が同じ（`type(c) is type(v)`）で値が等しいか両方が NaN の選択肢がある（`True` は `[1]` に、`3.0` は `[3]` に一致しない）。`step` の格子は判定せず、受け付けた値は sample した値と同じ suggest の経路を通る（格子に丸めた値で学習する）。
   - 文と context は名前だけを持ち、固定値を文字にしない（Python の桁数の上限を超える `int` も例外にならない）。
   - `estimate_tune_memory` は同じ計画を通るが、この拒否はしない（H-0150 のまま）。
-  - 続ける方法: (a) で名前が空間に無いか数値が範囲の外にあるだけなら、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、それで同じ study を resume できる（provider が拒む名前、有限の範囲に入らない値、記録した log の次元への 0 などでは、そのような `space=` は無い）。それ以外の (a) と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
+  - 試行を走らせる新しい round の計画では、`Model.tune` は系譜の試行の検査（名前の検査）と smart の値の検査で、WAITING の行の `params` を読まない（WAITING の行は学習していない）。この計画では全ての WAITING の行が (b) か (a) で判定され、テンプレートの行は必ず拒否されるからである。そのため、前の round が宣言しなかった名前や、記録した格子で読めない値を持つテンプレートの行も、`inconsistent` や生の例外ではなく (a) か (b) になる。開いた round の続き、走る試行の無い round、`estimate_tune_memory`、`read_study_lineage` は今のとおり全ての行を読む。round が宣言しなかった名前のテンプレートなら、そのような study は `inconsistent` になる。記録した格子で読めない値のテンプレートなら、系譜は矛盾しないが、走る試行の無い round と `estimate_tune_memory` は今のとおり smart の値の検査で生の `ValueError` を出す（H-0152 の前からの挙動で、この変更の範囲の外）。
+  - 続ける方法: (a) で名前が空間に無いか数値が範囲の外にあるだけなら、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、それで同じ study を resume できる（provider が拒む名前、有限の範囲に入らない値、記録した log の次元への 0 などでは、そのような `space=` は無い）。拒否は round を書かないので、拒否された呼び出しで初めて出た次元は記録されておらず、次の呼び出しでその種類・尺度・選択肢を変えられる（例えば `max_depth=True` を固定した行が `[1]` で拒否されたなら `[True]` で、新しい log の次元への 0 なら線形の範囲 [0, 1] で resume できる）。それ以外の (a) と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
 - 開いた round の、開始以上の番号の WAITING の行は、今のとおりその round の範囲で走る（(a) は判定しない）。
 
 ## 11.5.4 系譜を読む関数 `read_study_lineage`（H-0122）

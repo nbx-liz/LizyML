@@ -270,6 +270,27 @@ def test_a_replacement_starts_at_the_trailing_waiting_row(
     assert len(trials) == 4
 
 
+def test_a_replacement_samples_every_dimension_of_a_row_without_fixed_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Acceptance 7's no-fixed-values control on the replacement path (and
+    acceptance 5 there): the claimed row has no ``fixed_params``, completes
+    in the new round, and every dimension of its space is sampled."""
+    storage, cfg = _open_round_2_with_a_running_row(tmp_path, monkeypatch)
+    add_waiting(storage)  # #3, behind the RUNNING #2
+    assert "fixed_params" not in study_of(storage).trials[3].system_attrs
+    space = space_of(cfg)
+    space["max_depth"] = {"type": "int", "low": 3, "high": 5}
+    with pytest.warns(UserWarning, match="closed failed"):
+        resume(storage, cfg, n_trials=1, space=space)
+    lineage, trials = lineage_of(storage)
+    assert lineage.state == "completed", lineage.reason
+    assert starts(lineage) == [0, 2, 3]
+    assert trials[3].state is TrialState.COMPLETE and owner(lineage, 3) == 3
+    assert set(trials[3].params) == {"num_leaves", "learning_rate", "max_depth"}
+    assert len(trials) == 4
+
+
 def _timed(cfg: dict[str, Any]) -> dict[str, Any]:
     timed = {**cfg, "tuning": {**cfg["tuning"]}}
     timed["tuning"]["optuna"] = {**cfg["tuning"]["optuna"]}

@@ -18649,3 +18649,8 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
 - **実装**: PR #453（`feat/h0152-waiting-trials`）。
   - 新しい module `lizyml/core/_tune_waiting.py` が、取る行・固定値の述語・拒否を持つ。
   - 拒否は `Model.tune` の `admit_budget` の直前に置き、全ての書き込みより前に行う。
+  - 管理者の判断（#432 issuecomment-7252470425、実装レビュー round 1 の指摘への回答）: `fixed_params` の形は型で厳密に判定する。値はちょうど `dict`、key はちょうど `str` でなければ形の崩れた行とする（`OrderedDict` も、`str` の派生クラスの key も (a)）。対応方針 2 (a) の「`str` の key の `dict`」はこの意味に読む。両方のテストを足した。
+  - 実装レビュー round 1 の指摘への対応で、Proposal の文より細かく決めたこと（BLUEPRINT §11.5.3 に書いた）:
+    - system 属性に、ちょうど `str` でない key がある行も、形の崩れた行として (a)（`names: ["fixed_params"]`）にする。`fixed_params` を引く前に判定し、その key の比較（`__eq__`）を走らせない。上の判断と同じ型の完全一致の規則で、JSON を通る storage ではこの形は出ない。
+    - 試行を走らせる新しい round の計画では、`Model.tune` は系譜の試行の検査と smart の値の検査で WAITING の行の `params` を読まない。この計画では全ての WAITING の行を (b) か (a) が判定し、テンプレートの行は必ず拒否されるので、テンプレートの行が `inconsistent` や生の `ValueError` に先取りされない。開いた round の続き、走る試行の無い round、`estimate_tune_memory`、`read_study_lineage` は今のとおり全ての行を読む。
+    - 記録した格子で読めない値のテンプレートの行で、走る試行の無い round と `estimate_tune_memory` が生の `ValueError` を出すのは H-0152 の前からの挙動で、この変更の範囲の外とした。

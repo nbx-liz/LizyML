@@ -6,7 +6,9 @@ than the tune that follows it (DC3). Phases A to D only read: arguments, data,
 locating and judging the study, and planning the round (H-0122). Every refusal
 of a tune call is raised here, before any study write (INV-R4), except the two
 ``tune`` raises from the returned plan before its first write: the memory
-budget's (H-0150) and the WAITING rows' (H-0152). The caller owns
+budget's (H-0150) and the WAITING rows' (H-0152). For a plan the WAITING
+refusal decides every WAITING row of, ``tune`` has the trial checks here read
+the study as run, so that refusal is not pre-empted. The caller owns
 what comes after: the writes and the trials (``tune``), or the envelope (the
 estimate).
 """
@@ -19,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from lizyml.core._feature_name_check import check_feature_names_for_training
 from lizyml.core._model_factories import build_splitter, get_provider
+from lizyml.core._tune_waiting import as_run, decides_every_waiting_row
 from lizyml.core._tuning_admission import (
     check_round_space,
     check_space_names,
@@ -121,8 +124,21 @@ class TunePlanningMixin:
         storage: str | BaseStorage | None,
         study_name: str | None,
         space: Mapping[str, Any] | None,
+        waiting_judged_after: bool = False,
     ) -> TunePlan:
-        """Run phases A to D of a tune call; write nothing to the study."""
+        """Run phases A to D of a tune call; write nothing to the study.
+
+        ``waiting_judged_after`` is ``tune``'s: it calls
+        ``refuse_waiting_trials`` on the returned plan (H-0152). When the plan
+        is one that refusal decides every WAITING row of
+        (``decides_every_waiting_row``), the lineage's trial checks and the
+        smart-value check read the study as run (``as_run``), so a claimed
+        template they cannot read is refused by (a) or (b), not first by
+        them. For any other plan both read the trials as stored and refuse
+        what they refused before, the lineage's verdict then raised after the
+        round is planned (another planning refusal or warning may come
+        first). The estimate leaves it off and reads as H-0150 states.
+        """
         cfg = self._cfg
         # --- Phase A: arguments (no I/O) --------------------------------------
         validate_tune_args(
@@ -183,9 +199,16 @@ class TunePlanningMixin:
         shown_name = held_name if target.kind == "continue" else study_name
         lineage: Lineage | None = None
         trials: list[Any] = []
+        # The strict verdict, kept when only WAITING rows' values make it
+        # `inconsistent` and the plan may turn out to be one (a) / (b) decide.
+        strict: Lineage | None = None
         if target.study is not None:
             trials = list(target.study.trials)
             lineage = classify_study(target.study.user_attrs, trials)
+            if waiting_judged_after and lineage.state == "inconsistent":
+                read = classify_study(target.study.user_attrs, as_run(trials))
+                if read.state != "inconsistent":
+                    strict, lineage = lineage, read
             refuse_state(lineage, shown_name, len(trials))
         refuse_space_on_create(
             space is not None,
@@ -241,8 +264,18 @@ class TunePlanningMixin:
             boundary_threshold=boundary_threshold,
             space_dims=space_dims,
         )
+        as_planned = waiting_judged_after and decides_every_waiting_row(plan)
+        if strict is not None and not as_planned:
+            # The pre-H-0152 verdict, now raised after the round is planned.
+            refuse_state(strict, shown_name, len(trials))
         check_round_space(cfg, plan, provider, base_model_params, base_smart_params)
-        refuse_study_smart_values(lineage, trials, provider, cfg.task, shown_name)
+        refuse_study_smart_values(
+            lineage,
+            as_run(trials) if as_planned else trials,
+            provider,
+            cfg.task,
+            shown_name,
+        )
         study_payload = (
             study_record_payload(
                 cfg,

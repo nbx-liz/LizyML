@@ -19,6 +19,10 @@ rows it will run:
   would run inside the new round but count for an earlier one), then
   ``waiting_trial_outside_round`` for a claimed row the new round's effective
   space does not accept.
+* :func:`decides_every_waiting_row` / :func:`as_run` -- when the refusal
+  decides every WAITING row, the planning reads the study as run: a WAITING
+  row's ``params`` hold no run value (nothing trained on them), so the
+  lineage's name checks and the smart-value check do not judge them first.
 
 Values are judged by exact type (H-0095's ``type() is`` style), and the
 diagnostics carry names only: a fixed value is never rendered (an ``int``
@@ -29,6 +33,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
@@ -65,7 +71,9 @@ __all__ = [
     "OUTSIDE_ROUND",
     "SURFACE",
     "UNATTRIBUTABLE",
+    "as_run",
     "claim_waiting_trials",
+    "decides_every_waiting_row",
     "refuse_waiting_trials",
 ]
 
@@ -95,6 +103,53 @@ def claim_waiting_trials(
             break
         claimed.append(trial.number)
     return tuple(sorted(claimed))
+
+
+# ---------------------------------------------------------------------------
+# Reading the study as run (implementation review round 1, finding 1)
+# ---------------------------------------------------------------------------
+
+
+def decides_every_waiting_row(plan: RoundPlan) -> bool:
+    """Whether :func:`refuse_waiting_trials` decides every WAITING row.
+
+    True for a new round that runs trials. Its start ``S`` is the smallest
+    claimed row, or ``len(trials)`` when none is claimed, and the claimed
+    rows are the whole trailing run of WAITING rows from ``S``, so every
+    WAITING row is either below ``S`` (refused by (b)) or claimed (judged by
+    (a), which refuses any row with ``params`` or ``distributions``). No
+    WAITING row's values then reach a write or a reader. An open round runs
+    the rows in its range unjudged, and a round that runs no trial leaves
+    them in place: both keep the strict reading.
+    """
+    return plan.runs_optimize and plan.kind == "next"
+
+
+@dataclass(frozen=True)
+class _Unrun:
+    """A WAITING row as run: its number, state and times, and no values."""
+
+    number: int
+    state: Any
+    datetime_start: datetime | None
+    datetime_complete: datetime | None
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+def as_run(trials: Sequence[Any]) -> list[Any]:
+    """*trials* with every WAITING row's ``params`` shown empty.
+
+    For the readers of the values trials trained on (``classify_study`` and
+    ``refuse_study_smart_values``), and only where
+    :func:`decides_every_waiting_row` holds for the plan. Every other row is
+    the given object.
+    """
+    return [
+        _Unrun(t.number, t.state, t.datetime_start, t.datetime_complete)
+        if _is_waiting(t)
+        else t
+        for t in trials
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +191,10 @@ def _outside_names(trial: Any, dims: Mapping[str, SearchDim]) -> tuple[list[str]
     if trial.params or trial.distributions:
         return ["params"], True  # a template row: values never suggested
     system = trial.system_attrs
+    # Every key is checked for an exact `str` before any lookup: a lookup can
+    # run a stored key's `__eq__` (a `str` subclass with the same hash).
+    if not all(type(k) is str for k in system):
+        return [FIXED_PARAMS], True
     if FIXED_PARAMS not in system:
         return [], False  # no fixed values: every dimension is sampled
     fixed = system[FIXED_PARAMS]

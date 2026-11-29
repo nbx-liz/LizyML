@@ -22,11 +22,13 @@ Invariants pinned here:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
 import optuna
 import pytest
+from optuna.distributions import CategoricalDistribution, IntDistribution
 from optuna.trial import TrialState
 
 from lizyml import Model
@@ -185,6 +187,14 @@ def _system(fixed: Any) -> Any:
     return add
 
 
+class _Name(str):
+    """A ``str`` subclass with nothing overridden."""
+
+
+def _subkeyed(fixed: dict[str, Any]) -> dict[str, Any]:
+    return {_Name(name): value for name, value in fixed.items()}
+
+
 def _template(storage: Any) -> None:
     add_waiting(
         storage,
@@ -214,6 +224,10 @@ OUTSIDE_CASES: list[tuple[str, Any, Any, list[str], bool]] = [
     ("fixed_params_list", _system([1, 2]), None, [FP], False),
     ("fixed_params_none", _system(None), None, [FP], False),
     ("fixed_params_int_key", _system({1: 5, LR: 0.1}), None, [FP], True),
+    # Exact types (#432 issuecomment-7252470425): exactly a `dict` with
+    # exactly-`str` keys; SQLite would turn both back into plain ones.
+    ("fixed_params_ordered_dict", _system(OrderedDict(GOOD)), None, [FP], True),
+    ("fixed_params_str_subclass_key", _system(_subkeyed(GOOD)), None, [FP], True),
 ]
 
 
@@ -283,6 +297,50 @@ def test_a_claimed_row_outside_the_round_is_refused(
         assert round_key(3) not in study.user_attrs
 
 
+class _HashesLikeFixedParams(str):
+    """A system-attribute key that collides with ``"fixed_params"`` and whose
+    equality raises once armed (a lookup would run it)."""
+
+    armed = False
+
+    def __hash__(self) -> int:
+        return hash(FP)
+
+    def __eq__(self, other: object) -> bool:
+        if _HashesLikeFixedParams.armed:
+            raise RuntimeError("a key's __eq__ ran")
+        return str.__eq__(self, other)
+
+
+def test_a_system_attribute_key_is_never_compared(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Every system-attribute key is checked to be exactly ``str`` before
+    ``fixed_params`` is looked up, so no stored key's method runs: the row is
+    malformed, (a) names ``fixed_params``, and the study is unchanged."""
+    storage = optuna.storages.InMemoryStorage()
+    cfg = fast_config(n_trials=2)
+    round_1(tmp_path, cfg=cfg, storage=storage)
+    add_waiting(storage, system_attrs={_HashesLikeFixedParams("zzz"): 1})
+    before = full_snapshot(storage)
+    with monkeypatch.context() as m:
+        writes = count_writes(m)
+        m.setattr(_HashesLikeFixedParams, "armed", True)
+        with record_lightgbm_calls() as calls, pytest.raises(LizyMLError) as info:
+            resume(storage, cfg, n_trials=1)
+    exc = info.value
+    assert exc.code is ErrorCode.CONFIG_INVALID
+    assert exc.context == {
+        "reason": OUTSIDE,
+        "trial": 2,
+        "names": [FP],
+        "surface": "tuning.study",
+    }
+    assert writes == {"attrs": [], "fail_running": []}
+    assert calls["train_params"] == [] and calls["dataset_kwargs"] == []
+    assert full_snapshot(storage) == before
+
+
 def test_the_replacement_path_refuses_b_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -302,6 +360,155 @@ def test_the_replacement_path_refuses_b_too(
     study = study_of(storage)
     assert study.trials[2].state is TrialState.RUNNING
     assert end_key(2) not in study.user_attrs
+
+
+# ---------------------------------------------------------------------------
+# (a) decides a claimed template even when the previous round could not read
+# its values: a name the round never declared (the lineage's name checks) or
+# a value its recorded grid cannot decode (the smart-value check)
+# ---------------------------------------------------------------------------
+
+#: A stepped dimension no trial has sampled yet, so a template may store a
+#: categorical value under its name (Optuna refuses a second distribution
+#: kind only against an earlier trial's).
+FF_STEPPED = {"type": "float", "low": 0.5, "high": 1.0, "step": 0.1}
+
+
+def _template_new_name(storage: Any) -> None:
+    add_waiting(
+        storage,
+        params={"max_depth": 3},
+        distributions={"max_depth": IntDistribution(3, 5)},
+    )
+
+
+def _template_off_grid(storage: Any) -> None:
+    add_waiting(
+        storage,
+        params={"feature_fraction": "bad"},
+        distributions={"feature_fraction": CategoricalDistribution(["bad"])},
+    )
+
+
+def _declare_stepped_in_a_no_trial_round(storage: Any, cfg: dict[str, Any]) -> None:
+    """A round that runs no trial records ``feature_fraction`` on a step grid."""
+    space = space_of(cfg)
+    space["feature_fraction"] = dict(FF_STEPPED)
+    with pytest.raises(LizyMLError) as zero:
+        resume(storage, cfg, n_trials=0, space=space)
+    assert zero.value.code is ErrorCode.TUNING_FAILED
+
+
+def test_a_claimed_template_with_a_name_the_round_never_declared_is_a(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lineage's name checks read a WAITING template against round 1,
+    which never declared ``max_depth``; the new round claims the row, so (a)
+    decides it, even though the ``space=`` declares the name."""
+    storage, cfg = round_1(tmp_path)
+    _template_new_name(storage)
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth()
+    exc = _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=2, space=space)
+    assert exc.context["names"] == ["params"]
+
+
+def test_a_replaced_rounds_template_with_a_name_it_never_declared_is_a(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = url(tmp_path)
+    cfg = fast_config(n_trials=2)
+    _open_round_with_running_row(storage, cfg)
+    _template_new_name(storage)  # #3, behind the RUNNING #2
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth()
+    exc = _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=3, space=space)
+    assert exc.context["names"] == ["params"]
+    study = study_of(storage)
+    assert study.trials[2].state is TrialState.RUNNING
+    assert end_key(2) not in study.user_attrs
+
+
+def test_a_claimed_template_off_the_recorded_grid_is_a(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The smart-value check decodes a template's value on the grid of the
+    round it falls in; "bad" is not a number, and the new round claims the
+    row, so (a) decides it instead of a raw ``ValueError``."""
+    storage, cfg = round_1(tmp_path)
+    _declare_stepped_in_a_no_trial_round(storage, cfg)
+    _template_off_grid(storage)  # #2, in the no-trial round 2's range
+    lineage, _ = lineage_of(storage)
+    assert lineage.state == "failed" and owner(lineage, 2) == 2
+    exc = _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=2)
+    assert exc.context["names"] == ["params"]
+
+
+def test_a_template_below_the_start_the_lineage_cannot_read_is_b(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A template the lineage reads as outside round 1, followed by a
+    finished row: not claimed, so (b) decides it (not ``inconsistent``)."""
+    storage, cfg = round_1(tmp_path)
+    _template_new_name(storage)  # #2
+    add_finished(storage)  # #3: #2 is no longer trailing
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth()
+    _refused(storage, cfg, monkeypatch, reason=UNATTRIBUTABLE, trial=2, space=space)
+
+
+def test_the_estimate_and_the_reader_keep_the_strict_verdict(
+    tmp_path: Path,
+) -> None:
+    """Only ``tune`` reads a claimed template as run: ``estimate_tune_memory``
+    (H-0150 unchanged) and ``read_study_lineage`` still say ``inconsistent``."""
+    from lizyml.tuning import read_study_lineage
+
+    storage, cfg = round_1(tmp_path)
+    _template_new_name(storage)
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth()
+    with pytest.raises(LizyMLError) as info:
+        Model(cfg, data=frame()).estimate_tune_memory(
+            resume=True, storage=storage, study_name="s", n_trials=1, space=space
+        )
+    assert info.value.code is ErrorCode.CONFIG_INVALID
+    assert info.value.context["state"] == "inconsistent"
+    assert read_study_lineage(storage, "s").state == "inconsistent"
+
+
+def test_an_open_rounds_template_with_an_undeclared_name_stays_inconsistent(
+    tmp_path: Path,
+) -> None:
+    """Control: an open round runs the rows in its range, so the lineage's
+    name check still refuses a template it could not read (as before)."""
+    storage = url(tmp_path)
+    cfg = fast_config(n_trials=2)
+    _open_round_with_running_row(storage, cfg)
+    _template_new_name(storage)  # #3, in round 2's range
+    before = full_snapshot(storage)
+    with pytest.raises(LizyMLError) as info:
+        resume(storage, cfg, n_trials=None)
+    assert info.value.code is ErrorCode.CONFIG_INVALID
+    assert info.value.context["state"] == "inconsistent"
+    assert full_snapshot(storage) == before
+
+
+def test_a_no_trial_rounds_template_with_an_undeclared_name_stays_inconsistent(
+    tmp_path: Path,
+) -> None:
+    """Control: a round that runs no trial claims no row, so the template stays
+    in round 1, whose space never declared its name (as before)."""
+    storage, cfg = round_1(tmp_path)
+    _template_new_name(storage)
+    space = space_of(cfg)
+    space["max_depth"] = _max_depth()
+    before = full_snapshot(storage)
+    with pytest.raises(LizyMLError) as info:
+        resume(storage, cfg, n_trials=0, space=space)
+    assert info.value.code is ErrorCode.CONFIG_INVALID
+    assert info.value.context["state"] == "inconsistent"
+    assert full_snapshot(storage) == before
 
 
 # ---------------------------------------------------------------------------

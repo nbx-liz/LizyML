@@ -54,10 +54,15 @@ through `study.enqueue_trial`, `study.add_trial` with a WAITING row, or a public
     template (`params` or `distributions` set), whose `fixed_params` is
     malformed, or whose fixed values have a name outside the round's space or
     a value outside its dimension by exact type (`True` does not match `[1]`,
-    `3.0` does not match `[3]`, a float on an int dimension is outside). When
-    the only problem is an unknown name or an out-of-range number, resume with
-    a `space=` that accepts every fixed name and value; otherwise start a new
-    study.
+    `3.0` does not match `[3]`, a float on an int dimension is outside). A
+    template is refused this way even when the previous round never declared
+    its name or cannot read its value. When the only problem is an unknown
+    name or an out-of-range number, resume with a `space=` that accepts every
+    fixed name and value. A dimension first declared by the refused call was
+    not recorded (the refusal writes no round), so the retry may also change
+    its kind, scale or choices: a row fixing `max_depth=True` refused against
+    `[1]` can resume with `[True]`, and a `0` refused on a new log dimension
+    can resume with a linear range `[0, 1]`. Otherwise start a new study.
 
 ---
 
