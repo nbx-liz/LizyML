@@ -74,8 +74,11 @@ def value_text(value: Any) -> str:
     """A rendering of any *value* that never raises.
 
     An ``int`` (not a ``bool``) goes through :func:`int_text`; anything else
-    is its ``repr`` cut to :data:`MAX_TEXT`. Both carry the type name, and a
-    ``repr`` that raises or returns a non-str gives ``<unprintable TYPE>``.
+    is its ``repr`` cut to :data:`MAX_TEXT`. Both carry the type name. A
+    ``repr`` that raises or returns a non-str, or any other ``Exception``
+    while the text is built (a ``str`` subclass whose slicing or formatting
+    raises, say), gives ``<unprintable TYPE>``. A ``BaseException`` that is
+    not an ``Exception`` propagates.
     """
     name = _type_name(value)
     try:
@@ -83,20 +86,21 @@ def value_text(value: Any) -> str:
             text = int_text(value)
             return text if text.startswith("<") else f"{text} ({name})"
         text = repr(value)
+        if not isinstance(text, str):
+            return f"<unprintable {name}>"
+        return f"{text[:MAX_TEXT]} ({name})"
     except Exception:  # noqa: BLE001 - the rendering must not raise
         return f"<unprintable {name}>"
-    if not isinstance(text, str):
-        return f"<unprintable {name}>"
-    return f"{text[:MAX_TEXT]} ({name})"
 
 
 def _type_name(value: Any) -> str:
     """The type name of *value*, cut to :data:`MAX_TEXT`; never raises."""
     try:
         name = type.__getattribute__(type(value), "__name__")
+        # a ``str`` subclass name can raise while sliced, so slice in here too
+        return name[:MAX_TEXT] if isinstance(name, str) else "<unknown type>"
     except Exception:  # noqa: BLE001 - the rendering must not raise
         return "<unknown type>"
-    return name[:MAX_TEXT] if isinstance(name, str) else "<unknown type>"
 
 
 @dataclass

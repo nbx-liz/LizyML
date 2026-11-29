@@ -21,7 +21,10 @@ import pytest
 from lizyml import Model
 from lizyml.core import _tune_planning
 from lizyml.core._tune_budget import value_text
+from lizyml.core._tuning_training_values import check_training_dimension_values
 from lizyml.core.exceptions import ErrorCode, LizyMLError
+from lizyml.core.types.search_dim import CategoricalDim
+from lizyml.tuning.lineage import end_key, round_key
 from tests.test_core.test_h0150_estimate_tune_memory import (
     _cfg,
     _crashing_close,
@@ -30,7 +33,12 @@ from tests.test_core.test_h0150_estimate_tune_memory import (
     _space,
     train_stub,  # noqa: F401 -- a fixture, used by name
 )
-from tests.test_tuning._resume_helpers import snapshot_model, snapshot_study
+from tests.test_tuning._resume_helpers import (
+    lizyml_attrs,
+    load,
+    snapshot_model,
+    snapshot_study,
+)
 
 CI = ErrorCode.CONFIG_INVALID
 INF = float("inf")
@@ -151,7 +159,11 @@ def test_a_space_argument_is_refused_without_a_write(
     df = _df("regression")
     model = Model(_cfg(space=_space(), n_trials=2))
     model.tune(data=df, storage=url, study_name="s", expand_boundary=False)
-    before = (snapshot_study(url, "s"), snapshot_model(model))
+    before = (
+        snapshot_study(url, "s"),
+        snapshot_model(model),
+        model._tuning_history_available,
+    )
     calls = len(train_stub.calls)
     with pytest.raises(LizyMLError) as caught:
         model.tune(
@@ -166,27 +178,152 @@ def test_a_space_argument_is_refused_without_a_write(
         caught.value, surface="tune(space=)", name=name, value=value, rule=rule
     )
     assert len(train_stub.calls) == calls
-    assert (snapshot_study(url, "s"), snapshot_model(model)) == before
+    assert (
+        snapshot_study(url, "s"),
+        snapshot_model(model),
+        model._tuning_history_available,
+    ) == before
 
 
 # --- acceptance 1(c), (d): a stored round ---
 
+# The stored round's refused choice comes from a ``space=`` of round 2. The
+# study's origin config, which a resume must repeat (H-0128), has no training
+# dimension at all, so only the stored effective space can carry the choice.
 
-def _store_unchecked(
-    monkeypatch: pytest.MonkeyPatch, cfg: dict[str, Any], url: str, **kw: Any
+
+def _usable_patience(real: Any) -> Any:
+    def patience(cfg: Any, overrides: Any) -> Any:
+        try:
+            return real(cfg, overrides)
+        except (TypeError, ValueError, OverflowError):
+            return 5
+
+    return patience
+
+
+def _usable_ratio(real: Any) -> Any:
+    def ratio(overrides: Any) -> Any:
+        try:
+            value = real(overrides)
+        except (TypeError, ValueError, OverflowError):
+            return 0.5
+        return value if value is None or 0.0 < value < 1.0 else 0.5
+
+    return ratio
+
+
+def _seed_unchecked(patched: pytest.MonkeyPatch) -> None:
+    """Seed a study the way a release before H-0151 did: no training check.
+
+    The trial assembly is also made to tolerate the refused choices (a
+    ``None`` patience aborted such a tune, a ratio of 0 failed its trial), so
+    a seeded round can record COMPLETE trials whatever its space holds. The
+    resume under test runs with neither patch.
+    """
+    from lizyml.core import _model_factories, model
+
+    patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
+    real_patience = _model_factories.effective_early_stopping_rounds
+    for module in (model, _model_factories):
+        patched.setattr(
+            module,
+            "effective_early_stopping_rounds",
+            _usable_patience(real_patience),
+        )
+    patched.setattr(
+        _model_factories,
+        "tuned_validation_ratio",
+        _usable_ratio(_model_factories.tuned_validation_ratio),
+    )
+
+
+def _study_text(url: str) -> str:
+    """The study snapshot as text, so a stored ``nan`` choice compares equal."""
+    return repr(snapshot_study(url, "s"))
+
+
+def _assert_resume_refused(
+    model: Model,
+    url: str,
+    recorder: _Recorder,
+    *,
+    name: str,
+    value: Any,
+    rule: str,
+    surface: str,
+    **kw: Any,
 ) -> None:
-    """Write a study the way a release before H-0151 did: no training check."""
-    with monkeypatch.context() as patched:
-        patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
-        Model(cfg).tune(data=_df("regression"), storage=url, study_name="s", **kw)
+    """The resume is refused and changes neither the study nor the Model.
+
+    *surface* is the one the round's other admission checks name: the
+    recorded source of a continued open round, and the config's surface for
+    a round that inherits its space.
+    """
+    before = (_study_text(url), snapshot_model(model), model._tuning_history_available)
+    calls = len(recorder.calls)
+    with pytest.raises(LizyMLError) as caught:
+        model.tune(
+            data=_df("regression"), resume=True, storage=url, study_name="s", **kw
+        )
+    _assert_refused(caught.value, surface=surface, name=name, value=value, rule=rule)
+    assert len(recorder.calls) == calls
+    assert (
+        _study_text(url),
+        snapshot_model(model),
+        model._tuning_history_available,
+    ) == before
 
 
-@pytest.mark.parametrize(
-    ("name", "choices", "value", "rule"),
-    [r for r in REFUSED if r[0] == ESR and r[1] == ["5"]]
-    + [r for r in REFUSED if r[1] in ([0.5, 0.0], [None], ["x"])],
-    ids=lambda v: repr(v)[:24],
-)
+def _seed_round_2(
+    url: str,
+    name: str,
+    choices: list[Any],
+    patched: pytest.MonkeyPatch,
+    *,
+    crash: bool,
+) -> dict[str, Any]:
+    """A study whose round 1 ran a config space with no training dimension
+    and whose round 2 added *name* with *choices* through ``space=``,
+    unchecked. Round 2 is left open with no trial when *crash*, else it runs
+    and closes. Returns the config, the study's origin, which a resume must
+    repeat."""
+    cfg = _cfg(space=_space(), n_trials=2)
+    df = _df("regression")
+    resume = {"resume": True, "storage": url, "study_name": "s"}
+    Model(cfg).tune(data=df, storage=url, study_name="s", expand_boundary=False)
+    _seed_unchecked(patched)
+    if crash:
+        patched.setattr(
+            "lizyml.core._model_tuning.ModelTuningMixin._run_tune_round",
+            lambda self, *a, **k: (_ for _ in ()).throw(RuntimeError("died at once")),
+        )
+    # Optuna itself cannot sample a 10**400 choice (its float() overflows):
+    # the first trial ends the tune TUNING_FAILED and leaves the round open.
+    # With a budget of that one trial, a later resume closes the round
+    # without running a trial -- the way such a round came to be closed.
+    unsampleable = choices == [BIG]
+    try:
+        Model(cfg).tune(
+            data=df,
+            expand_boundary=False,
+            space=_space(**_training(name, choices)),
+            n_trials=1 if unsampleable else None,
+            **resume,
+        )
+    except RuntimeError:
+        assert crash
+    except LizyMLError as exc:
+        assert not crash and unsampleable and exc.code == ErrorCode.TUNING_FAILED
+        with pytest.raises(LizyMLError) as closing:
+            Model(cfg).tune(data=df, expand_boundary=False, **resume)
+        assert closing.value.code == ErrorCode.TUNING_FAILED
+    attrs = lizyml_attrs(load(url, "s"))
+    assert round_key(2) in attrs and (end_key(2) in attrs) is not crash
+    return cfg
+
+
+@pytest.mark.parametrize(("name", "choices", "value", "rule"), REFUSED, ids=IDS)
 def test_an_open_round_is_refused_on_resume(
     name: str,
     choices: list[Any],
@@ -196,66 +333,80 @@ def test_an_open_round_is_refused_on_resume(
     monkeypatch: pytest.MonkeyPatch,
     train_stub: _Recorder,  # noqa: F811
 ) -> None:
+    """The open round 2 recorded the refused choice; the resume declares no
+    ``space=`` and its config is the usable origin."""
     url = _url(tmp_path)
-    cfg = _cfg_with(name, choices, n_trials=3)
     with monkeypatch.context() as patched:
-        patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
-        patched.setattr(
-            "lizyml.core._model_tuning.ModelTuningMixin._run_tune_round",
-            lambda self, *a, **k: (_ for _ in ()).throw(RuntimeError("died at once")),
-        )
-        with pytest.raises(RuntimeError):
-            Model(cfg).tune(data=_df("regression"), storage=url, study_name="s")
-    before = snapshot_study(url, "s")
-    model = Model(cfg)
-    before_model = snapshot_model(model)
-    before_history = model._tuning_history_available
-    calls = len(train_stub.calls)
-    with pytest.raises(LizyMLError) as caught:
-        model.tune(data=_df("regression"), resume=True, storage=url, study_name="s")
-    _assert_refused(
-        caught.value, surface="tuning.optuna.space", name=name, value=value, rule=rule
+        cfg = _seed_round_2(url, name, choices, patched, crash=True)
+    _assert_resume_refused(
+        Model(cfg),
+        url,
+        train_stub,
+        name=name,
+        value=value,
+        rule=rule,
+        surface="tune(space=)",
+        expand_boundary=False,
     )
-    assert len(train_stub.calls) == calls
-    assert snapshot_study(url, "s") == before
-    assert snapshot_model(model) == before_model
-    assert model._tuning_history_available == before_history
 
 
+@pytest.mark.parametrize(("name", "choices", "value", "rule"), REFUSED, ids=IDS)
 def test_a_round_inheriting_a_stored_space_is_refused(
+    name: str,
+    choices: list[Any],
+    value: Any,
+    rule: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     train_stub: _Recorder,  # noqa: F811
 ) -> None:
-    """A closed round 1 recorded ``early_stopping_rounds: ["5"]`` (trained);
-    round 2 inherits it and is refused."""
+    """The closed round 2 recorded the refused choice; round 3 inherits it
+    and is refused, though the resume declares no ``space=`` and its config
+    is the usable origin."""
+    url = _url(tmp_path)
+    with monkeypatch.context() as patched:
+        cfg = _seed_round_2(url, name, choices, patched, crash=False)
+    _assert_resume_refused(
+        Model(cfg),
+        url,
+        train_stub,
+        name=name,
+        value=value,
+        rule=rule,
+        surface="tuning.optuna.space",
+        expand_boundary=False,
+    )
+
+
+def test_a_round_inheriting_a_config_origin_space_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    train_stub: _Recorder,  # noqa: F811
+) -> None:
+    """The case a release before H-0151 left behind: a study created from a
+    config with ``early_stopping_rounds: ["5"]``, whose round 1 trained and
+    closed. Its resume repeats that config (H-0128), and round 2 is refused."""
     url = _url(tmp_path)
     cfg = _cfg_with(ESR, ["5"], n_trials=2)
-    _store_unchecked(monkeypatch, cfg, url, expand_boundary=False)
-    before = snapshot_study(url, "s")
-    model = Model(cfg)
-    before_model = snapshot_model(model)
-    before_history = model._tuning_history_available
-    calls = len(train_stub.calls)
-    with pytest.raises(LizyMLError) as caught:
-        model.tune(
+    with monkeypatch.context() as patched:
+        patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
+        Model(cfg).tune(
             data=_df("regression"),
-            resume=True,
             storage=url,
             study_name="s",
             expand_boundary=False,
         )
-    _assert_refused(
-        caught.value,
-        surface="tuning.optuna.space",
+    assert end_key(1) in lizyml_attrs(load(url, "s"))
+    _assert_resume_refused(
+        Model(cfg),
+        url,
+        train_stub,
         name=ESR,
         value="5",
         rule="str",
+        surface="tuning.optuna.space",
+        expand_boundary=False,
     )
-    assert len(train_stub.calls) == calls
-    assert snapshot_study(url, "s") == before
-    assert snapshot_model(model) == before_model
-    assert model._tuning_history_available == before_history
 
 
 # --- acceptance 2: what still trains ---
@@ -294,25 +445,122 @@ def test_the_provider_default_space_is_accepted(
     assert result.trials
 
 
+@pytest.mark.parametrize("name", [ESR, VR])
 def test_a_round_that_runs_no_trial_is_not_checked(
+    name: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     train_stub: _Recorder,  # noqa: F811
 ) -> None:
-    """An open round with every trial done closes as it did, whatever its
-    recorded dimensions hold."""
+    """An open round with every trial done closes as it did, though its
+    recorded space has a ``[None]`` dimension, and adds no trial."""
     url = _url(tmp_path)
-    cfg = _cfg_with(ESR, ["5"], n_trials=2)
+    cfg = _cfg_with(name, [None], n_trials=2)
     with monkeypatch.context() as patched:
-        patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
+        _seed_unchecked(patched)
         _crashing_close(patched)
         with pytest.raises(RuntimeError):
             Model(cfg).tune(data=_df("regression"), storage=url, study_name="s")
+    stored = load(url, "s")
+    assert [t.state.name for t in stored.trials] == ["COMPLETE", "COMPLETE"]
+    assert [t.params[name] for t in stored.trials] == [None, None]
+    assert end_key(1) not in lizyml_attrs(stored)
     est = Model(cfg).estimate_tune_memory(
         _df("regression"), resume=True, storage=url, study_name="s"
     )
     assert est.status == "complete" and est.envelope is None
+    calls = len(train_stub.calls)
     result = Model(cfg).tune(
         data=_df("regression"), resume=True, storage=url, study_name="s"
     )
-    assert result.trials
+    closed = load(url, "s")
+    assert len(closed.trials) == 2 and len(result.trials) == 2
+    assert end_key(1) in lizyml_attrs(closed)
+    assert len(train_stub.calls) == calls
+
+
+# --- a provider's choice cannot escape CONFIG_INVALID ---
+# Provider default dimensions reach the check without parse_space, so their
+# choices are not held to H-0095's closed set of types.
+
+
+class _Death(BaseException):
+    """Neither an ``Exception`` nor a ``KeyboardInterrupt``: must propagate."""
+
+
+class _FloatRaises:
+    def __init__(self, error: BaseException) -> None:
+        self.error = error
+
+    def __float__(self) -> float:
+        raise self.error
+
+    def __repr__(self) -> str:
+        return "_FloatRaises()"
+
+
+class _SliceRaises(str):
+    """A ``repr`` result whose slicing raises."""
+
+    def __getitem__(self, key: Any) -> str:
+        raise RuntimeError("no slicing")
+
+
+class _HostileRepr:
+    """``float()`` raises TypeError; ``repr`` returns a :class:`_SliceRaises`."""
+
+    def __repr__(self) -> str:
+        return _SliceRaises("hostile")
+
+
+class _ReprRaises:
+    def __init__(self, error: BaseException) -> None:
+        self.error = error
+
+    def __repr__(self) -> str:
+        raise self.error
+
+
+def _ratio_dim(*choices: Any) -> list[Any]:
+    return [CategoricalDim(name=VR, choices=tuple(choices), category="training")]
+
+
+def test_a_ratio_whose_float_raises_any_exception_is_config_invalid() -> None:
+    choice = _FloatRaises(RuntimeError("no float"))
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(_ratio_dim(choice), surface="s")
+    _assert_refused(
+        caught.value, surface="s", name=VR, value=choice, rule="open_unit_interval"
+    )
+
+
+def test_a_repr_whose_slicing_raises_is_rendered_unprintable() -> None:
+    assert value_text(_HostileRepr()) == "<unprintable _HostileRepr>"
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(_ratio_dim(_HostileRepr()), surface="s")
+    assert caught.value.context["value"] == "<unprintable _HostileRepr>"
+    assert caught.value.context["rule"] == "open_unit_interval"
+
+
+class _HostileName:
+    """A type whose ``__name__`` is a :class:`_SliceRaises`."""
+
+
+_HostileName.__name__ = _SliceRaises("hostile")
+
+
+def test_a_type_name_whose_slicing_raises_is_rendered_unknown() -> None:
+    choice = _HostileName()
+    text = value_text(choice)
+    assert text.endswith(" (<unknown type>)")
+    with pytest.raises(LizyMLError) as caught:
+        check_training_dimension_values(_ratio_dim(choice), surface="s")
+    assert caught.value.context["value"] == text
+    assert caught.value.context["rule"] == "open_unit_interval"
+
+
+def test_a_base_exception_from_float_or_repr_propagates() -> None:
+    with pytest.raises(_Death):
+        check_training_dimension_values(_ratio_dim(_FloatRaises(_Death())), surface="s")
+    with pytest.raises(_Death):
+        value_text(_ReprRaises(_Death()))

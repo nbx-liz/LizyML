@@ -51,9 +51,12 @@ def _validation_ratio_rule(choice: Any) -> str | None:
     """The rule a ``validation_ratio`` *choice* breaks, or ``None``."""
     if choice is None:
         return "none"
+    # Any ``Exception`` from the conversion is a refusal: a provider's default
+    # choice is not held to H-0095's closed set of types, so its ``__float__``
+    # may raise anything. A ``BaseException`` that is not one propagates.
     try:
         ratio = float(choice)
-    except (TypeError, ValueError, OverflowError):
+    except Exception:  # noqa: BLE001 - every conversion failure is refused
         return "open_unit_interval"
     return None if 0.0 < ratio < 1.0 else "open_unit_interval"
 
