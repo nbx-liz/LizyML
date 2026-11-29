@@ -388,6 +388,54 @@ def test_the_scan_runs_no_method_of_a_key_beside_fixed_params() -> None:
         assert _tune_waiting._outside_names(row(bad), dims) == ([NL], False)
 
 
+class _SpyKey(str):
+    """A system-attribute key whose ``__hash__`` and ``__eq__`` raise once
+    armed: the scan must run neither, whatever mapping holds it."""
+
+    armed = False
+
+    def __hash__(self) -> int:
+        if _SpyKey.armed:
+            raise RuntimeError("a key's __hash__ ran")
+        return str.__hash__(self)
+
+    def __eq__(self, other: object) -> bool:
+        if _SpyKey.armed:
+            raise RuntimeError("a key's __eq__ ran")
+        return str.__eq__(self, other)
+
+
+@pytest.mark.parametrize("mapping", [dict, OrderedDict])
+def test_the_scan_runs_neither_hash_nor_eq_of_a_key(mapping: type) -> None:
+    """#432 issuecomment-7254701423: the scan walks the keys with the base
+    ``dict`` iteration, so neither a key's ``__hash__`` nor its ``__eq__``
+    runs, also when the system attributes are an ``OrderedDict`` (whose own
+    ``items()`` hashes every key)."""
+    dims = {dim.name: dim for dim in _fast_dims()}
+    # Built before arming: building the mapping hashes the keys.
+    good = mapping([(_SpyKey("external_note"), 1), (FP, dict(GOOD))])
+    bad = mapping([(_SpyKey("external_note"), 1), (FP, {**GOOD, NL: 50})])
+    spelled = mapping([(_SpyKey(FP), dict(GOOD))])
+
+    def row(system: Any) -> Any:
+        return types.SimpleNamespace(params={}, distributions={}, system_attrs=system)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(_SpyKey, "armed", True)
+        assert _tune_waiting._outside_names(row(good), dims) == ([], False)
+        assert _tune_waiting._outside_names(row(bad), dims) == ([NL], False)
+        assert _tune_waiting._outside_names(row(spelled), dims) == ([FP], True)
+
+
+def test_system_attributes_that_are_not_a_dict_are_malformed() -> None:
+    """#432 issuecomment-7254701423: system attributes that are not a
+    ``dict`` instance make the row malformed (``names: ["fixed_params"]``)."""
+    dims = {dim.name: dim for dim in _fast_dims()}
+    system = types.MappingProxyType({FP: dict(GOOD)})
+    row = types.SimpleNamespace(params={}, distributions={}, system_attrs=system)
+    assert _tune_waiting._outside_names(row, dims) == ([FP], True)
+
+
 def _fast_dims() -> list[Any]:
     """``fast_config``'s space as LizyML dimensions."""
     return [IntDim(NL, 4, 8), FloatDim(LR, 0.05, 0.3, log=True)]

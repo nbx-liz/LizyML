@@ -186,19 +186,25 @@ def _inside(dim: SearchDim, value: Any) -> bool:
     return False
 
 
-def _find_fixed_params(system: Mapping[Any, Any]) -> tuple[bool, bool, Any]:
+def _find_fixed_params(system: Any) -> tuple[bool, bool, Any]:
     """``(found, malformed, value)`` of the ``fixed_params`` system attribute.
 
-    No method of a stored key runs (#432 issuecomment-7254057093): there is
-    no ``in``, no ``system[...]`` and no ``hash()``. The keys are walked, and
-    only a key that is exactly ``str`` is compared, as a plain ``str``. A key
-    of a ``str`` subclass makes the row malformed when its plain value
-    (``str.__str__``) is ``"fixed_params"``, and is ignored otherwise. Any
-    other key is ignored: it cannot be the exact ``"fixed_params"`` without
-    its own ``__eq__``, which is never run.
+    No method of a stored key runs (#432 issuecomment-7254057093 and
+    -7254701423): there is no ``in``, no ``system[...]`` and no ``hash()``,
+    and the keys are walked with the base ``dict`` iteration
+    (``dict.items``), because a subclass's own iteration can hash them (an
+    ``OrderedDict``'s does). System attributes that are not a ``dict`` are
+    malformed. Only a key that is exactly ``str`` is compared, as a plain
+    ``str``. A key of a ``str`` subclass makes the row malformed when its
+    plain value (``str.__str__``) is ``"fixed_params"``, and is ignored
+    otherwise. Any other key is ignored: it cannot be the exact
+    ``"fixed_params"`` without its own ``__eq__``, which is never run
+    (Optuna's own lookup may still find it; that is out of scope).
     """
+    if not isinstance(system, dict):
+        return False, True, None
     found, value = False, None
-    for key, item in system.items():
+    for key, item in dict.items(system):
         kind = type(key)
         if kind is str:
             if key == FIXED_PARAMS:
