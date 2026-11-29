@@ -10,6 +10,7 @@ A to D, which write nothing) and ``predicate.evaluate`` on its result.
 
 from __future__ import annotations
 
+import copy
 import os
 import sys
 import warnings
@@ -241,6 +242,36 @@ def cat_case(case: str, choice: Any, value: Any) -> Any:
     return run
 
 
+def in_memory(case: str, fixed: Any) -> Any:
+    """Replace #2's fixed_params on an in-memory copy of the planned trials.
+
+    The SQLite storage JSON-encodes system attributes, so a non-str key comes
+    back as a str and ``json.dumps`` refuses an int above Python's digit limit.
+    Both are reachable through an in-memory storage; the predicate is judged on
+    the copied FrozenTrial.
+    """
+
+    def run() -> dict[str, Any]:
+        url, cfg = round1(case)
+        study_of(url).enqueue_trial(GOOD)
+        m = Model(cfg, data=frame())
+        ctx = m._plan_tune(
+            None,
+            resume=True,
+            n_trials=1,
+            expand_boundary=None,
+            boundary_threshold=0.05,
+            storage=url,
+            study_name="s",
+            space=None,
+        )
+        trials = [copy.deepcopy(t) for t in ctx.target.study.trials]
+        trials[2]._system_attrs = {**trials[2]._system_attrs, "fixed_params": fixed}
+        return predicate.evaluate(ctx.plan, ctx.lineage, trials)
+
+    return run
+
+
 def c_null_fixed() -> dict[str, Any]:
     url, cfg = round1("nullf")
     s = study_of(url)
@@ -271,6 +302,11 @@ CASES = [
     ("categorical True vs choices [1]", "(a)", cat_case("cat1", 1, True)),
     ("categorical 3.0 vs choices [3]", "(a)", cat_case("cat30", 3, 3.0)),
     ("categorical NaN vs choices [NaN] (negative control)", "no refusal", cat_case("catnan", float("nan"), float("nan"))),
+    ("fixed num_leaves=5.0 (float on an int dimension)", "(a)", fixed_case("fint", {**GOOD, "num_leaves": 5.0})),
+    ("fixed learning_rate=True (bool on a numeric dimension)", "(a)", fixed_case("fbool", {**GOOD, "learning_rate": True})),
+    ("fixed learning_rate=0 (zero on a log dimension)", "(a)", fixed_case("flog0", {**GOOD, "learning_rate": 0})),
+    ("fixed_params with a non-str key (in memory)", "(a)", in_memory("nsk", {1: 5, "learning_rate": 0.1})),
+    ("fixed learning_rate=10**5000 (in memory, above the digit limit)", "(a), no exception", in_memory("huge", {**GOOD, "learning_rate": 10**5000})),
 ]
 
 if __name__ == "__main__":

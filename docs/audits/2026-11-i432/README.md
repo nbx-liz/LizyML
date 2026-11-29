@@ -71,6 +71,8 @@ The numbers below are from the rerun after review round 2 (label `i432-firing3`)
 
     bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i432-firing3 3600 env PYTHONPATH=docs/audits/2026-11-i432 .venv/bin/python -m pytest -q -m "" -p firing_plugin -p no:cacheprovider --maxfail=100000 tests/test_tuning tests/test_core tests/test_e2e tests/test_calibration tests/test_codegen tests/test_config tests/test_docs tests/test_estimators tests/test_features tests/test_notebooks tests/test_persistence tests/test_plots tests/test_splitters
 
+After review round 3 the predicate's diagnostic names the offending parameter and its type instead of rendering the value, so an int above Python's digit limit cannot raise. That change touches only the diagnostic text, and no replayed plan had a WAITING row, so the replay was not rerun and its numbers stand.
+
 **Run summary.** 6 failed, 23455 passed, 264 skipped. Five failures are caused by the plugin wrapping `tune` (a changed warning stacklevel in two `test_h0150_tune_memory_resume.py` tests, and signature/docstring checks in `test_resume_docs.py` x2 and `test_index_recording.py`); the sixth is the environmental `test_version.py`. v1 had only the environmental failure.
 
 **Results.**
@@ -82,7 +84,7 @@ So in the test suite neither the start change nor the refusal has a WAITING row 
 
 ## Positive controls (`positive_controls.py`, `positive_controls.out`)
 
-Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, not committed), runs `Model._plan_tune` (no writes) and the predicate. All 20 cases match their expectation:
+Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, not committed), runs `Model._plan_tune` (no writes) and the predicate. All 25 cases match their expectation. The controls stop at planning and predicate evaluation: they show what the proposed rule decides, not what today's `Model.tune` objective does with the row.
 
 | Case | Verdict |
 |---|---|
@@ -94,6 +96,9 @@ Each case builds a fresh SQLite study (the `.db` files stay in the scratchpad, n
 | WAITING template with params and distributions | (a) |
 | fixed num_leaves=50, learning_rate=0.9, unknown name | (a) each |
 | fixed learning_rate=`10**400` | (a), no exception |
+| fixed learning_rate=`10**5000`, above the digit limit (in memory: SQLite's `json.dumps` refuses it) | (a), no exception |
+| fixed num_leaves=5.0 (float on an int dimension), learning_rate=True (bool), learning_rate=0 (zero on the log dimension) | (a) each |
+| `fixed_params` with a non-str key (in memory: SQLite would turn the key into a str) | (a) |
 | categorical `True` vs `[3]`, `True` vs `[1]`, `3.0` vs `[3]` (via `space=` max_depth) | (a) each |
 | categorical `3` vs `[3]`, NaN vs `[NaN]` (negative controls) | no refusal |
 | `fixed_params` a list, and an explicit `None` (set through the storage's system-attr setter) | (a) each |

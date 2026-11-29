@@ -1,5 +1,6 @@
-[run-exclusive] i432-pc2 starting; load was 0.57
-run-heavy: pgid=13 (stop with: kill -- -13)
+[run-exclusive] waiting: 'h151full2 (pid 3, since 2026-11-29T10:23:32+09:00)' holds the lock
+[run-exclusive] i432-pc3 starting; load was 3.18
+run-heavy: pgid=14 (stop with: kill -- -14)
 == q1a one trailing WAITING  (expect: claimed, S=2, no refusal)
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=no refusal 
@@ -22,16 +23,16 @@ run-heavy: pgid=13 (stop with: kill -- -13)
     verdict=a_outside #2 has params/distributions
 == fixed num_leaves=50 out of range  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 num_leaves=50
+    verdict=a_outside #2 num_leaves (int)
 == fixed learning_rate=0.9 out of range  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 learning_rate=0.9
+    verdict=a_outside #2 learning_rate (float)
 == fixed unknown name zzz  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 zzz=1
+    verdict=a_outside #2 zzz (int)
 == categorical True vs choices [3]  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 max_depth=True
+    verdict=a_outside #2 max_depth (bool)
 == categorical 3 vs choices [3] (negative control)  (expect: no refusal)
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=no refusal 
@@ -50,17 +51,32 @@ run-heavy: pgid=13 (stop with: kill -- -13)
     verdict=b_unattributable 
 == fixed learning_rate=10**400  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 learning_rate=10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    verdict=a_outside #2 learning_rate (int)
 == fixed_params explicit null  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=a_outside #2 malformed fixed_params
 == categorical True vs choices [1]  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 max_depth=True
+    verdict=a_outside #2 max_depth (bool)
 == categorical 3.0 vs choices [3]  (expect: (a))
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
-    verdict=a_outside #2 max_depth=3.0
+    verdict=a_outside #2 max_depth (float)
 == categorical NaN vs choices [NaN] (negative control)  (expect: no refusal)
     kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
     verdict=no refusal 
-[run-exclusive] i432-pc2 finished in 4s, exit 0
+== fixed num_leaves=5.0 (float on an int dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 num_leaves (float)
+== fixed learning_rate=True (bool on a numeric dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (bool)
+== fixed learning_rate=0 (zero on a log dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (int)
+== fixed_params with a non-str key (in memory)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== fixed learning_rate=10**5000 (in memory, above the digit limit)  (expect: (a), no exception)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (int)
+[run-exclusive] i432-pc3 finished in 7s, exit 0

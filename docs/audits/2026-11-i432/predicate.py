@@ -86,6 +86,6 @@ def evaluate(plan: Any, lineage: Any, trials: list[Any]) -> dict[str, Any]:
             for n, v in fixed.items():
                 if n not in dims or outside_dim(dims[n], v):
                     rec["refusal"] = "a_outside"
-                    rec["why"] = f"#{t.number} {n}={v!r}"
+                    rec["why"] = f"#{t.number} {n} ({type(v).__name__})"  # never render the value
                     return rec
     return rec
