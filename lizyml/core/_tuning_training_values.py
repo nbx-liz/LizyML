@@ -21,9 +21,11 @@ refused here, before any study write (INV-R4), by closed per-type rules:
   entrance check, and a subclass can override any operation the rules above
   would call, so the type is judged by identity before anything else runs.
 
-Only ``type(choice)`` is read before the type is known to be exact; the
-dimension name is copied to an exact ``str`` before it is compared, and the
-refusal names the dimension by this module's own constant.
+Only ``type(choice)`` is read before the type is known to be exact. A
+dimension name is matched only when its type is exactly ``str`` (owner ruling
+#434 issuecomment-7251155821): a parsed space already requires that, so only
+a provider could supply a ``str`` subclass name, and this check does not
+handle one. The refusal names the dimension by this module's own constant.
 
 Numeric ranges are not checked: whether a sampler draws an end value is its
 own business, and recorded ranges that trained must stay accepted.
@@ -96,16 +98,13 @@ def _rule(name: str, choice: Any) -> str | None:
 def _canonical_name(name: Any) -> str | None:
     """:data:`ESR` or :data:`VR` when *name* is that name, else ``None``.
 
-    ``str.__str__`` copies a ``str`` subclass to an exact ``str`` without
-    calling its methods (and raises ``TypeError`` for anything that is not a
-    ``str``), so the comparison runs on an exact string only.
+    Only an exact ``str`` matches; ``type()`` and ``is`` run no code of a
+    subclass, so the comparison runs on an exact string only.
     """
-    try:
-        plain = str.__str__(name)
-    except TypeError:
+    if type(name) is not str:
         return None
     for known in (ESR, VR):
-        if plain == known:
+        if name == known:
             return known
     return None
 

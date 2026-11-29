@@ -696,13 +696,21 @@ def test_a_subclass_or_numpy_choice_is_unsupported(name: str, choice: Any) -> No
     )
 
 
-def test_a_hostile_dimension_name_is_matched_and_reported_as_the_constant() -> None:
+@pytest.mark.parametrize("name", [ESR, VR])
+def test_a_str_subclass_name_is_not_handled_and_runs_no_method(name: str) -> None:
+    # owner ruling #434 issuecomment-7251155821: only an exact str matches; the
+    # subclass's __eq__, __hash__ and __format__ raise, so any call would show
     dims = [
-        CategoricalDim(name=_HostileDimName(VR), choices=(None,), category="training")
+        CategoricalDim(name=_HostileDimName(name), choices=(None,), category="training")
     ]
+    check_training_dimension_values(dims, surface="s")
+
+
+@pytest.mark.parametrize("name", [ESR, VR])
+def test_the_refusal_names_the_dimension_by_the_constant(name: str) -> None:
+    dims = [CategoricalDim(name=name, choices=(None,), category="training")]
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(dims, surface="s")
     assert type(caught.value.context["dim"]) is str
-    assert caught.value.context["dim"] == VR
+    assert caught.value.context["dim"] == name
     assert caught.value.context["rule"] == "none"
-    assert VR in caught.value.user_message
