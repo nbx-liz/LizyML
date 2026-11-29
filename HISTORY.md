@@ -18247,9 +18247,9 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 
 ## H-0151: tune の受け付けで、試行が組み立てられない training の次元の選択肢を拒否する（#434）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-11-29
-- **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は後続の PR（`feat/h0151-training-dim-values`）で行う。
+- **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は PR #451（`feat/h0151-training-dim-values`）で行った。
 - **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり。走る trial の無い round は検査しない、という同じ条件）、#434、#432（WAITING の trial。範囲の外）
 - **スコープ**:
   - `lizyml/core/_tuning_admission.py` の `check_round_space` に、training の次元の categorical の選択肢の検査を足す。テスト、H-0150 のテストの入力の差し替え、BLUEPRINT（§ 探索次元の近く、H-0125 の段落の隣）、CHANGELOG も直す。
