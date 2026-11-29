@@ -18571,7 +18571,8 @@ LizyStudio はどれも使わない。
      - (c) の最後の study（#4）。
      - round 2 を書いた後に `optimize` の前で止めた開いた round の resume。
      - WAITING の後ろに `add_trial` で COMPLETE を足した study。
-     - 走る trial の無い round の後に残った WAITING の行で、次に trial を走らせる resume。     - 優先順: 1 回の呼び出しに 2 つの行を置く。`S` より小さい番号の WAITING の行と、末尾の WAITING のうち (a) に当たる取る行である。(b) が出ることを確かめる。
+     - 走る trial の無い round の後に残った WAITING の行で、次に trial を走らせる resume。
+     - 優先順: 1 回の呼び出しに 2 つの行を置く。`S` より小さい番号の WAITING の行と、末尾の WAITING のうち (a) に当たる取る行である。(b) が出ることを確かめる。
    - (a) に当たる入力:
      - 範囲の外の数値。
      - float の次元への `10**400` と、Python の桁数の上限を超える `10**5000`（拒否の文と context は名前だけを持ち、値を文字列にしない）。
