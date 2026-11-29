@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **`tune` refuses `category: training` choices that no trial can be built from** (H-0151, [#434](https://github.com/nbx-liz/LizyML/issues/434)). When the round runs trials, `check_round_space` (and so `estimate_tune_memory`) raises `CONFIG_INVALID` with `reason: "training_dimension_value"` before any study write, for a categorical `early_stopping_rounds` choice that is `None`, a `str` (even one `int()` can convert, such as `"5"`) or a non-finite `float`, and for a categorical `validation_ratio` choice that is `None`, or whose `float()` raises or falls outside the open interval (0, 1) (`nan` included). The context carries `surface`, `dim`, `value` and `rule` (`none`, `str`, `not_finite` or `open_unit_interval`). Before, such a choice aborted the whole tune (`TUNING_FAILED`) or wasted trials as FAIL, and a budgeted tune recorded `assessment_failed` per trial. A space that mixes usable and unusable choices is now refused as a whole; numeric ranges, usable choices (numeric `str` ratios such as `"0.2"` included) and rounds that run no trial are unchanged. A stored study whose recorded space holds such a choice cannot be resumed past that round; start a new study. `estimate_tune_memory` no longer reports these choices as unevaluable points (`incomplete`); it raises for them.
+
 ## [0.23.0] - 2026-11-29
 
 ### Added

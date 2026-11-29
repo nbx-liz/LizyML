@@ -5,6 +5,23 @@ release from v0.5.0 onward.
 
 ---
 
+## Unreleased
+
+### Unusable `training` choices are refused before the study (H-0151)
+
+- `tune` (and `estimate_tune_memory`) now raises `CONFIG_INVALID`
+  (`reason: "training_dimension_value"`) when a round that runs trials has a
+  categorical `early_stopping_rounds` choice that is `None`, a `str` or a
+  non-finite `float`, or a categorical `validation_ratio` choice that is `None`
+  or outside (0, 1) once converted with `float()`. Fix the choice list.
+- `early_stopping_rounds: ["5"]` trained before and is refused now; write `5`.
+  Numeric strings for `validation_ratio` (`"0.2"`) are still accepted.
+- A stored study whose recorded round holds such a choice cannot be resumed
+  past that round. Start a new study.
+- Numeric ranges and rounds that run no trial are unchanged.
+
+---
+
 ## v0.23.0
 
 No action is needed for ordinary use. Every change is additive, or it fixes a

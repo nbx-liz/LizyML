@@ -17962,6 +17962,7 @@ Firing rate: unmeasurable before implementation (the argument does not exist yet
   - 実装レビュー: `h0150b-impl-review` round 1（`4450624`）で major 7 件、round 2（`a7c15e4`）で major 2 件（round 1 の修正から。管理者の判断 #423 issuecomment-7219171160 で、候補の点の確かめと capability の分割に直した）。round 3（`6a6229a`、run の最後）で major 2 件・minor 3 件。多くは文字にできない巨大な int の表記で、直すたびに同じ問題の別の書き方が出た。管理者の判断 #423 issuecomment-7220835949 で、予算を `2**63 - 1` 以下に限り（超える値は `CONFIG_INVALID`）、provider の見積もりと `num_leaves` は 64 bit を超えると bit 長で書き、候補の点の失敗を `describe_exception` で書き、`finalized_device` が呼べることを確かめるようにした。trial の例外の context の `memory_budget_bytes` は、round の例外と同じく `int` である。delta check（`h0150b-impl-delta`、loop round 4、`b7a6e09`）で major 2 件・minor 1 件。major はどちらも、`__repr__` が `Exception` でない `BaseException` を出す値の場合だった。管理者の判断 #423 issuecomment-7240528534 で、表記の関数（`value_text`、H-0128 の `safe_message` と `describe_exception`）は `Exception` だけを捕まえ、`Exception` でない `BaseException`（`KeyboardInterrupt` など）は LizyML のほかの場所と同じく設計どおり外に出す。minor（桁の上限が無い Python 3.10.0〜3.10.6 でテストの期待が外れる）は、上限 4300 と上限なしの両方で確かめるテストに直した。もう 1 回の delta check（`h0150b-impl-delta2`、loop round 5、`2c40ce0`）で APPROVE（指摘なし）、CI 緑で merge した。#423 は手で close した。
   - `docs/api.md` の `tune` の引数の表にも `memory_budget_bytes` を足した（文書のテストが全ての引数の行を求める）。
 - **リリース**: part A・part B は #433・#435 と一緒に v0.23.0 で出す（管理者の実行の計画 #423 issuecomment-7212982445）。
+- **改訂の注（H-0151、#434）**: 受け入れ 3 と対応方針 4 の「評価できない点」の例に使った `early_stopping_rounds` の `None` の選択肢（`[None, 40]`・`[None]`・`[None]` と `n_estimators` の積）は、H-0151 で trial を走らせる round の受け付けで `CONFIG_INVALID`（`reason: "training_dimension_value"`）になり、見積もりに届かない。そのため、3 つのテストの例を model の categorical の `n_estimators` の選択肢（`[-1, 40]`・`[-1]`・`[-1]` と `max_bin` `[63, 255]` の積）に差し替えた。差し替えた例は組み立ての後の provider の見積もりで失敗し（`memory_estimate_unevaluable`）、`failures`・`unresolved`・`n_candidates` の確かめはそのまま残る。`validation_ratio` の範囲 [0, 0.3] は範囲なので、H-0151 の検査を受けない。
 
 ## H-0131: 2 つの registry を宣言的な schema にして helper の中に閉じ、BLUEPRINT §2.1 の 4 つの懸念のうち 3・4 をテストで守る（#366）
 
@@ -18248,6 +18249,7 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 
 - **ステータス**: Proposed
 - **起票日**: 2026-11-29
+- **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は後続の PR（`feat/h0151-training-dim-values`）で行う。
 - **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり。走る trial の無い round は検査しない、という同じ条件）、#434、#432（WAITING の trial。範囲の外）
 - **スコープ**:
   - `lizyml/core/_tuning_admission.py` の `check_round_space` に、training の次元の categorical の選択肢の検査を足す。テスト、H-0150 のテストの入力の差し替え、BLUEPRINT（§ 探索次元の近く、H-0125 の段落の隣）、CHANGELOG も直す。
