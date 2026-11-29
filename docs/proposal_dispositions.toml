@@ -620,8 +620,8 @@ disposition = "specified"
 anchors = ["check_round_space", "training_dimension_value", "plan.runs_optimize", "open_unit_interval"]
 
 [proposals."H-0152"]
-disposition = "pending"
-reason = "Proposed (#432): BLUEPRINT is updated by the implementation PR"
+disposition = "specified"
+anchors = ["waiting_trial_unattributable", "waiting_trial_outside_round", "fixed_params", "start_trial"]
 
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.

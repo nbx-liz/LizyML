@@ -33,6 +33,38 @@ release from v0.5.0 onward.
   change of kind. To keep the dimension with other choices, start a new study.
 - Numeric ranges and rounds that run no trial are unchanged.
 
+### WAITING trials after a closed round count for the round that runs them (H-0152)
+
+No action is needed when a study has no WAITING trial: `Model.tune` creates
+none, and LizyStudio adds none. A WAITING trial reaches a stored study only
+through `study.enqueue_trial`, `study.add_trial` with a WAITING row, or a public
+`Tuner.tune(enqueue_params=...)` that started no trial.
+
+- A new round that runs trials now starts at the trailing WAITING trials
+  numbered at or above the last round's start, and they belong to it.
+  Resumes that used to end `failed` ("no trial ran") or make the lineage
+  `inconsistent` now succeed. The previous round's `RoundSummary.n_trials`
+  drops by the claimed rows.
+- `tune` now refuses, before it writes anything, with `CONFIG_INVALID`:
+  - `reason: "waiting_trial_unattributable"`: a WAITING trial numbered below
+    the round's start (for example a study an earlier release attributed
+    wrongly, or a WAITING row followed by a finished one). Start a new study:
+    Optuna has no public API to delete a WAITING trial.
+  - `reason: "waiting_trial_outside_round"`: a claimed WAITING trial that is a
+    template (`params` or `distributions` set), whose `fixed_params` is
+    malformed, or whose fixed values have a name outside the round's space or
+    a value outside its dimension by exact type (`True` does not match `[1]`,
+    `3.0` does not match `[3]`, a float on an int dimension is outside). A
+    template is refused this way even when the previous round never declared
+    its name or cannot read its value. When the only problem is an unknown
+    name or an out-of-range number, resume with a `space=` that accepts every
+    fixed name and value. A dimension first declared by the refused call was
+    not recorded (the refusal writes no round), so the retry may also change
+    its kind, scale or choices: a row fixing `feature_fraction=0.5` refused
+    against a new categorical `[0.6, 0.8]` can resume with a float range
+    `[0.5, 1.0]`, and a `lambda_l1` of `0` refused on a new log dimension can
+    resume with a linear range `[0, 1]`. Otherwise start a new study.
+
 ---
 
 ## v0.23.0

@@ -126,14 +126,25 @@ class ModelTuneMemoryMixin:
         opening an SQLite URL can create the file and an empty schema (the same
         side effect ``read_study_lineage`` has); do not call it when the storage
         file should not exist. Arguments, call matrix and refusals are those of
-        ``tune``: ``resume=True`` with neither a held study nor a storage is
-        ``TUNING_FAILED``, and a storage without the study plans round 1.
+        the planning ``tune`` shares: ``resume=True`` with neither a held
+        study nor a storage is ``TUNING_FAILED``, and a storage without the
+        study plans round 1. ``tune``'s refusals after the planning are not
+        made here: the memory budget's, and the WAITING rows' (H-0152,
+        ``reason`` ``waiting_trial_*``). ``waiting_trials`` counts every
+        WAITING row of the study and ``status`` follows that count (any
+        WAITING row makes a round that runs trials ``incomplete``); neither
+        tells a row ``tune`` would run from one it would refuse. The estimate
+        reads WAITING rows' values as before H-0152, so a WAITING template
+        with a name its round never declared is refused as ``inconsistent``
+        here. ``tune`` refuses such a template with ``waiting_trial_*`` only
+        for a new round that runs trials; continuing an open round, or a
+        round that runs no trial, it is ``inconsistent`` there too.
 
         Raises:
             LizyMLError: ``CONFIG_INVALID`` (``reason:
                 "memory_estimate_unsupported"``) when the provider lacks the
                 capability or cannot estimate the adapter its factory builds;
-                whatever ``tune`` refuses before it writes.
+                whatever ``tune``'s planning refuses.
         """
         cfg = self._cfg
         provider = require_memory_provider(get_provider(cfg.model))

@@ -4,7 +4,11 @@
 this one function (policy 4), so the estimate cannot judge a round another way
 than the tune that follows it (DC3). Phases A to D only read: arguments, data,
 locating and judging the study, and planning the round (H-0122). Every refusal
-of a tune call is raised here, before any study write (INV-R4). The caller owns
+of a tune call is raised here, before any study write (INV-R4), except the two
+``tune`` raises from the returned plan before its first write: the memory
+budget's (H-0150) and the WAITING rows' (H-0152). ``tune`` has the round
+planned from the study read as run, and the stored rows read strictly only for
+a plan that claims none, so that refusal is not pre-empted. The caller owns
 what comes after: the writes and the trials (``tune``), or the envelope (the
 estimate).
 """
@@ -17,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from lizyml.core._feature_name_check import check_feature_names_for_training
 from lizyml.core._model_factories import build_splitter, get_provider
+from lizyml.core._tune_waiting import as_run, decides_every_waiting_row
 from lizyml.core._tuning_admission import (
     check_round_space,
     check_space_names,
@@ -73,6 +78,9 @@ class TunePlan:
     round_payload: Any
     held_storage: Any
     held_name: str | None
+    #: The study's trials as phase C read them; the plan was made from these
+    #: (H-0152: ``tune`` judges its WAITING rows against the same list).
+    trials: tuple[Any, ...] = ()
 
 
 class TunePlanningMixin:
@@ -116,8 +124,26 @@ class TunePlanningMixin:
         storage: str | BaseStorage | None,
         study_name: str | None,
         space: Mapping[str, Any] | None,
+        waiting_judged_after: bool = False,
     ) -> TunePlan:
-        """Run phases A to D of a tune call; write nothing to the study."""
+        """Run phases A to D of a tune call; write nothing to the study.
+
+        ``waiting_judged_after`` is ``tune``'s: it calls
+        ``refuse_waiting_trials`` on the returned plan (H-0152). The round is
+        then planned from the study read as run (``as_run``: no WAITING row's
+        ``params``), so no read of a WAITING row's values comes before the
+        plan (#432 issuecomment-7254057093). When the plan is one that refusal
+        decides every WAITING row of (``decides_every_waiting_row``), the
+        smart-value check reads the study as run too, and a claimed template
+        is refused by (a) or (b). For any other plan the stored rows are
+        read strictly after the round is planned: the lineage is classified
+        again from them and its verdict refused, and the smart-value check
+        reads them (another planning refusal or warning may come first). When
+        both readings are consistent they are the same lineage: only
+        ``_trial_problem`` reads trial values, and every other field comes
+        from the records and the trial count. The estimate leaves it off and
+        reads as H-0150 states.
+        """
         cfg = self._cfg
         # --- Phase A: arguments (no I/O) --------------------------------------
         validate_tune_args(
@@ -180,7 +206,10 @@ class TunePlanningMixin:
         trials: list[Any] = []
         if target.study is not None:
             trials = list(target.study.trials)
-            lineage = classify_study(target.study.user_attrs, trials)
+            # `tune` plans from the study read as run; the stored rows are
+            # read strictly after the plan, for a plan that claims no rows.
+            read = as_run(trials) if waiting_judged_after else trials
+            lineage = classify_study(target.study.user_attrs, read)
             refuse_state(lineage, shown_name, len(trials))
         refuse_space_on_create(
             space is not None,
@@ -236,8 +265,20 @@ class TunePlanningMixin:
             boundary_threshold=boundary_threshold,
             space_dims=space_dims,
         )
+        as_planned = waiting_judged_after and decides_every_waiting_row(plan)
+        if waiting_judged_after and not as_planned and target.study is not None:
+            # No claim: the stored rows strictly, as before H-0152. When this
+            # reading is consistent it is the as-run lineage planned from.
+            lineage = classify_study(target.study.user_attrs, trials)
+            refuse_state(lineage, shown_name, len(trials))
         check_round_space(cfg, plan, provider, base_model_params, base_smart_params)
-        refuse_study_smart_values(lineage, trials, provider, cfg.task, shown_name)
+        refuse_study_smart_values(
+            lineage,
+            as_run(trials) if as_planned else trials,
+            provider,
+            cfg.task,
+            shown_name,
+        )
         study_payload = (
             study_record_payload(
                 cfg,
@@ -268,4 +309,5 @@ class TunePlanningMixin:
             round_payload=round_payload,
             held_storage=held_storage,
             held_name=held_name,
+            trials=tuple(trials),
         )

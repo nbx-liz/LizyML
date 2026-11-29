@@ -18250,6 +18250,19 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - **ステータス**: Accepted
 - **起票日**: 2026-11-29
 - **決定の記録（実装）**: 新しい run `h0151-proposal-delta`（loop round 4）の delta check は APPROVE だった。Proposal は PR #450（`6563989`）で develop に merge 済みで、実装は PR #451（`feat/h0151-training-dim-values`）で行った。
+- **実装のレビュー**（`h0151-impl-review`）:
+  - round 1（`aa1b3fd`）: major 3 件・minor 3 件。指摘は 3 点で、Opus の maker が直した。
+    - 保存した round の拒否の表が足りない。
+    - `float()` と repr の例外が `CONFIG_INVALID` の外に出る。
+    - 文書が復旧を言い過ぎている。
+  - round 2（`f181778`）: major 1 件・minor 1 件。round 1 の直しの欠陥を含む。
+    - 管理者の判断（#434 issuecomment-7250475771）: 表記の部品を正確な `str` に写す。
+  - round 3（`f54b7ee`、run の最後）: major 3 件。provider の異常な object の扱いと、merge の mode での復旧の文の誤りだった。
+    - 管理者の判断（#434 issuecomment-7250763171）: 型の完全一致で判定し、`unsupported_type` を足す。
+  - delta check（`h0151-impl-delta`、loop round 4、`1471472`）: major 1 件。名前の判定が判断と違っていた。
+    - 管理者の判断（#434 issuecomment-7251155821）: 名前は正確な `str` だけを比べる。
+  - delta check（`h0151-impl-delta2`、loop round 5、`d3f5132`）: APPROVE。minor 1 件（拒否のテストで、定数との同一性と文も確かめるとよい）は後の PR に回した。
+  - merge: PR #451 で develop に squash merge した（`561be9a`）。#434 は手で close した。
 - **改訂の注（実装レビュー、#434 issuecomment-7250763171）**: 実装レビューの round 3 で、provider の既定の空間（H-0095 の入口の検査を通らない）が持つ subclass の選択肢や名前が、`CONFIG_INVALID` の前に生の例外を出すことが分かった。管理者の判断で、規則の閉じた集合に `unsupported_type` を足す: 選択肢の型が H-0095 の選択肢の型（`NoneType`・`bool`・`int`・`float`・`str`）のどれとも完全に一致しなければ、両方の次元で、ほかの規則の演算を呼ぶ前に拒否する。型は `type()` と `is` だけで判定する。次元の名前は型が正確に `str` のときだけ比べる（管理者の判断 #434 issuecomment-7251155821。解析した空間は名前に正確な `str` を求めるので、`str` の subclass の名前を作れるのは provider だけで、この検査はそれを扱わない）。拒否の文と context には LizyML の定数の名前を書く。config の空間は H-0095 ですでにこれらの型を拒否するので、config から来る選択肢の扱いは変わらない。
 - **関連**: H-0125（目的関数と指標の値を `check_round_space` で検査する。同じ位置と書き方を使う）、H-0094（training の次元。決定 11・13 の `effective_early_stopping_rounds`・`tuned_validation_ratio`）、H-0095（`choices` の型の閉じた集合）、H-0122（INV-R4。書く前に拒否する）、H-0150（受け入れ 3・7 の例と見積もり。走る trial の無い round は検査しない、という同じ条件）、#434、#432（WAITING の trial。範囲の外）
 - **スコープ**:
@@ -18420,7 +18433,7 @@ Firing rate: 3/636 of the `early_stopping_rounds` and `validation_ratio` trainin
 
 ## H-0152: 閉じた round の後に残った WAITING の trial は、それを走らせる次の round に数える（#432）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-11-29
 - **関連**: H-0122（round の記録。trial の round は番号で決める。§7.1、INV-R4）、H-0128（round の trial は round の開始の番号から数える。公開の `Tuner.tune` では、enqueue した trial はその呼び出しに属する。policy 7 の開いた round の置き換え）、H-0150（`estimate_tune_memory` の `waiting_trials`）、#432
 - **スコープ**:
@@ -18612,3 +18625,46 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
 | 4. (a) 取る行がテンプレート、固定値の形・名前・値が外 | no | in headline（0/848。同じ理由で発火しない）。positive control（`positive_controls.out`）で、テンプレート、`list`・`None`・`str` でない key の `fixed_params`、空間に無い名前、範囲の外の int と float、`10**400` と `10**5000`、int の次元への `float`、数の次元への `bool`、log の次元への 0、categorical の `True` 対 `[3]`・`[1]` と `3.0` 対 `[3]` が拒否される。対照の `3` 対 `[3]`、NaN 対 `[NaN]` は拒否されない | — | — |
 
 （条件は study の trial の状態・固定値と round の計画だけで決まり、機械によらない。）
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、`h0152-proposal-review`）:
+  - round 1（`cd3787a`）: critical 1 件・major 8 件・minor 1 件。主な指摘は次のとおり。
+    - 新しい開始が、壊れた study で前の round の開始より小さくなりうる。
+    - 開いた round が、開始より小さい番号の WAITING を走らせる。
+    - template と固定値の型の扱いが決まっていない。
+    - 発火率が planner の呼び出しを測っていた。
+    - 対応: 開始を `L` で抑え、(b) を足し、固定値の述語を閉じ、`Model.tune` の受け付けの母集団で測り直した。
+  - round 2（`e574cf8`）: major 6 件・minor 1 件。round 1 の直しの欠陥を含むので、管理者に確認した。
+    - 管理者の判断（#432 issuecomment-7248508995）: 走る trial の無い round は行を取らない。categorical は同じ型で、等しいか両方が NaN のとき一致する。
+  - round 3（`15d3de6`、run の最後）: major 4 件・minor 2 件。
+    - 管理者の判断（#432 issuecomment-7248824708）: 次の 4 つを直して、delta check にかける。
+      - 予算は正で trial が始まらない round の扱いを足す。
+      - 復旧の文を狭める。
+      - 受け入れ 1 の best の変種を直す。
+      - control を足す。
+- **delta check**（`h0152-proposal-delta`、loop round 4、`f749b8d`）: major 2 件・minor 1 件。同じ開始で取り直せる条件と、拒否された呼び出しで初めて出た次元の復旧についての指摘だった。
+  - 管理者の判断（#432 issuecomment-7249336083）: 直して、もう 1 回 delta check にかける。
+- **delta check**（`h0152-proposal-delta2`、loop round 5、`41f9a74`）: APPROVE（指摘なし）。PR #452 で develop に squash merge した（`da78e1c`）。
+- **実装**: PR #453（`feat/h0152-waiting-trials`）。
+  - 新しい module `lizyml/core/_tune_waiting.py` が、取る行・固定値の述語・拒否を持つ。
+  - 拒否は `Model.tune` の `admit_budget` の直前に置き、全ての書き込みより前に行う。
+  - 管理者の判断（#432 issuecomment-7252470425、実装レビュー round 1 の指摘への回答）: `fixed_params` の形は型で厳密に判定する。値はちょうど `dict`、key はちょうど `str` でなければ形の崩れた行とする（`OrderedDict` も、`str` の派生クラスの key も (a)）。対応方針 2 (a) の「`str` の key の `dict`」はこの意味に読む。両方のテストを足した。
+  - 実装レビュー round 1 の指摘への対応で、Proposal の文より細かく決めたこと（BLUEPRINT §11.5.3 に書いた）:
+    - `fixed_params` の探し方（実装レビュー round 2 の後の管理者の判断、#432 issuecomment-7254057093。round 1 の後の「ちょうど `str` でない key があれば形の崩れた行」を置き換える）: `fixed_params` は、system 属性の key のうち、ちょうど `str` のものの中からだけ探す。`str` の派生クラスの key は、素の `str` の値（`str.__str__`）が `"fixed_params"` のときだけ形の崩れた `fixed_params`（`names: ["fixed_params"]`）とし、それ以外の system 属性（別の名前の `str` の派生クラスの key、`str` でない key）は無視する。そのような属性だけを持つ行は、この走査では固定値の無い行で、固定値の判定は当たらない（テンプレートの行は拒否する）。全ての次元を sample するのは、Optuna 自身の参照も固定値を見つけないときに限る。探す間、key のメソッドは一つも走らせない（`in`・`system[...]`・`hash()` を使わない）。round 3 の後の管理者の判断（#432 issuecomment-7254701423）で、key は `dict.items` で順に見る（`OrderedDict` 自身の `items()` は key の `__hash__` を走らせる）。system 属性が `dict` でなければ形の崩れた行とする。delta check（loop round 4）の後の管理者の判断（#432 issuecomment-7254903378）で、この型は `__class__` を読む `isinstance` ではなく実際の型（`issubclass(type(system), dict)`）で判定する。実際の storage（in-memory・SQLite・journal）が WAITING の行に返す system 属性がちょうど `dict` で key がちょうど `str` であることを、テストで確かめた。JSON を通る storage ではこれらの形は出ない。
+    - 計画の順序（同じ判断）: `Model.tune` は、WAITING の行の `params` を読まない系譜を先に作り、それで round を計画する。試行を走らせる新しい round の計画では、smart の値の検査も WAITING の行の `params` を読まない。この計画では全ての WAITING の行を (b) か (a) が判定し、テンプレートの行は必ず拒否されるので、テンプレートの行（並べられない `int` と `str` の混ざった key のものを含む）が `inconsistent` や生の `ValueError`・`TypeError` に先取りされない。行を取らない計画（開いた round の続き、走る試行の無い round）では、計画の後で保存した行のとおりに系譜を分類し直してその判定で拒否し、smart の値の検査も全ての行を読む。両方の読み方が矛盾しないとき系譜は同じになる（試行の値を読むのは試行の検査だけで、ほかの欄は記録と試行の数から決まる）。行を取らない計画では、ほかの計画の拒否や警告がその判定より先に出ることがある。`estimate_tune_memory` と `read_study_lineage` は今のとおり全ての行を読む。
+    - 範囲の外とした挙動:
+      - 行を取らない計画と `estimate_tune_memory` で、記録した格子で読めない値のテンプレートが smart の値の検査で生の `ValueError` を、並べられない key のテンプレートが系譜の分類で生の `TypeError` を出すこと。どちらも H-0152 の前からの挙動である。
+      - Optuna の中で走る、key の悪意のある `__eq__`・`__hash__`（`study.trials` の deep copy、実行時の Optuna 自身の `fixed_params` の参照）。このような形は in-memory の storage にしか無く、H-0151 が `str` の派生クラスの名前を扱うのと同じ扱いである（#432 issuecomment-7254057093）。Optuna 自身の参照が、LizyML の走査が無視した `str` でない key（`UserString("fixed_params")` など）を `fixed_params` として見つけることも含む（#432 issuecomment-7254701423）。LizyML はこれらの object を `type()` の同一性だけで判定し、それより深い偽装（偽りの `type()` を見せる object、作り手が C の水準で差し替えた、ちょうど `dict` や `str` のメソッド）は扱わない（#432 issuecomment-7254903378）。LizyML の検査が key のメソッドを走らせないことだけを約束する。
+  - 操作の表（delta check（loop round 5、`h0152-impl-delta2`）の後の管理者の判断、#432 issuecomment-7255229559）: round 1 からの `if trial.params or trial.distributions` が、保存した mapping 自身の `__bool__`（`__len__`）を走らせていた（生の例外か、空と答える空でないテンプレートの素通り）。一つずつ直すのをやめ、拒否の経路（`refuse_waiting_trials`・`_is_waiting`・`_outside_names`・`_find_fixed_params`・`_inside`・`_same_choice`）と、行を取る計画の WAITING の行に対する `as_run`・`_Unrun`・`claim_waiting_trials` が、保存した行の object に行う操作を全て数え上げた。どの操作も次の 2 つの形のどちらかに限る。(a) 実際の型を `type()`（または `issubclass(type(x), T)`）で先に判定し、その型の基の操作（`dict.__len__`・`dict.items`・`str.__str__`・`str.__eq__` など）だけを使う。(b) Optuna が作った値を読む。型の判定に外れたものは、今の理由（`names: ["params"]`・`["fixed_params"]`、値なら名前）で拒否する。`plan` の欄（`kind`・`round_number`・`start_trial`・`effective`・`runs_optimize`）は LizyML が作ったもので、保存した行の object ではない。各行を `tests/test_tuning/test_h0152_waiting_refusals.py` のテストで確かめる（武装した後に自分のメソッドが走れば例外を出す派生クラスを使う。`DICT_METHODS` は `__bool__`・`__len__`・`__iter__`・`__eq__`・`__hash__`・`__getitem__`・`__contains__`・`keys`・`items`・`values`・`get`）。
+    1. `trial.params`・2. `trial.distributions`: `issubclass(type(x), dict)` と `dict.__len__(x) == 0` だけ（`_is_empty_dict`）。形 (a)。どちらかが空の `dict` でなければテンプレートの行（`["params"]`）。`dict` でないもの（`MappingProxyType`・`list`・`None`・`__class__` で `dict` を名乗る `UserDict`）は、空でもテンプレートの行とする。テスト: `test_a_template_field_is_judged_by_its_base_length`、`test_a_template_that_reports_empty_is_still_a_template`、`test_a_template_field_that_is_not_a_dict_is_a_template`、`OUTSIDE_CASES` の `template`・`template_unsortable_keys`。
+    3. `trial.system_attrs`: `issubclass(type(x), dict)` の後、`dict.items(x)` で順に見るだけ。形 (a)。外れれば `["fixed_params"]`。テスト: `test_system_attributes_of_a_hostile_subclass_are_read_by_base_operations`、`test_system_attributes_are_judged_by_their_actual_type`、`test_system_attributes_that_are_not_a_dict_are_malformed`、`test_the_scan_runs_neither_hash_nor_eq_of_a_key`。
+    4. system 属性の key: `type(key)` を見る。ちょうど `str` なら `str.__eq__(key, "fixed_params")`、`str` の派生クラスなら `str.__str__(key)` を `"fixed_params"` と比べる（等しければ `["fixed_params"]`）。それ以外の key には何もしない。形 (a)。テスト: `test_a_hostile_system_key_spelling_fixed_params_is_refused_unrun`、`test_the_scan_runs_no_method_of_a_key_beside_fixed_params`、`test_the_scan_runs_neither_hash_nor_eq_of_a_key`、`OUTSIDE_CASES` の `system_key_str_subclass`。
+    5. system 属性の値: `fixed_params` の値を `dict.items` の対から取り出すだけで、ほかの値には何もしない。
+    6. `fixed_params` の値: `type(x) is dict` の後、`dict.items(x)` だけ。形 (a)。外れれば `["fixed_params"]`。テスト: `test_a_fixed_params_value_of_a_dict_subclass_is_malformed_unrun`、`OUTSIDE_CASES` の `fixed_params_list`・`fixed_params_none`・`fixed_params_ordered_dict`。
+    7. 固定値の名前: `type(name) is str` を全ての名前に確かめてから、LizyML の `dims`（ちょうど `str` の key の `dict`）への `in` と `[...]`、`names` に入れて文の `', '.join` と context に使う。ちょうど `str` どうしなので `str` の hash と等価だけが走る。形 (a)。外れれば `["fixed_params"]`。テスト: `test_a_fixed_name_of_a_str_subclass_is_malformed_unrun`、`OUTSIDE_CASES` の `fixed_params_int_key`・`fixed_params_str_subclass_key`・`unknown_name`。
+    8. 固定値の値（数の次元、`_inside`）: `type(v)` を先に見る。int の次元はちょうど `int`、float の次元はちょうど `int` かちょうど `float`（`math.isfinite`）のときだけ境界と `<=` で比べる。境界は LizyML の `int` / `float`（config の検査、系譜の `decode_scalar`、`attach_bounds`、拡張の `expand_dims` の `int(...)`・`float(...)`）。形 (a)。外れれば名前。テスト: `test_a_fixed_value_of_a_subclass_is_outside_unrun`、`test_a_fixed_value_of_the_exact_type_is_admitted`、`OUTSIDE_CASES` の数の行。
+    9. 固定値の値（categorical、`_same_choice`）: `type(c) is type(v)`（同一性なので metaclass の `__eq__` は走らない）の後、同じ型のときだけ `math.isnan`（`float`）と `==`。選択肢は LizyML の空間のもので、ちょうど `None`・`bool`・`int`・`float`・`str`（`_validate_categorical_choices` と `decode_scalar` が型の同一性で判定し、既定の `objective` は `str`。拡張は categorical を変えない）なので、`==` はちょうどの組み込みどうしで走る。形 (a)。テスト: 行 8 と同じ、`OUTSIDE_CASES` の `cat_true_vs_1`・`cat_float_vs_int`、`test_a_categorical_value_of_the_same_type_is_claimed_and_run`。
+    10. 試行の object（属性 `state`・`number`・`params`・`distributions`・`system_attrs`・`datetime_start`・`datetime_complete` の読み）、11. `trial.number`（`int(...)`、並べ替えの key、`plan.start_trial` との `<`、取る行を決める `claim_waiting_trials` での前の round の開始 `last_start` との `<`（#432 issuecomment-7255772360）、`claimed` に入れての `sorted`、文の f-string と context）、12. `trial.state`（`.name` を読んで `== "WAITING"`）: 形 (b)。確かめ方: Optuna 5.0.0 の `study.trials` は storage の `get_all_trials(deepcopy=True)` で、SQLite と journal の storage は行を作り直す（ちょうど `FrozenTrial`、Optuna が割り当てた `int` の番号、`TrialState` の member、ちょうど `dict`。`FrozenTrial` の派生クラス、`TrialState` でない `state`、`dict` の派生クラスを `add_trial` に渡しても、読み出すと作り直されているか、書けずに拒否される）。in-memory の storage は、`enqueue_trial` と `add_trial(create_trial(...))` の行では同じだが、`add_trial` に渡した object を deep copy で残す。手で作った `FrozenTrial` の派生クラス（`number` の property を上書きすると、Optuna が割り当てた 1 でなく 0 を返す）と、`_validate` の比べ方を通る `TrialState` でない `state` が、`study.trials` にそのまま出る（実装の時に probe で測った）。この 2 つでは (b) が成り立たない。これらの読みは拒否の前に計画（`classify_study` と `_tuning_plan` の `t.state.name`・`t.number`）でも全ての行に走るので、この module の中だけでは閉じられない。**管理者の判断（#432 issuecomment-7255681950）: in-memory の storage に手で入れたこの 2 つの形は H-0152 の範囲の外とする。**閉じるには系譜の入口で判定する新しい理由が要り、別の Proposal になる。 テスト: `test_real_storages_build_the_trial_its_number_and_state`（3 つの storage と 2 つの作り方で、試行がちょうど `FrozenTrial`、番号がちょうど `int`、`state` が `TrialState.WAITING` の member であることを確かめる）。
+    13. `datetime_start`・`datetime_complete`: `as_run` が `_Unrun` に移すだけで、操作しない（系譜が時刻を読むのは COMPLETE と PRUNED の行だけ）。
+    - 51ea0c4 で落ちるテスト（16 件）: `test_a_template_field_is_judged_by_its_base_length` の `__bool__`・`__len__`（`params`・`distributions`、4 件）、`test_a_template_that_reports_empty_is_still_a_template`（2 件）、`test_a_template_field_that_is_not_a_dict_is_a_template`（10 件）。ほかの新しいテスト（60 件）は 51ea0c4 でも通り、すでに (a) か (b) だった行を固定する。
