@@ -1,6 +1,6 @@
 # #461 measurements: ints above 640 digits at the user entry points (develop 2bc3ff2)
 
-These measurements back the H-0153 Proposal. Every run below was made from the repository root on `2bc3ff23418fbdbd2964235e17f8c9bfb588831d`, with Python 3.12.3.
+These measurements back the H-0153 Proposal. `lizyml/` is as on develop `2bc3ff23418fbdbd2964235e17f8c9bfb588831d`; the replays ran on the branch heads (v3 on `c11ebfd`, v4 on `4a55032`, v5 on `14b6811`), all with Python 3.12.3 and run from the repository root.
 
 ## Entry-point probe
 
@@ -68,6 +68,8 @@ Controls (`control_tests_v3.py`, output `firing_control_v3.json`, 9 passed): a 1
 
 ## Replay v4 (exact built-in types)
 
+**Superseded by Replay v5 below for the H-0153 headline** (owner round-3 ruling, #461 issuecomment-7281479011: no `model_dump`, the config is walked through its raw fields). The v4 text stays as the record.
+
     bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v4 5400 env PYTHONPATH=docs/audits/2026-11-i461 .venv/bin/python -m pytest -q -m "" -p firing_plugin_v4 tests/
 
 `firing_plugin_v4.py` is v3 with the walk restricted to exact types. `bool` is never a hit; `int` is a hit iff `abs >= 10**640`; `dict` (key, then value), `list`, `tuple`, `set` and `frozenset` are entered through their own `__iter__`; every other type, every subclass included, is not entered. Objects met whose type is outside {int, bool, str, float, NoneType, dict, list, tuple, set, frozenset} are counted by type name as `opaque` (not a hit). Root `config` is `self._cfg.model_dump()` only when `type(self._cfg) is LizyMLConfig`, otherwise `config_not_exact` is recorded. The `_read_raw` wrapper is dropped. Output: `firing_v4.json`; `summarize_firing_v4.py` prints it.
@@ -80,6 +82,23 @@ Result: 2 failed (the two `test_h0150_tune_memory_resume.py` stacklevel tests), 
 - Opaque objects, all in `Model.tune` (none reached a hit): `storage` InMemoryStorage 32 and RDBStorage 6; `progress_callback` function 5 and builtin_function_or_method 9; `space` Decimal, Fraction, bytes, float64, generator, ndarray, range, mappingproxy 1 each and longdouble 2 (bool 3 is numpy `bool_`, whose `__name__` is `bool`); `config` Decimal, SerializationIterator, bytes, float32, int64, ndarray, range, str_ 1 each, float64 2, longdouble 2 (bool 4, also numpy `bool_`).
 
 Controls (`control_tests_v4.py`, `firing_control_v4.json`, 14 passed): an exact-dict `space` choice of 10**640, a negative 10**640 choice, a nested `frozenset`, `boundary_threshold=10**640`, a 10**640 `max_depth` through `estimate_tune_memory` and a 10**640 `study_name` on `restore_tuning` are hits. A 10**639 value and a negative 10**639 are misses, `True` is not a hit, `memory_budget_bytes=10**640` is excluded, an `int` subclass holding 10**640 is a miss (counted opaque), a `MappingProxyType` space holding it is a miss (counted opaque), and a `LizyMLConfig` subclass Model records `config_not_exact`.
+
+## Replay v5 (raw config fields)
+
+    bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v5 5400 env PYTHONPATH=docs/audits/2026-11-i461 .venv/bin/python -m pytest -q -m "" -p firing_plugin_v5 tests/
+
+`firing_plugin_v5.py` is v4 with two changes. First, root `config` is `self._cfg` itself (when `type(self._cfg) is LizyMLConfig`), with no `model_dump`: a class of `SCHEMA_TYPES` (the 24 `BaseModel` classes defined in `lizyml.config.schema`, matched by identity) is entered through `dict.items(object.__getattribute__(x, "__dict__"))`. Second, every type test is by identity against fixed tuples (no set membership, no `t.__name__`); opaque type names are read through `type.__dict__["__name__"]` with an `<unnamed>` fallback. Output: `firing_v5.json`; `summarize_firing_v5.py` prints it.
+
+Result: 2 failed (the two `test_h0150_tune_memory_resume.py` stacklevel tests), 24742 passed, 264 skipped; walk errors 0; `config_not_exact` 0.
+
+- `Model.tune`: 1862 calls in 1242 tests; 1 hit, root `config`, `test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid`.
+- `Model.estimate_tune_memory`: 88 calls in 82 tests; 0 hits.
+- `Model.restore_tuning`: 39 calls in 39 tests; 0 hits.
+- `space` was checked 320 times (318 in `Model.tune`, 2 in `estimate_tune_memory`); 0 hits.
+- Schema models entered: 22349 (`tune`), 1057 (`estimate_tune_memory`), 466 (`restore_tuning`).
+- Opaque objects: as in v4 (storage, progress_callback, numpy and stdlib scalars), plus `Fraction`, `NotAFloat` and `generator` under `config`.
+
+Controls (`control_tests_v5.py`, `firing_control_v5.json`, 18 passed): v4's 14, plus a raw `inner_valid = 10**640` set after construction (hit, no walk error), a hostile-metaclass object with raising `__hash__` and `__getattribute__` (miss, counted opaque, no walk error), a dict space with tuple key `(10**640,)` (hit), and a tuple key `(ReprRaises(),)` with a 10**640 value (hit, no walk error). Seven `Model.tune` controls hit in the run.
 
 ## Static scan
 

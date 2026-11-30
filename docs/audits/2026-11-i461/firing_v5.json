@@ -1,0 +1,181 @@
+{
+ "rule": "exact types by identity, schema models by __dict__, no model_dump",
+ "bound": "10**640",
+ "schema_types_count": 24,
+ "argument_names_seen": {
+  "Model.estimate_tune_memory": [
+   "boundary_threshold",
+   "expand_boundary",
+   "n_trials",
+   "resume",
+   "space",
+   "storage",
+   "study_name"
+  ],
+  "Model.restore_tuning": [
+   "storage",
+   "study_name"
+  ],
+  "Model.tune": [
+   "boundary_threshold",
+   "expand_boundary",
+   "n_trials",
+   "progress_callback",
+   "resume",
+   "space",
+   "storage",
+   "study_name"
+  ]
+ },
+ "methods": {
+  "Model.estimate_tune_memory": {
+   "calls": 88,
+   "distinct_tests": 82,
+   "roots": {
+    "boundary_threshold": {
+     "checked": 1,
+     "hits": 0
+    },
+    "config": {
+     "checked": 88,
+     "hits": 0
+    },
+    "expand_boundary": {
+     "checked": 5,
+     "hits": 0
+    },
+    "n_trials": {
+     "checked": 2,
+     "hits": 0
+    },
+    "resume": {
+     "checked": 20,
+     "hits": 0
+    },
+    "space": {
+     "checked": 2,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 20,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 19,
+     "hits": 0
+    }
+   },
+   "schema_models_entered": 1057,
+   "opaque_by_root_and_type": {},
+   "config_not_exact_by_type": {},
+   "walk_errors": {},
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.restore_tuning": {
+   "calls": 39,
+   "distinct_tests": 39,
+   "roots": {
+    "config": {
+     "checked": 39,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 39,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 39,
+     "hits": 0
+    }
+   },
+   "schema_models_entered": 466,
+   "opaque_by_root_and_type": {},
+   "config_not_exact_by_type": {},
+   "walk_errors": {},
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.tune": {
+   "calls": 1862,
+   "distinct_tests": 1242,
+   "roots": {
+    "boundary_threshold": {
+     "checked": 12,
+     "hits": 0
+    },
+    "config": {
+     "checked": 1862,
+     "hits": 1
+    },
+    "expand_boundary": {
+     "checked": 220,
+     "hits": 0
+    },
+    "n_trials": {
+     "checked": 219,
+     "hits": 0
+    },
+    "progress_callback": {
+     "checked": 15,
+     "hits": 0
+    },
+    "resume": {
+     "checked": 695,
+     "hits": 0
+    },
+    "space": {
+     "checked": 318,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 899,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 897,
+     "hits": 0
+    }
+   },
+   "schema_models_entered": 22349,
+   "opaque_by_root_and_type": {
+    "config:Decimal": 1,
+    "config:Fraction": 1,
+    "config:NotAFloat": 1,
+    "config:bool": 4,
+    "config:bytes": 1,
+    "config:float32": 1,
+    "config:float64": 2,
+    "config:generator": 1,
+    "config:int64": 1,
+    "config:longdouble": 2,
+    "config:ndarray": 1,
+    "config:range": 1,
+    "config:str_": 1,
+    "progress_callback:builtin_function_or_method": 9,
+    "progress_callback:function": 5,
+    "space:Decimal": 1,
+    "space:Fraction": 1,
+    "space:bool": 3,
+    "space:bytes": 1,
+    "space:float64": 1,
+    "space:generator": 1,
+    "space:longdouble": 2,
+    "space:mappingproxy": 1,
+    "space:ndarray": 1,
+    "space:range": 1,
+    "storage:InMemoryStorage": 32,
+    "storage:RDBStorage": 6
+   },
+   "config_not_exact_by_type": {},
+   "walk_errors": {},
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+   ]
+  }
+ },
+ "all_hit_tests": [
+  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+ ]
+}
