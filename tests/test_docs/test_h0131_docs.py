@@ -10,17 +10,19 @@ says H-0131 removed them (the H-0051 disposition still anchors them there).
 Each check has a negative control that puts old text back and shows the check
 fails.
 
-The documents are read by sentence, not by Markdown structure (owner ruling,
-#366 issuecomment-7258396281): every newline becomes a space and the text is
-split at ``。`` and at ``. ``, so neither wrapping nor a line prefix (``#``,
+The documents are read by sentence, not by Markdown structure (owner rulings,
+#366 issuecomment-7258396281 and -7265117316): every whitespace run, newlines
+and indentation included, is collapsed to one space, and the text is split at
+``。`` and at ``. ``, so neither wrapping, indentation nor a line prefix (``#``,
 ``-``, a number) can split a sentence away from the check. 「`. ` は前の文字が
 数字でないときだけ文の終わりとする（番号つきの list の印で文を分けないため）」:
 a ``1. `` that lands mid-sentence after the newline is joined stays inside
-the sentence. The removal
-exception is closed on purpose: a sentence may name the old registries only
-when it equals ``REMOVAL_SENTENCE`` exactly. Rewording that sentence in
-BLUEPRINT.md means updating ``REMOVAL_SENTENCE`` in the same change; that
-failure is the intended behaviour, not a defect of the check.
+the sentence. The removal exception is closed on purpose and applies only in
+BLUEPRINT.md: a sentence there may name the old registries only when it
+equals ``REMOVAL_SENTENCE`` exactly, and the same sentence in any other
+document is refused. Rewording that sentence in BLUEPRINT.md means updating
+``REMOVAL_SENTENCE`` in the same change; that failure is the intended
+behaviour, not a defect of the check.
 """
 
 from __future__ import annotations
@@ -43,6 +45,9 @@ _OLD_NAME = re.compile(
 #: ``。``, or ``. `` after a character that is not a digit (so ``1. `` does not
 #: end a sentence).
 _SENTENCE_END = re.compile(r"。|(?<![0-9])\. ")
+_WHITESPACE = re.compile(r"\s+")
+#: The only document whose removal sentence is exempt (-7265117316).
+_REMOVAL_DOCUMENT = "BLUEPRINT.md"
 
 
 def _read(name: str) -> str:
@@ -64,8 +69,8 @@ REMOVAL_SENTENCE = (
 
 
 def _sentences(text: str) -> list[str]:
-    """*text* with every newline made a space, split at ``。`` and ``. ``."""
-    joined = text.replace("\r\n", " ").replace("\n", " ")
+    """*text* with every whitespace run made one space, split at ``。`` and ``. ``."""
+    joined = _WHITESPACE.sub(" ", text)
     return [part.strip() for part in _SENTENCE_END.split(joined) if part.strip()]
 
 
@@ -81,7 +86,8 @@ def _stale_lines(name: str, text: str) -> list[str]:
     """Sentences of *text* that still describe the registries as they were."""
     stale: list[str] = []
     for sentence in _sentences(text):
-        if _OLD_NAME.search(sentence) and sentence != REMOVAL_SENTENCE:
+        exempt = name == _REMOVAL_DOCUMENT and sentence == REMOVAL_SENTENCE
+        if _OLD_NAME.search(sentence) and not exempt:
             stale.append(f"{name}: old registry name: {sentence[:160]}")
         if _is_deadline(sentence):
             stale.append(f"{name}: deadline sentence: {sentence[:160]}")
@@ -176,6 +182,38 @@ def test_control_a_deadline_split_by_a_line_prefix_is_caught(
         _assert_current(name, _read(name) + "\n\n" + text)
 
 
+#: Deadline sentences wrapped onto an indented line, one per branch of
+#: :func:`_is_deadline` that reads English (-7265117316).
+INDENTED_DEADLINES = {
+    "until_branch": "Concerns 3 and 4 are reviewed by hand until\n    H-0131 lands.\n",
+    "merged_branch": (
+        "Concerns 3 and 4 are reviewed by hand until the H-0131\n"
+        "    implementation is merged.\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(INDENTED_DEADLINES))
+@pytest.mark.parametrize("name", DOCUMENTS)
+def test_control_a_deadline_wrapped_onto_an_indented_line_is_caught(
+    name: str, case: str
+) -> None:
+    text = INDENTED_DEADLINES[case]
+    assert not any(_is_deadline(line) for line in text.splitlines()), case
+    with pytest.raises(AssertionError):
+        _assert_current(name, _read(name) + "\n\n" + text)
+
+
+@pytest.mark.parametrize("name", [d for d in DOCUMENTS if d != _REMOVAL_DOCUMENT])
+def test_control_the_removal_sentence_outside_blueprint_is_caught(name: str) -> None:
+    # The `。` ends the document's last text, so the copy is a sentence of its
+    # own and only the BLUEPRINT-only rule can refuse it.
+    text = _read(name) + "。\n\n" + REMOVAL_SENTENCE + "。\n"
+    assert REMOVAL_SENTENCE in _sentences(text)
+    with pytest.raises(AssertionError):
+        _assert_current(name, text)
+
+
 @pytest.mark.parametrize("name", DOCUMENTS)
 def test_control_an_old_name_beside_other_removal_words_is_caught(name: str) -> None:
     loose = (
@@ -186,17 +224,48 @@ def test_control_an_old_name_beside_other_removal_words_is_caught(name: str) -> 
         _assert_current(name, _read(name) + "\n\n" + loose + "\n")
 
 
+def _assert_removal_sentence(blueprint: str) -> None:
+    """§2.1 names the old registries in exactly one sentence, the removal sentence.
+
+    Read from the normalised sentences, not physical lines, so wrapping the
+    unchanged sentence passes (-7265117316).
+    """
+    section = _section(blueprint, "## 2.1 ", "## 2.2 ")
+    named = [s for s in _sentences(section) if _OLD_NAME.search(s)]
+    assert named == [REMOVAL_SENTENCE], named
+    assert "MetricRegistry" in named[0] and "CalibratorRegistry" in named[0]
+    assert "H-0131 で消した" in named[0]
+    assert _sentences(blueprint).count(REMOVAL_SENTENCE) == 1
+
+
 def test_the_removal_line_keeps_both_old_names_in_blueprint() -> None:
     """The H-0051 disposition anchors both names; only the removal line holds them."""
-    lines = [
-        line
-        for line in _section(_read("BLUEPRINT.md"), "## 2.1 ", "## 2.2 ").splitlines()
-        if _OLD_NAME.search(line)
-    ]
-    assert len(lines) == 1, lines
-    assert "MetricRegistry" in lines[0] and "CalibratorRegistry" in lines[0]
-    assert "H-0131 で消した" in lines[0]
-    assert _sentences(_read("BLUEPRINT.md")).count(REMOVAL_SENTENCE) == 1
+    _assert_removal_sentence(_read("BLUEPRINT.md"))
+
+
+_SHIPPED_TAIL = "（と `_Registry`）は H-0131 で消した。"
+_WRAPPED_TAIL = "（と `_Registry`）は\n      H-0131 で消した。"
+
+
+def test_the_removal_sentence_wrapped_but_unchanged_still_passes() -> None:
+    """A positive case: wrapping before ``H-0131`` keeps the same sentence."""
+    blueprint = _read("BLUEPRINT.md")
+    assert blueprint.count(_SHIPPED_TAIL) == 1
+    wrapped = blueprint.replace(_SHIPPED_TAIL, _WRAPPED_TAIL)
+    _assert_removal_sentence(wrapped)
+    _assert_current("BLUEPRINT.md", wrapped)
+
+
+def test_control_the_wrapped_removal_sentence_changed_is_caught() -> None:
+    blueprint = _read("BLUEPRINT.md")
+    assert blueprint.count(_SHIPPED_TAIL) == 1
+    changed = blueprint.replace(
+        _SHIPPED_TAIL, _WRAPPED_TAIL.replace("消した", "消す予定である")
+    )
+    with pytest.raises(AssertionError):
+        _assert_removal_sentence(changed)
+    with pytest.raises(AssertionError):
+        _assert_current("BLUEPRINT.md", changed)
 
 
 def test_blueprint_states_how_each_concern_is_held() -> None:
