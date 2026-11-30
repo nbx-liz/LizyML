@@ -372,9 +372,15 @@ def dim_signature(dim: SearchDim) -> str:
     any bounds take part.
 
     Raises:
-        LineageCodecError: The dim holds a value the codec cannot store.
+        LineageCodecError: The dim holds a value the codec cannot store,
+            including an ``int`` above Python's integer string digit limit,
+            which ``json.dumps`` cannot write (#458).
     """
-    return json.dumps(encode_dim(dim), sort_keys=True)
+    encoded = encode_dim(dim)
+    try:
+        return json.dumps(encoded, sort_keys=True)
+    except (TypeError, ValueError) as exc:
+        raise LineageCodecError(f"value is not strict JSON: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------
