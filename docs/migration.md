@@ -16,10 +16,16 @@ release from v0.5.0 onward.
 - Build metrics and calibrators through the public helpers, which are
   unchanged: `get_metric`, `get_metrics_for_task` and `get_calibrator`. The
   public concrete classes can still be imported and built directly.
-- An unregistered calibration method in a config that skipped validation
-  (a `LizyMLConfig` built with `model_construct`, or a built
-  `CalibrationConfig` placed in a dict) is now refused before training with
-  `CALIBRATION_NOT_SUPPORTED` instead of a raw `KeyError`.
+- When `calibration.params` is not empty and `calibration.method` names no
+  registered calibrator, the check before training (after it normalises the
+  params) now raises
+  `CALIBRATION_NOT_SUPPORTED` instead of a raw `KeyError`. A validated config
+  cannot reach this (`calibration.method` is limited to `platt`, `isotonic`
+  and `beta`). Only a config whose calibration was not validated can: a
+  built `LizyMLConfig` (including one made by `model_construct`, assignment
+  or `model_copy(update=...)`), or a built `CalibrationConfig` instance placed
+  in a Python dict. With empty `calibration.params` the check returns early,
+  and such a method is refused later, when calibration runs, as before.
 
 ### Unusable `training` choices are refused before the study (H-0151)
 
