@@ -50,6 +50,8 @@ The positive control is `control_tests.py`, with its output in `firing_control.j
 
 ## Replay v3: the proposed predicate at the proposed guard sites
 
+**Superseded by Replay v4 below for the H-0153 headline** (the owner ruling of #461 issuecomment-7280474475 narrowed the walk to exact built-in types). The v3 text stays as the record of the subclass-aware walk.
+
     bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v3 5400 env PYTHONPATH=docs/audits/2026-11-i461 .venv/bin/python -m pytest -q -m "" -p firing_plugin_v3 tests/
 
 `firing_plugin_v3.py` wraps only the entry of `Model.tune`, `Model.estimate_tune_memory` and `Model.restore_tuning`. At each call it checks every bound argument except `self`, `data` and `memory_budget_bytes`, plus `self._cfg.model_dump()` as root `config`. The walk is the proposed one: type-exact dispatch through `issubclass` and the base-class slots (`int.__abs__`, `dict.items`, `list`/`tuple`/`set`/`frozenset.__iter__`), an iterative stack and a visited set by id, with no `isinstance` and no `model_dump` inside it. A walk that raises would be recorded as `walk_error` (there were none). It also wraps `lizyml.config.loader._read_raw` to count path-source `load_config` calls and the `ValueError`s they raise. Output: `firing_v3.json`; `summarize_firing_v3.py` prints it.
@@ -63,6 +65,21 @@ Result: 2 failed, 24742 passed, 264 skipped. The 2 failures are the `test_h0150_
 - `load_config` with a path source: 13 calls in 12 tests; 0 raised `ValueError`.
 
 Controls (`control_tests_v3.py`, output `firing_control_v3.json`, 9 passed): a 10**640 `max_depth` through `estimate_tune_memory`, a 10**640 `boundary_threshold`, a 10**640 choice in `space`, a hostile `int` subclass with `__abs__ = None` holding 10**640, a negative 10**640 inside a nested `frozenset`, and a 10**640 `study_name` of `restore_tuning` are hits. A 10**639 `max_depth` and a 10**639 choice are misses, and `memory_budget_bytes=10**640` is not checked.
+
+## Replay v4 (exact built-in types)
+
+    bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v4 5400 env PYTHONPATH=docs/audits/2026-11-i461 .venv/bin/python -m pytest -q -m "" -p firing_plugin_v4 tests/
+
+`firing_plugin_v4.py` is v3 with the walk restricted to exact types. `bool` is never a hit; `int` is a hit iff `abs >= 10**640`; `dict` (key, then value), `list`, `tuple`, `set` and `frozenset` are entered through their own `__iter__`; every other type, every subclass included, is not entered. Objects met whose type is outside {int, bool, str, float, NoneType, dict, list, tuple, set, frozenset} are counted by type name as `opaque` (not a hit). Root `config` is `self._cfg.model_dump()` only when `type(self._cfg) is LizyMLConfig`, otherwise `config_not_exact` is recorded. The `_read_raw` wrapper is dropped. Output: `firing_v4.json`; `summarize_firing_v4.py` prints it.
+
+Result: 2 failed (the two `test_h0150_tune_memory_resume.py` stacklevel tests), 24742 passed, 264 skipped; walk errors 0; `config_not_exact` 0.
+
+- `Model.tune`: 1862 calls in 1242 tests; 1 hit, root `config`, `test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid`.
+- `Model.estimate_tune_memory`: 88 calls in 82 tests; 0 hits.
+- `Model.restore_tuning`: 39 calls in 39 tests; 0 hits.
+- Opaque objects, all in `Model.tune` (none reached a hit): `storage` InMemoryStorage 32 and RDBStorage 6; `progress_callback` function 5 and builtin_function_or_method 9; `space` Decimal, Fraction, bytes, float64, generator, ndarray, range, mappingproxy 1 each and longdouble 2 (bool 3 is numpy `bool_`, whose `__name__` is `bool`); `config` Decimal, SerializationIterator, bytes, float32, int64, ndarray, range, str_ 1 each, float64 2, longdouble 2 (bool 4, also numpy `bool_`).
+
+Controls (`control_tests_v4.py`, `firing_control_v4.json`, 14 passed): an exact-dict `space` choice of 10**640, a negative 10**640 choice, a nested `frozenset`, `boundary_threshold=10**640`, a 10**640 `max_depth` through `estimate_tune_memory` and a 10**640 `study_name` on `restore_tuning` are hits. A 10**639 value and a negative 10**639 are misses, `True` is not a hit, `memory_budget_bytes=10**640` is excluded, an `int` subclass holding 10**640 is a miss (counted opaque), a `MappingProxyType` space holding it is a miss (counted opaque), and a `LizyMLConfig` subclass Model records `config_not_exact`.
 
 ## Static scan
 
