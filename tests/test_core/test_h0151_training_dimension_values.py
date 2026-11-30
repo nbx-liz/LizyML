@@ -20,7 +20,7 @@ import optuna
 import pytest
 
 from lizyml import Model
-from lizyml.core import _tune_planning
+from lizyml.core import _tune_planning, _tuning_training_values
 from lizyml.core._tune_budget import value_text
 from lizyml.core._tuning_training_values import check_training_dimension_values
 from lizyml.core.exceptions import ErrorCode, LizyMLError
@@ -708,9 +708,17 @@ def test_a_str_subclass_name_is_not_handled_and_runs_no_method(name: str) -> Non
 
 @pytest.mark.parametrize("name", [ESR, VR])
 def test_the_refusal_names_the_dimension_by_the_constant(name: str) -> None:
-    dims = [CategoricalDim(name=name, choices=(None,), category="training")]
+    # An equal but distinct str, so returning the input would be caught: the
+    # refusal names the module's constant itself, in context and message.
+    given = "".join(list(name))
+    assert given == name and given is not name
+    constant = getattr(_tuning_training_values, "ESR" if name == ESR else "VR")
+    dims = [CategoricalDim(name=given, choices=(None,), category="training")]
     with pytest.raises(LizyMLError) as caught:
         check_training_dimension_values(dims, surface="s")
     assert type(caught.value.context["dim"]) is str
-    assert caught.value.context["dim"] == name
+    assert caught.value.context["dim"] is constant
     assert caught.value.context["rule"] == "none"
+    assert f"category: training dimension '{name}' has the choice None" in (
+        caught.value.user_message
+    )
