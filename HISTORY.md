@@ -18266,7 +18266,6 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
   - merge: PR #454 で develop に squash merge した（`afe3bfe`）。CI は lowest-direct を含めて緑だった。#366 は手で close した。
 - **リリース**: H-0151・H-0152 と一緒に v0.24.0 で出す（管理者の実行の計画 #423 issuecomment-7212982445）。
 
-
 ## H-0151: tune の受け付けで、試行が組み立てられない training の次元の選択肢を拒否する（#434）
 
 - **ステータス**: Accepted
