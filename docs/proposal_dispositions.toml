@@ -536,8 +536,8 @@ disposition = "specified"
 anchors = ["training/results.py", "metrics/registry.py", "BaseCalibrationResult"]
 
 [proposals."H-0131"]
-disposition = "pending"
-reason = "Proposed (#366): BLUEPRINT is updated by the implementation PR"
+disposition = "specified"
+anchors = ["check_schema", "metric_names", "calibrator_names", "validate_calibrator_params"]
 
 [proposals."H-0132"]
 disposition = "specified"
@@ -614,6 +614,14 @@ anchors = ["make_tpe_sampler", "multivariate=True", "constant_liar=True", "Exper
 [proposals."H-0150"]
 disposition = "specified"
 anchors = ["estimate_memory", "estimate_tune_memory", "memory_budget_bytes", "MemoryEstimateProvider", "TuneMemoryEstimate"]
+
+[proposals."H-0151"]
+disposition = "specified"
+anchors = ["check_round_space", "training_dimension_value", "plan.runs_optimize", "open_unit_interval"]
+
+[proposals."H-0152"]
+disposition = "specified"
+anchors = ["waiting_trial_unattributable", "waiting_trial_outside_round", "fixed_params", "start_trial"]
 
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.

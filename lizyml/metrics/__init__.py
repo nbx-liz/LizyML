@@ -1,6 +1,7 @@
 """LizyML metrics package.
 
-Import from here to ensure all metrics are registered into ``MetricRegistry``.
+The metrics are declared in the literal schema of ``lizyml.metrics.registry``
+(H-0131); ``get_metric`` and ``get_metrics_for_task`` build them by name.
 """
 
 from lizyml.metrics.base import BaseMetric

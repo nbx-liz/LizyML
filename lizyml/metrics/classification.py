@@ -20,7 +20,6 @@ from sklearn.metrics import (
 )
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import MetricRegistry
 from lizyml.metrics.base import BaseMetric
 
 
@@ -151,7 +150,6 @@ def _multiclass_ovr_macro(
     return float(np.mean(per_class))
 
 
-@MetricRegistry.register("logloss")
 class LogLoss(BaseMetric):
     """Binary cross-entropy (log loss)."""
 
@@ -177,7 +175,6 @@ class LogLoss(BaseMetric):
         return float(log_loss(y_true, y_pred))
 
 
-@MetricRegistry.register("auc")
 class AUC(BaseMetric):
     """Area Under the ROC Curve."""
 
@@ -213,7 +210,6 @@ class AUC(BaseMetric):
         return float(roc_auc_score(y_true, y_pred))
 
 
-@MetricRegistry.register("auc_pr")
 class AUCPR(BaseMetric):
     """Area Under the Precision-Recall Curve."""
 
@@ -245,7 +241,6 @@ class AUCPR(BaseMetric):
         return float(average_precision_score(y_true, y_pred))
 
 
-@MetricRegistry.register("f1")
 class F1(BaseMetric):
     """Binary F1 score (threshold = 0.5 for probabilities)."""
 
@@ -269,7 +264,6 @@ class F1(BaseMetric):
         return float(f1_score(y_true, pred, zero_division=0, average=average))
 
 
-@MetricRegistry.register("accuracy")
 class Accuracy(BaseMetric):
     """Classification accuracy."""
 
@@ -291,7 +285,6 @@ class Accuracy(BaseMetric):
         return float(accuracy_score(y_true, pred))
 
 
-@MetricRegistry.register("brier")
 class Brier(BaseMetric):
     """Brier Score (mean squared error for probabilities)."""
 
@@ -323,7 +316,6 @@ class Brier(BaseMetric):
         return float(brier_score_loss(y_true, y_pred))
 
 
-@MetricRegistry.register("ece")
 class ECE(BaseMetric):
     """Expected Calibration Error (equal-width bins, M=10)."""
 
@@ -359,7 +351,6 @@ class ECE(BaseMetric):
         return ece
 
 
-@MetricRegistry.register("precision_at_k")
 class PrecisionAtK(BaseMetric):
     """Precision at top-K percent of predicted probabilities.
 

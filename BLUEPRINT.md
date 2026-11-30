@@ -62,11 +62,19 @@
   - 具象型ディスパッチ: 具象の実装型か、カテゴリをまたぐ具象の結果型が何であるかで、処理を分けること。組み立てとは別の規則である。
   - 例外は二つだけ。
     - §2.2 の provider が、自分の factory で adapter と pipeline を組み、自分の adapter の具象型を扱うこと（LightGBM の provider の `params_summary`・`build_export_params` の `LGBMAdapter` の判定）。
-    - 各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`）が、宣言的な名前から登録された境界 IF の実装を選び、instance を作って IF として返すこと。呼ぶ側は helper に名前と引数を渡し、IF だけを受け取る。
-  - `core/registries.py`（Layer 0）は、登録を蓄える共有の仕組みである。Layer 0 にあることは、ほかの層に、registry から直接引いて型を作る権限も、登録を書き換える権限も与えない。Layer 1〜3 では、実装のモジュールが自分の型を登録し、helper だけが引く。新しい registry、登録と引く役割の変更、helper を迂回して引くことには、Proposal が要る。
+    - 各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`・`validate_calibrator_params`）が、宣言的な名前から登録された境界 IF の実装を選び、instance を作って IF として返すこと（`validate_calibrator_params` は instance を作らずにクラスの `validate_params` を呼び、何も返さない）。呼ぶ側は helper に名前と引数を渡し、IF だけを受け取る。
+  - `core/registries.py`（Layer 0）は、`check_schema` で schema を検査する仕組みである。registry の表は helper の中に閉じ、外から引く手も書く手も無い（H-0131）。
+    - 2 つの registry（指標、校正）は、それぞれの helper のモジュールの変数 `_SCHEMA` に、行 `(key, モジュール名, クラスの qualname)` の文字列の tuple を literal で書いて宣言する。指標の行の順は、知らない指標の名前の文の `Available:` の並びである。
+    - helper は import の時に 1 回、静的に import した実装のモジュールを渡して `check_schema` を呼ぶ。`check_schema` は、key の重複、カテゴリのパッケージの外のモジュール、helper が import していないモジュール、届かない qualname、別名、境界 IF の subclass でないクラスのどれかがあれば `RuntimeError` を出し、何も返さない。helper はそれから、行を関数の中の読み取り専用の表（`MappingProxyType`）にする。指標の `_TASK_METRICS`（task ごとの `frozenset`）の key の集合が schema の key と違うときも、import の時に `RuntimeError` になる。
+    - registry を引く helper の公開の関数は instance、名前の tuple（`metric_names`・`calibrator_names`、schema の順）、`None`（`validate_calibrator_params`）だけを返し、クラスを返さない（`parse_metric_entry`・`parse_metric_entries` は registry を引かず、名前と呼んだ側の kwargs を返す）。新しい 3 つの関数はパッケージ（`lizyml.metrics`・`lizyml.calibration`）から再公開しない。実装のモジュールは登録しない。
+    - 旧 `MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は H-0131 で消した。
+    - 新しい registry と、registry の役割の変更には、Proposal が要る。
   - Layer 1〜3 の使う側は、境界 IF、Protocol、目印のクラス（`BaseCalibrationResult`）を通して扱う。
   - 得られるのは、新しいアルゴリズムを選ぶ場所が Facade の中にまとまり、`model.py` を変えずに済むことである。Config の union と Facade の provider の選択は変わる（§2.2 の手順 2・3）。
-  - この規則は規範だが、テストでは確かめない。R0〜R5 が確かめるのは、静的な import の辺だけである。H-0131 の実装と、それに対応する architecture のテストが merge されるまで、次の 4 つはレビューだけで守る: (1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）、(2) 具象型ディスパッチ、(3) registry の helper を迂回して registry から引くこと、(4) 登録の書き換え（実装のモジュールが自分の型を登録することは許す）。Layer 1〜3 のモジュールを変える PR は、PR のテンプレートの確認項目で確かめる。
+  - 4 つの懸念の守り方（H-0131）: (1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）と (2) 具象型ディスパッチは、期限なしでレビューで守る（R0〜R5 が確かめるのは静的な import の辺だけである。Layer 1〜3 のモジュールを変える PR は、PR のテンプレートの確認項目で確かめる）。(3) registry の helper を迂回して registry から引くことと (4) 登録の書き換えは、2 つの registry について作りで閉じ、`tests/test_architecture/test_h0131_registry_seal.py` と `tests/test_architecture/test_h0131_helper_contract.py` が守る。
+    - テストが守る範囲: 出荷する 2 つの registry と、それらに関わる 5 つのモジュール（`core.registries`、2 つの helper、パッケージの `lizyml.metrics`・`lizyml.calibration`）と、helper の関数の普通の名前空間と返り値。
+    - 範囲の外（レビューで見る）: closure の cell や関数の `__globals__` を取り出すこと、モジュールを monkey-patch すること、手元の instance からクラスを得ること（`type(get_metric("rmse"))`）、既にある名前の下にラッパー（`functools.partial`、callable な object など）で引き手を隠すこと、実装のモジュールから具象クラスを直接 import すること（懸念 1）、公開の具象クラスから別のクラスの表を自分で作ること（新しい registry で、懸念 1）。
+    - 懸念 1・2 でレビューに残す書き方: 名前と値での選択（`cfg.name`、discriminator、クラスの名前の文字列、渡された factory の選び分け）、`type(obj)(...)`、計算した `getattr`、`eval`・`exec`、渡された object への reflection、実行時の monkey-patch。`codegen/generator.py` の `platt`・`beta` は、生成する文書の依存を名前で選ぶだけで、境界 IF の実装を選んでつなぐことではないので、組み立てに入らない。
 - カテゴリ間の**循環依存は禁止**する（カテゴリは `core/` の中はモジュールごと、ほかは最上位のパッケージごと）。
 
 同じ層の中で許す参照（H-0130）:
@@ -1000,6 +1008,8 @@ retain replacement for nonempty spaces when loaded, preserving re-fit behavior.
 
 **目的関数と指標の値の検査（H-0125、[#307](https://github.com/nbx-liz/LizyML/issues/307)、[#313](https://github.com/nbx-liz/LizyML/issues/313)）。** tune は、round の受け付けの検査（`check_round_space`。新しい study でも resume の round でも、study を作る・再接続して何かを書く前。H-0122 の INV-R4）で、試行が受け取る目的関数と指標の値を fit と同じ規則（`check_objective_compatible`、`resolve_user_metric`。LightGBM のどの綴りでも）で検査し、外れれば `CONFIG_INVALID` で拒否する（storage を渡しても study は作られない）: (a) 固定の層は `model.params` に round の固定パラメーター `fixed` を重ねた値（fit が merge した値を検査するのと同じ規則）から、round の `category: model` の次元が設定するパラメーターを除いたもの（その次元のサンプル値が試行ごとに上書きするので、層の値はどの booster にも届かない。merge の空間で既定の `objective` の次元が上書きする `model.params` の目的関数は拒否しない）。(b) round の実効空間の `category: model` の次元で正規名が `objective` / `metric` のものは、カテゴリの次元でなければ（`float` / `int`）それだけで拒否し（理由 `not_categorical`、context に `kind`。値は名前なので数の範囲から抽出した値は受理されない）、カテゴリの次元なら全ての選択肢を検査する（context に `surface`・`dim`・`key` `choices`・`value` と規則自身の context。binary の `cross_entropy_lambda` は `not_a_probability`）。config の空間、`tune(space=...)`、provider の既定の空間、resume の round の空間のどれから来た次元にも当たる。それまでは不正な値が各試行の adapter で `CONFIG_INVALID` になり、tuner が試行の失敗として記録していた（全試行なら `TUNING_FAILED`、一部の選択肢なら黙って落ちる）。保存した study の試行の値は検査しない（範囲外）。
 
+**training の次元の選択肢の検査（H-0151、[#434](https://github.com/nbx-liz/LizyML/issues/434)）。** 同じ受け付け（`check_round_space`。実装は `check_training_dimension_values`）は、計画が trial を走らせるとき（`plan.runs_optimize`。走る trial の無い round は検査しない）だけ、`category: training` の次元の categorical の選択肢のうち、trial の組み立てが使えないものを `CONFIG_INVALID`（`reason: "training_dimension_value"`）で拒否する（storage を渡しても study は作られず、resume では study の記録を変えない）。規則は選択肢の型ごとに閉じている: (a) 両方の次元で `None` を拒否する（`rule: "none"`）。(b) `early_stopping_rounds` は `str` を型で拒否し（`rule: "str"`。`int(str)` の結果が Python の整数の文字列の上限に依存するため。`"5"` も拒否する）、非有限の `float`（`nan`・`inf`・`-inf`）を拒否する（`rule: "not_finite"`）。`bool`・`int`・有限の `float` は受け付ける。(c) `validation_ratio` は組み立てと同じ `float(v)` を使い、例外になるもの（数でない `str`、巨大な `int`）と結果が開区間 (0, 1) の外のもの（`nan` を含む。`True` は 1.0）を拒否する（`rule: "open_unit_interval"`）。数の `str`（`"0.2"`）は受け付ける。(d) 選択肢の型が H-0095 の選択肢の型（`NoneType`・`bool`・`int`・`float`・`str`）のどれとも完全に一致しないもの（subclass、numpy の scalar、独自の object。provider の既定の空間は H-0095 の入口の検査を通らない）は、(a)〜(c) の演算を呼ぶ前に、両方の次元で拒否する（`rule: "unsupported_type"`）。型は `type()` と `is` だけで判定する。次元の名前は型が正確に `str` のときだけ比べる（管理者の判断 #434 issuecomment-7251155821。解析した空間は名前に正確な `str` を求めるので、`str` の subclass の名前を作れるのは provider だけで、この検査はそれを扱わない）。拒否の文と context には LizyML の定数の名前を書く。context は `surface`・`dim`・`reason`・`value`（拒否した最初の選択肢を、例外を出さない表記で）・`rule`。`estimate_tune_memory` も同じ計画を通るので、trial を走らせる round なら同じく拒否する。数の範囲（`int`・`float`）は検査しない（端の値を引くかは sampler による）。config の空間、`tune(space=...)`、provider の既定の空間、resume の round の実効空間のどれから来た次元にも当たる。受け付けた値は書き換えない。
+
 ### 探索次元
 
 | パラメーター | 型 | 範囲 | カテゴリ |
@@ -1174,7 +1184,7 @@ boundary_report: BoundaryReport | None  # この round の境界の分析（下�
 round: int  # どの round の試行か (1-indexed)。試行の番号と study の round の記録から決まる
 ```
 
-round k の試行は、round k の記録の「開始時の試行数」以上で、round k+1 の記録の「開始時の試行数」未満の番号を持つもの（最後の round は上限なし）。`failed` の round の試行も、その round の番号で `trials` に残る。
+round k の試行は、round k の記録の開始の番号（`start_trial`）以上で、round k+1 の記録の `start_trial` 未満の番号を持つもの（最後の round は上限なし。`start_trial` の決め方は §11.5.3「WAITING の試行と round の開始」）。`failed` の round の試行も、その round の番号で `trials` に残る。
 
 ### 刻みのある次元の試行の値（H-0124）
 
@@ -1316,8 +1326,8 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
 キーは `lizyml:` で始める。一緒に書くべきものは一つのキーの値にまとめ、書き込みの途中で落ちても読み手が判断できるようにする。
 
 - `lizyml:study`: study を作ったときに一度だけ書く。形式の版（`schema`。読めない版なら `CONFIG_INVALID`）、同一性の要約と要素ごとの要約、ライブラリの版、`space_mode`、`fixed`、study を作ったときの config の探索空間。
-- `lizyml:round:<k>`: round k の準備がすべて済んでから、試行を足す前に一度だけ書く。宣言の元の形（`space=`、無ければ「直前の宣言のまま」）と次元ごとの出どころ（利用者 / 既定）、宣言空間、実効空間、拡張と `BoundaryReport` の全体、解決した `expand_boundary`、予算（`n_trials`、`timeout`）、開始時の試行数と最良値、その round で増えた次元の経路。次元の記録は `step` を持つ（無ければ `null`。H-0124、形式の版は 1 のまま）。`step` の無い次元の記録は刻み無しと読み、知らないキーを持つ次元の記録（数の次元でもカテゴリの次元でも）は読めず、その study は `"inconsistent"`（下の表）。記録された次元が §11.1 の大きさの規則に外れるか、記録された `min_allowed` / `max_allowed` が有限の `float` でない（巨大な `int`、NaN、無限大）ときも、その記録は読めない（`lizyml:study` なら `"unreadable"`、round の記録なら `"inconsistent"`。H-0124 改訂 1）。resume と `restore_tuning` は計画（端の検出、試行の値の決定）より前にこれを拒否する。
-- `lizyml:round:<k>:end`: round を閉じたときに書く。終わり方（`completed` / `failed`）、終了時の最良値（COMPLETE の試行が無ければ空）、時刻。**その round の試行**（番号が round の開始時の試行数以上のもの）に COMPLETE が一つも無いまま round が終われば `failed` と書いたうえで `TUNING_FAILED` を送出する（Model の状態は変えない。H-0128 で「study に」から「その round に」に改めた: 前の round に COMPLETE があっても、試行が全て失敗した round は `completed` にならない）。`TUNING_FAILED` の context は `round`・`n_trials`・`status` に加えて `trial_states`（その round の試行の `{"trials", "FAIL", "PRUNED", "interrupted"}` の数。`interrupted` は再接続で RUNNING から FAIL にした数で、`FAIL` にも数える）と、この呼び出しの中で目的関数が出した例外があれば最初のものの `first_error`（型の名前と文。それぞれ 500 文字まで）を持つ。理由が必ず分かることは約束しない（例外を出さずに FAIL になった試行、別のプロセスの試行）。閉じた round は再開の対象にならず、次の `resume=True` は新しい round を始める。
+- `lizyml:round:<k>`: round k の準備がすべて済んでから、試行を足す前に一度だけ書く。宣言の元の形（`space=`、無ければ「直前の宣言のまま」）と次元ごとの出どころ（利用者 / 既定）、宣言空間、実効空間、拡張と `BoundaryReport` の全体、解決した `expand_boundary`、予算（`n_trials`、`timeout`）、開始の番号 `start_trial`（開始時の試行数。ただし試行を走らせる新しい round が末尾の WAITING の試行を取るときは、その最小の番号。H-0152）と最良値、その round で増えた次元の経路。次元の記録は `step` を持つ（無ければ `null`。H-0124、形式の版は 1 のまま）。`step` の無い次元の記録は刻み無しと読み、知らないキーを持つ次元の記録（数の次元でもカテゴリの次元でも）は読めず、その study は `"inconsistent"`（下の表）。記録された次元が §11.1 の大きさの規則に外れるか、記録された `min_allowed` / `max_allowed` が有限の `float` でない（巨大な `int`、NaN、無限大）ときも、その記録は読めない（`lizyml:study` なら `"unreadable"`、round の記録なら `"inconsistent"`。H-0124 改訂 1）。resume と `restore_tuning` は計画（端の検出、試行の値の決定）より前にこれを拒否する。
+- `lizyml:round:<k>:end`: round を閉じたときに書く。終わり方（`completed` / `failed`）、終了時の最良値（COMPLETE の試行が無ければ空）、時刻。**その round の試行**（番号が round の `start_trial` 以上のもの）に COMPLETE が一つも無いまま round が終われば `failed` と書いたうえで `TUNING_FAILED` を送出する（Model の状態は変えない。H-0128 で「study に」から「その round に」に改めた: 前の round に COMPLETE があっても、試行が全て失敗した round は `completed` にならない）。`TUNING_FAILED` の context は `round`・`n_trials`・`status` に加えて `trial_states`（その round の試行の `{"trials", "FAIL", "PRUNED", "interrupted"}` の数。`interrupted` は再接続で RUNNING から FAIL にした数で、`FAIL` にも数える）と、この呼び出しの中で目的関数が出した例外があれば最初のものの `first_error`（型の名前と文。それぞれ 500 文字まで）を持つ。理由が必ず分かることは約束しない（例外を出さずに FAIL になった試行、別のプロセスの試行）。閉じた round は再開の対象にならず、次の `resume=True` は新しい round を始める。
 - 書く順序: round の準備を決める → `lizyml:round:<k>` → 試行を足す → `lizyml:round:<k>:end`。試行の round は試行の番号で決まり、試行ごとの属性は置かない。
 
 ### study の状態（閉じた表）
@@ -1347,6 +1357,29 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
 - 引数: `n_trials`、`expand_boundary`、`space=` は、`None` 以外を渡したときだけ、その round の記録の解決した値と比べる。同じなら通し、違えば `CONFIG_INVALID`（「この round は記録の値で始まっている」）。`space=` は宣言空間に解決して次元の集合として比べるので、省略の書き方や dict の並びの違いは同じとみなす（`step` は比べる。`step` だけが違う拒否のメッセージでも二つの空間は `step` で違って見える。H-0124）。config の `tuning.optuna.params.n_trials` は使わず、記録と違えば警告を出す。終わった round のあとの新しい round では、これらの引数は自由に変えられる。
 - **成功の無い開いた round の差し替え（H-0128）**: 渡した `space=` が記録した宣言空間と違い、その round の試行に COMPLETE が一つも無い（試行が 0 件を含む）ときは、上の比べ合わせで拒否せず、その round を `failed` で閉じて、渡した `space=` で次の round を始める（新しい round として `n_trials` と `expand_boundary` も自由）。書く順序は、RUNNING の試行を FAIL にする → 開いた round の `:end` を `failed` で書く（`UserWarning` で知らせる。`TUNING_FAILED` は送出しない）→ 次の round の記録 → 試行 → 閉じる。どの段の間で落ちても、状態は `"open"`・`"failed"`・`"completed"` のどれかとして読める。COMPLETE のある round と違う `space=`、記録と違う `n_trials` / `expand_boundary` は、今のとおり `CONFIG_INVALID`。
 - 検査の順序: 照合と引数の比べ合わせを、RUNNING の試行を FAIL にすることを含むすべての書き込みより先に行う。拒否したときは、試行の状態も study の属性も変わらない。
+
+### WAITING の試行と round の開始（H-0152、[#432](https://github.com/nbx-liz/LizyML/issues/432)）
+
+`Model.tune` は WAITING の試行を作らない。WAITING の試行が保存した study に入るのは外からだけである（Optuna の公開の API での試行の予約、WAITING の行の `study.add_trial`、予約の引数を渡して試行が 1 つも始まらなかった公開の `Tuner.tune`）。Optuna の `optimize` は WAITING の行を先に取り出して走らせ、試行の round は番号で決まるので、round の開始 `start_trial` を次のように決める。
+
+- 開いた round を続けるときは、記録した `start_trial` のまま。
+- 新しい round（閉じた round の後と、H-0128 の差し替え）で、計画が試行を走らせるとき（`plan.runs_optimize`）: `L` を最後に記録した round の `start_trial` とする。試行の列の末尾で途切れずに続く WAITING の行（末尾の WAITING）のうち、番号が `L` 以上のものをその round が取り、`start_trial` は取る行の最小の番号になる。取る行が無ければ試行の数。走る試行の無い round は行を取らず、`start_trial` は試行の数。
+- 取った行は新しい round の範囲 [`start_trial`, ∞) に入り、前の round の範囲はその分だけ縮む（前の round の `RoundSummary.n_trials` が取った行の数だけ減る）。終わった試行（WAITING でないもの）は全て `start_trial` より小さい番号にあるので round を変えず、開始は `L` 以上なので減らない。`round_of`・round の `:end` と `trial_states`・進捗の `current_trial` は、全て同じ `start_trial` から数える。
+- 予算は正でも試行が 1 つも始まらない round（round の記録を書いた後、最初の試行の前に時間の上限が切れた場合など）は、取った行を WAITING のままその範囲に残して `failed` で閉じ、`TUNING_FAILED` の文と `trial_states` はその行を数える。直後に試行を走らせる round は、その行がまだ末尾の WAITING にあり (a) を通れば、同じ開始で取り直す（前の round の範囲は空になる。等しい開始は許される）。間に走る試行の無い round が記録されれば、その行は `L` より小さい番号になり、(b) で拒否される。
+- **書く前の拒否**: 計画が試行を走らせるとき、`Model.tune` は予算の検査（`admit_budget`）の前、study と round の記録への全ての書き込み（H-0128 の RUNNING を FAIL にする書き込みと、差し替えの `:end` を含む）より前に、次を `CONFIG_INVALID` で拒否する。2 つが重なるときは (b) を先に判定する。
+  - (b) `reason: "waiting_trial_unattributable"`: `start_trial` より小さい番号に WAITING の行がある（開いた round でも新しい round でも）。走れば番号の上で前の round のものになる。context は `trial`（番号）と `surface: "tuning.study"`。
+  - (a) `reason: "waiting_trial_outside_round"`: 新しい round が取る行に、次のどれかに当たるものがある。context は `trial`、`names`（当たった名前）、`surface: "tuning.study"`。
+    - `params` か `distributions` が空の `dict` でない（テンプレートの行。`names` は `["params"]`）。実際の型（`type()`）が `dict` かその派生クラスで、`dict.__len__` が 0 のときだけ空とする（#432 issuecomment-7255229559）。
+    - Optuna の system 属性 `fixed_params` の key があり、その値がちょうど `dict` で key がちょうど `str` のものでない（`None`、`OrderedDict`、`str` の派生クラスの key を含む。#432 issuecomment-7252470425）。`fixed_params` は、system 属性の key のうち、ちょうど `str` のものの中からだけ探す。`str` の派生クラスの key は、素の `str` の値（`str.__str__`）が `"fixed_params"` のときだけ、形の崩れた `fixed_params` とする。それ以外の system 属性（`str` の派生クラスの別の名前の key、`str` でない key）は無視する（#432 issuecomment-7254057093）。探す間、key のメソッドは一つも走らせない（`in`・`system[...]`・`hash()` を使わず、`dict.items` で key を順に見る。`OrderedDict` 自身の `items()` は key の `__hash__` を走らせるため。system 属性の実際の型（`__class__` ではなく `type()`）が `dict` かその派生クラスでなければ形の崩れた行とする。#432 issuecomment-7254701423、-7254903378）。どちらの形の崩れも `names` は `["fixed_params"]`。この走査が `fixed_params` を見つけなければ固定値の無い行で、固定値の判定は当たらない（テンプレートの行は上のとおり拒否する）。全ての次元を sample するのは、Optuna 自身の参照も固定値を見つけないときに限る（`str` でない key、例えば `UserString("fixed_params")` は無視するが、Optuna の参照はそれを `fixed_params` として見つけうる。これは下の範囲の外に入る）。
+    - `fixed_params` に round の実効空間に無い名前がある。
+    - 値がその次元の外にある。生の固定値を型で判定する。int の次元は `type(v) is int` で `low` 以上 `high` 以下。float の次元は `bool` でない `int`（大きさを問わず、`float` に変換せずに境界と比べる）か有限の `float` で `low` 以上 `high` 以下（log の次元の 0 以下は外）。categorical は、型が同じ（`type(c) is type(v)`）で値が等しいか両方が NaN の選択肢がある（`True` は `[1]` に、`3.0` は `[3]` に一致しない）。`step` の格子は判定せず、受け付けた値は sample した値と同じ suggest の経路を通る（格子に丸めた値で学習する）。
+  - 文と context は名前だけを持ち、固定値を文字にしない（Python の桁数の上限を超える `int` も例外にならない）。
+  - 操作の規則（#432 issuecomment-7255229559）: この拒否が保存した行の object に行う操作は全て、(a) 実際の型（`type()`）を先に判定し、その型の基の操作（`dict.__len__`・`dict.items`・`str.__str__` など）だけを使うか、(b) Optuna が作った値（試行、その `number` と `state`）を読むかのどちらかである。型の判定に外れたものは上の理由（`["params"]` か `["fixed_params"]`、値なら名前）で拒否する。操作ごとの表は HISTORY H-0152 の実装の記録にある。(b) は、Optuna の公開の API で予約した行か `create_trial` で作った行と、行を作り直す storage（SQLite・journal）で成り立つ。in-memory の storage の `add_trial` に手で作った `FrozenTrial` の派生クラスや `TrialState` でない `state` を渡した行は、この拒否の範囲の外である（HISTORY の表の行 10〜12、#432 issuecomment-7255681950）。これらの読みは H-0152 より前からある系譜と計画の読みで、閉じるには系譜の入口で判定する新しい理由が要り、別の Proposal になる。
+  - `estimate_tune_memory` は同じ計画を通るが、この拒否はしない（H-0150 のまま）。
+  - 計画の順序（#432 issuecomment-7254057093）: `Model.tune` は、WAITING の行の `params` を読まない系譜（WAITING の行は学習していない）を先に作り、それで round を計画する。試行を走らせる新しい round の計画では、smart の値の検査も WAITING の行の `params` を読まない。この計画では全ての WAITING の行が (b) か (a) で判定され、テンプレートの行は必ず拒否されるからである。そのため、前の round が宣言しなかった名前、記録した格子で読めない値、並べられない key（`int` と `str` が混ざったもの。in-memory の storage だけ）を持つテンプレートの行も、`inconsistent` や生の例外ではなく (a) か (b) になる。行を取らない計画（開いた round の続き、走る試行の無い round）では、計画の後で保存した行のとおりに系譜を分類し直し、その判定で拒否し、smart の値の検査も全ての行を読む（両方の読み方が矛盾しないとき、系譜は同じになる。試行の値を読むのは試行の検査だけで、ほかの欄は記録と試行の数から決まる）。そのため、ほかの計画の拒否や警告が先に出ることがある。`estimate_tune_memory` と `read_study_lineage` は今のとおり全ての行を読む。round が宣言しなかった名前のテンプレートなら、そのような study は `inconsistent` になる。行を取らない計画と `estimate_tune_memory` では、記録した格子で読めない値のテンプレートは smart の値の検査で生の `ValueError` を、並べられない key のテンプレートは系譜の分類で生の `TypeError` を出す（どちらも H-0152 の前からの挙動で、この変更の範囲の外）。
+  - 範囲の外（#432 issuecomment-7254057093）: Optuna の中で走る、key の悪意のある `__eq__` や `__hash__`（`study.trials` の deep copy、実行時の Optuna 自身の `fixed_params` の参照）は扱わない。Optuna 自身の参照が、LizyML の走査が無視した `str` でない key（`UserString("fixed_params")` など）を `fixed_params` として見つけることも扱わない（#432 issuecomment-7254701423）。このような形は in-memory の storage にしか無く、H-0151 が `str` の派生クラスの名前を扱うのと同じ扱いである。LizyML の検査が key のメソッドを走らせないことだけを約束する。LizyML はこれらの object を `type()` の同一性だけで判定し（H-0095・H-0151 と同じ規則）、それより深い偽装（偽りの `type()` を見せる object、作り手が C の水準で差し替えた、ちょうど `dict` や `str` のメソッド）は扱わない（#432 issuecomment-7254903378）。
+  - 続ける方法: (a) で名前が空間に無いか数値が範囲の外にあるだけなら、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、それで同じ study を resume できる（provider が拒む名前、有限の範囲に入らない値、記録した log の次元への 0 などでは、そのような `space=` は無い）。拒否は round を書かないので、拒否された呼び出しで初めて出た次元は記録されておらず、次の呼び出しでその種類・尺度・選択肢を変えられる（例えば `feature_fraction=0.5` を固定した行が新しい categorical の `[0.6, 0.8]` で拒否されたなら float の範囲 [0.5, 1.0] で、新しい log の次元 `lambda_l1` への 0 なら線形の範囲 [0, 1] で resume できる）。それ以外の (a) と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
+- 開いた round の、開始以上の番号の WAITING の行は、今のとおりその round の範囲で走る（(a) は判定しない）。
 
 ## 11.5.4 系譜を読む関数 `read_study_lineage`（H-0122）
 
@@ -1741,7 +1774,7 @@ unsaveable_feature_names() -> list[UnsaveableFeatureName]  # デフォルト [] 
 - **feval は LightGBM が渡す予測を再変換しない**（H-0105）。LightGBM 4 は組み込み objective の変換後の値を feval に渡す: binary は 1 次元の確率、multiclass / multiclassova は 2 次元 `(n, num_class)` の確率、regression は予測値。sigmoid / softmax をもう一度掛けると binary のラベル指標が定数になり確率指標が歪むので、掛けない。
 - feval は evaluator と同じ規則（`evaluation.evaluator._pred_for_metric`、§13.1）で metric に値を渡す: ラベル指標には binary で 0.5 閾値、multiclass で argmax、multiclass の `needs_simplex` 指標には行和で正規化した確率、それ以外は確率をそのまま。feval の指標は、学習曲線と `FitResult.metrics` で同じ名前が同じ意味になる（H-0105）。ただし `mase` は式が同じで scale を取る行が違う（§13.1、H-0132）。
 - 学習曲線（`FitResult.history` の `eval_history`）の native 指標は LightGBM の名前と定義で計算され、`FitResult.metrics` の同じ名前の指標と値が違うことがある。今そうなるのは `huber`（LightGBM の閾値は `alpha`）と `mape`（LightGBM は `|y-p| / max(1,|y|)` の比率）で、`plot_learning_curve` はその subplot の題に LightGBM の定義を添える（§13.3、H-0125、[#354](https://github.com/nbx-liz/LizyML/issues/354)）。
-  - 記録される名前は LightGBM の正規名（`mae` と書いても `l1`、`logloss` は `binary_logloss` / `multi_logloss` として記録される）。各 task の受理する native 指標の全てを記録し、`MetricRegistry` の同じ task の名前との共通部分を同じ予測で比べると、値が違うのは上の二つだけで、他の共通の名前は一致する（`tests/test_plots/test_learning_curve_definitions.py`）。
+  - 記録される名前は LightGBM の正規名（`mae` と書いても `l1`、`logloss` は `binary_logloss` / `multi_logloss` として記録される）。各 task の受理する native 指標の全てを記録し、`metrics/registry.py` の `_TASK_METRICS` の同じ task の名前との共通部分を同じ予測で比べると、値が違うのは上の二つだけで、他の共通の名前は一致する（`tests/test_plots/test_learning_curve_definitions.py`）。
 - multiclass の feval 入力が 2 次元 `(n, num_class)` でなければ reshape せず `EVALUATION_FAILED` を送出する（H-0105）。
 - native metric と feval metric の混在指定が可能（例: `["auc", "f1"]`）
 - feval-only 指定時も early stopping が正常に機能する
@@ -2258,7 +2291,7 @@ lizyml/
 ├── core/                           ── Layer 0: Foundation ──
 │   ├── exceptions.py               LizyMLError + ErrorCode
 │   ├── logging.py                  logger + run_id + output_dir
-│   ├── registries.py               MetricRegistry, CalibratorRegistry
+│   ├── registries.py               check_schema（registry の schema の起動時の検査、H-0131）
 │   ├── types/
 │   │   ├── fit_result.py           FitResult
 │   │   ├── predict_result.py       PredictionResult
@@ -2331,14 +2364,14 @@ lizyml/
 │
 ├── metrics/                        ── Layer 1: Metrics ──
 │   ├── base.py                     BaseMetric
-│   ├── registry.py                 MetricRegistry helpers + task validation
+│   ├── registry.py                 _SCHEMA + get_metric / get_metrics_for_task / metric_names + task validation
 │   ├── regression.py               RMSE, MAE, R2, RMSLE, MAPE, Huber
 │   └── classification.py           LogLoss, AUC, AUCPR, F1, Accuracy, Brier, ECE, PrecisionAtK
 │
 ├── calibration/                    ── Layer 1: Calibration ──
 │   ├── base.py                     BaseCalibratorAdapter + BaseCalibrationResult (marker, H-0130)
 │   ├── cross_fit.py                cross_fit_calibrate + CalibrationResult
-│   ├── registry.py                 get_calibrator
+│   ├── registry.py                 _SCHEMA + get_calibrator / calibrator_names / validate_calibrator_params
 │   ├── platt.py                    PlattCalibrator
 │   ├── isotonic.py                 IsotonicCalibrator
 │   └── beta.py                     BetaCalibrator

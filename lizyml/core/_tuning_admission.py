@@ -38,6 +38,7 @@ from lizyml.core._smart_combinations import (
     check_layers_over_smart_values,
 )
 from lizyml.core._tuning_space import SPACE_ARG
+from lizyml.core._tuning_training_values import check_training_dimension_values
 from lizyml.core._tuning_validation import (
     check_value_dimensions,
     validate_tuning_dimensions,
@@ -245,6 +246,9 @@ def check_round_space(
     check_smart_managed_layers(
         cfg, plan, provider, base_model_params, base_smart_params, surface=surface
     )
+    # H-0151: only a round that runs trials builds one from these choices.
+    if plan.runs_optimize:
+        check_training_dimension_values(space, surface=surface)
     # Resolved defaults can introduce training ownership even when Config
     # disables it. Check every native name the objective can send before
     # creating a study. Early-stopping ownership depends on presence of a

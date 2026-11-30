@@ -8,7 +8,6 @@ import numpy as np
 import numpy.typing as npt
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import MetricRegistry
 from lizyml.metrics.base import BaseMetric
 
 
@@ -30,7 +29,6 @@ def _validate_shapes(
         )
 
 
-@MetricRegistry.register("rmse")
 class RMSE(BaseMetric):
     """Root Mean Squared Error."""
 
@@ -51,7 +49,6 @@ class RMSE(BaseMetric):
         return float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
 
 
-@MetricRegistry.register("mae")
 class MAE(BaseMetric):
     """Mean Absolute Error."""
 
@@ -72,7 +69,6 @@ class MAE(BaseMetric):
         return float(np.mean(np.abs(y_true - y_pred)))
 
 
-@MetricRegistry.register("r2")
 class R2(BaseMetric):
     """Coefficient of Determination (R²)."""
 
@@ -97,7 +93,6 @@ class R2(BaseMetric):
         return 1.0 - ss_res / ss_tot
 
 
-@MetricRegistry.register("rmsle")
 class RMSLE(BaseMetric):
     """Root Mean Squared Logarithmic Error.
 
@@ -127,7 +122,6 @@ class RMSLE(BaseMetric):
         return float(np.sqrt(np.mean((np.log1p(y_true) - np.log1p(y_pred)) ** 2)))
 
 
-@MetricRegistry.register("mape")
 class MAPE(BaseMetric):
     """Mean Absolute Percentage Error.
 
@@ -158,7 +152,6 @@ class MAPE(BaseMetric):
         return float(np.mean(np.abs((y_true - y_pred) / y_true)) * 100)
 
 
-@MetricRegistry.register("huber")
 class HuberLoss(BaseMetric):
     """Huber Loss with configurable delta.
 
@@ -196,7 +189,6 @@ class HuberLoss(BaseMetric):
         return float(np.mean(loss))
 
 
-@MetricRegistry.register("smape")
 class SMAPE(BaseMetric):
     """Symmetric Mean Absolute Percentage Error (range [0, 200]).
 
@@ -236,7 +228,6 @@ class SMAPE(BaseMetric):
         return float(np.mean(terms) * 100.0)
 
 
-@MetricRegistry.register("wape")
 class WAPE(BaseMetric):
     """Weighted Absolute Percentage Error.
 
@@ -278,7 +269,6 @@ class WAPE(BaseMetric):
         return float(np.sum(np.abs(y_true - y_pred)) / denom * 100.0)
 
 
-@MetricRegistry.register("mase")
 class MASE(BaseMetric):
     """Mean Absolute Scaled Error (Hyndman & Koehler 2006; H-0132).
 

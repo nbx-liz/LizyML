@@ -187,18 +187,16 @@ def test_a_name_outside_the_closed_set_is_incomplete() -> None:
 
 
 def test_an_unevaluable_choice_is_recorded_and_the_rest_evaluated() -> None:
-    space = _space(
-        early_stopping_rounds={
-            "type": "categorical",
-            "choices": [None, 40],
-            "category": "training",
-        }
-    )
+    space = _space(n_estimators={"type": "categorical", "choices": [-1, 40]})
     est = _estimate(_cfg(space=space), _df("regression"))
     assert est.status == "incomplete"
-    assert est.failures and est.failures[0].startswith("TypeError")
-    assert "early_stopping_rounds" in est.unresolved
-    assert est.n_candidates >= 1 and est.envelope is not None  # 40 was evaluated
+    assert len(est.failures) == 1
+    assert (
+        "The memory estimate needs num_leaves and the number of rounds to be at "
+        "least 1" in est.failures[0]
+    )
+    assert est.unresolved == ("n_estimators",)
+    assert est.n_candidates == 1 and est.envelope is not None  # 40 was evaluated
 
 
 def test_a_round_count_below_one_is_unevaluable() -> None:

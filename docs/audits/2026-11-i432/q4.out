@@ -1,0 +1,28 @@
+[run-exclusive] i432-q4 starting; load was 0.44
+run-heavy: pgid=139 (stop with: kill -- -139)
+  [before] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.07})
+      (3, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.08})
+      (4, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.09})
+  [before] lineage=('completed', None, [(1, 'completed', 2, 2)]) round_start_trials={1: 0}
+  EXC LizyMLError ErrorCode.TUNING_FAILED [TUNING_FAILED] Round 2 ended with no completed trial (no trial ran (n_trials=1, timeout=None)). The study keeps the results of earlier rounds. Check the parameter ranges, then start round 3 with tune(resume=True, space=...).
+  warnings: []
+  [after resume #1] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'COMPLETE', {'num_leaves': 5, 'learning_rate': 0.07}, {'num_leaves': 5, 'learning_rate': 0.07})
+      (3, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.08})
+      (4, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.09})
+  [after resume #1] lineage=('failed', None, [(1, 'completed', 2, 3), (2, 'failed', 1, 0)]) round_start_trials={1: 0, 2: 5}
+  EXC LizyMLError ErrorCode.TUNING_FAILED [TUNING_FAILED] Round 3 ended with no completed trial (no trial ran (n_trials=1, timeout=None)). The study keeps the results of earlier rounds. Check the parameter ranges, then start round 4 with tune(resume=True, space=...).
+  warnings: []
+  [after resume #2] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'COMPLETE', {'num_leaves': 5, 'learning_rate': 0.07}, {'num_leaves': 5, 'learning_rate': 0.07})
+      (3, 'COMPLETE', {'num_leaves': 5, 'learning_rate': 0.08}, {'num_leaves': 5, 'learning_rate': 0.08})
+      (4, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.09})
+  [after resume #2] lineage=('failed', None, [(1, 'completed', 2, 4), (2, 'failed', 1, 0), (3, 'failed', 1, 0)]) round_start_trials={1: 0, 2: 5, 3: 5}
+[run-exclusive] i432-q4 finished in 1s, exit 0

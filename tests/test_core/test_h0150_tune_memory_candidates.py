@@ -190,6 +190,11 @@ def test_another_increasing_range_gets_no_extra_candidate(
     assert est.n_candidates == 1 and est.unresolved == ("num_leaves",)
 
 
+MEMORY_UNEVALUABLE = (
+    "The memory estimate needs num_leaves and the number of rounds to be at least 1"
+)
+
+
 class _NoExtraProvider(LGBMProvider):
     """A provider that supplies no extra candidate for any dimension."""
 
@@ -213,30 +218,21 @@ def test_the_extra_candidate_comes_from_the_provider(
 def test_each_failed_point_is_its_own_failure() -> None:
     """Two points that fail with the same exception are two entries."""
     space = _space(
-        early_stopping_rounds={
-            "type": "categorical",
-            "choices": [None],
-            "category": "training",
-        },
-        n_estimators={"type": "categorical", "choices": [3, 6]},
+        n_estimators={"type": "categorical", "choices": [-1]},
+        max_bin={"type": "categorical", "choices": [63, 255]},
     )
     est = _estimate(_cfg(space=space), _df("regression"))
     assert len(est.failures) == 2
-    assert all(f.startswith("TypeError") for f in est.failures)
+    assert all(MEMORY_UNEVALUABLE in f for f in est.failures)
     assert est.n_candidates == 0 and est.envelope is None
 
 
 def test_a_failing_single_choice_is_unresolved() -> None:
-    space = _space(
-        early_stopping_rounds={
-            "type": "categorical",
-            "choices": [None],
-            "category": "training",
-        }
-    )
+    space = _space(n_estimators={"type": "categorical", "choices": [-1]})
     est = _estimate(_cfg(space=space), _df("regression"))
     assert est.status == "incomplete" and len(est.failures) == 1
-    assert est.unresolved == ("early_stopping_rounds",)
+    assert MEMORY_UNEVALUABLE in est.failures[0]
+    assert est.unresolved == ("n_estimators",)
 
 
 # --- acceptance 2: the upper grid point --------------------------------------------

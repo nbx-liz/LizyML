@@ -1,0 +1,9 @@
+[run-exclusive] i432-q5b starting; load was 0.48
+run-heavy: pgid=181 (stop with: kill -- -181)
+  Tuner.tune n_trials=0 EXC LizyMLError ErrorCode.TUNING_FAILED [TUNING_FAILED] All tuning trials of this call failed (1 trial(s): 0 FAIL, 0 PRUNED). Check parameter ranges.
+  [after Tuner.tune(n_trials=0, enqueue_params)] trials(number,state,params,fixed)=
+      (0, 'COMPLETE', {'num_leaves': 6, 'learning_rate': 0.18009244905791136}, None)
+      (1, 'COMPLETE', {'num_leaves': 7, 'learning_rate': 0.13273074575195093}, None)
+      (2, 'WAITING', {}, {'num_leaves': 5, 'learning_rate': 0.1})
+  [after Tuner.tune(n_trials=0, enqueue_params)] lineage=('completed', None, [(1, 'completed', 2, 2)]) round_start_trials={1: 0}
+[run-exclusive] i432-q5b finished in 1s, exit 0

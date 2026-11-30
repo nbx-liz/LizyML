@@ -18,7 +18,6 @@ import numpy.typing as npt
 from lizyml.calibration.base import BaseCalibratorAdapter
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.param_domain import assert_plain_params
-from lizyml.core.registries import CalibratorRegistry
 
 _ISOTONIC_DEFAULTS: dict[str, Any] = {
     "objective": "binary",
@@ -63,7 +62,6 @@ _DEFAULT_SEED = 42
 _MIN_SAMPLES_FOR_EARLY_STOPPING = 20
 
 
-@CalibratorRegistry.register("isotonic")
 class IsotonicCalibrator(BaseCalibratorAdapter):
     """Isotonic calibration using LGBM Booster with monotone constraints.
 

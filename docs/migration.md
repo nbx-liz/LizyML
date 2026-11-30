@@ -5,6 +5,88 @@ release from v0.5.0 onward.
 
 ---
 
+## v0.24.0
+
+### `MetricRegistry` and `CalibratorRegistry` are removed (H-0131)
+
+- `from lizyml.core.registries import MetricRegistry` (or `CalibratorRegistry`,
+  `_Registry`) now raises `ImportError`. The two registries are sealed
+  schemas inside their helpers, so a metric or calibrator can no longer be
+  added or replaced from outside, and a built-in key cannot be overwritten.
+- Build metrics and calibrators through the public helpers, which are
+  unchanged: `get_metric`, `get_metrics_for_task` and `get_calibrator`. The
+  public concrete classes can still be imported and built directly.
+- When `calibration.params` is not empty and `calibration.method` names no
+  registered calibrator, the check before training (after it normalises the
+  params) now raises
+  `CALIBRATION_NOT_SUPPORTED` instead of a raw `KeyError`. A validated config
+  cannot reach this (`calibration.method` is limited to `platt`, `isotonic`
+  and `beta`). Only a config whose calibration was not validated can: a
+  built `LizyMLConfig` (including one made by `model_construct`, assignment
+  or `model_copy(update=...)`), or a built `CalibrationConfig` instance placed
+  in a Python dict. With empty `calibration.params` the check returns early,
+  and such a method is refused later, when calibration runs, as before.
+
+### Unusable `training` choices are refused before the study (H-0151)
+
+- `tune` (and `estimate_tune_memory`) now raises `CONFIG_INVALID`
+  (`reason: "training_dimension_value"`) when a round that runs trials has a
+  categorical `early_stopping_rounds` choice that is `None`, a `str` or a
+  non-finite `float`, or a categorical `validation_ratio` choice that is `None`,
+  whose `float()` raises (a non-numeric `str` such as `"x"`, an `int` too large
+  for a float such as `10**400`), or that falls outside (0, 1) once converted
+  with `float()`. A choice of either dimension whose type is not exactly
+  `None`, `bool`, `int`, `float` or `str` (a subclass or a numpy scalar, which
+  only a provider's default space can carry) is refused too
+  (`rule: "unsupported_type"`). Fix the choice list.
+- `early_stopping_rounds: ["5"]` trained before and is refused now; write `5`.
+  Numeric strings for `validation_ratio` (`"0.2"`) are still accepted.
+- A resume is refused too when it would run trials from a stored round whose
+  effective space still holds such a choice: continuing that open round, or
+  starting a next round that inherits its space. This release adds no way to
+  run such a round with its recorded choices. The study can be kept only
+  through a `space=` with `space_mode: replace` whose resolved space no longer
+  holds the dimension: after a closed round as the next round's space, or, for
+  an open round with no COMPLETE trial, as its H-0128 replacement. Under the
+  default `space_mode: merge`, omitting the dimension brings back the
+  provider's numeric default, which an open round's replacement refuses as a
+  change of kind. To keep the dimension with other choices, start a new study.
+- Numeric ranges and rounds that run no trial are unchanged.
+
+### WAITING trials after a closed round count for the round that runs them (H-0152)
+
+No action is needed when a study has no WAITING trial: `Model.tune` creates
+none, and LizyStudio adds none. A WAITING trial reaches a stored study only
+through `study.enqueue_trial`, `study.add_trial` with a WAITING row, or a public
+`Tuner.tune(enqueue_params=...)` that started no trial.
+
+- A new round that runs trials now starts at the trailing WAITING trials
+  numbered at or above the last round's start, and they belong to it.
+  Resumes that used to end `failed` ("no trial ran") or make the lineage
+  `inconsistent` now succeed. The previous round's `RoundSummary.n_trials`
+  drops by the claimed rows.
+- `tune` now refuses, before it writes anything, with `CONFIG_INVALID`:
+  - `reason: "waiting_trial_unattributable"`: a WAITING trial numbered below
+    the round's start (for example a study an earlier release attributed
+    wrongly, or a WAITING row followed by a finished one). Start a new study:
+    Optuna has no public API to delete a WAITING trial.
+  - `reason: "waiting_trial_outside_round"`: a claimed WAITING trial that is a
+    template (`params` or `distributions` set), whose `fixed_params` is
+    malformed, or whose fixed values have a name outside the round's space or
+    a value outside its dimension by exact type (`True` does not match `[1]`,
+    `3.0` does not match `[3]`, a float on an int dimension is outside). A
+    template is refused this way even when the previous round never declared
+    its name or cannot read its value. When the only problem is an unknown
+    name or an out-of-range number, resume with a `space=` that accepts every
+    fixed name and value. A dimension first declared by the refused call was
+    not recorded (the refusal writes no round), so the retry may also change
+    its kind, scale or choices: a row fixing `feature_fraction=0.5` refused
+    against a new categorical `[0.6, 0.8]` can resume with a float range
+    `[0.5, 1.0]`, and a `lambda_l1` of `0` refused on a new log dimension can
+    resume with a linear range `[0, 1]`. Otherwise start a new study.
+
+---
+
 ## v0.23.0
 
 No action is needed for ordinary use. Every change is additive, or it fixes a

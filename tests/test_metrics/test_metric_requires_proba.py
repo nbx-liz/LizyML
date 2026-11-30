@@ -21,16 +21,21 @@ import pytest
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.model import Model
-from lizyml.core.registries import MetricRegistry
 from lizyml.metrics import get_metric
+from lizyml.metrics import registry as metric_registry
 from tests._helpers import make_config
+from tests._registry_schema import METRIC_HELPER, assert_iterates_schema
 from tests._train_spy import record_lightgbm_calls
 
-_PROBA_METRICS = sorted(
-    n
-    for n in MetricRegistry.keys()  # noqa: SIM118 -- a registry class, not a dict
-    if get_metric(n).needs_proba
-)
+
+def _iterated_metrics() -> tuple[str, ...]:
+    """Every registered metric, through the public names (H-0131 acceptance 7)."""
+    names: tuple[str, ...] = metric_registry.metric_names()
+    assert_iterates_schema(names, METRIC_HELPER, 17)
+    return names
+
+
+_PROBA_METRICS = sorted(n for n in _iterated_metrics() if get_metric(n).needs_proba)
 
 _Y_BIN = np.array([0, 1, 0, 1, 1, 0, 1, 0])
 _P_BIN = np.array([0.1, 0.8, 0.3, 0.6, 0.9, 0.2, 0.7, 0.4])
@@ -47,6 +52,19 @@ _BAD: dict[str, tuple[Any, Any]] = {
     "not_numeric": (_Y_BIN, np.array(["a"] * len(_Y_BIN), dtype=object)),
     "1d_for_three_classes": (_Y_MC, np.array([0.1, 0.5, 0.9, 0.2, 0.6, 0.8])),
 }
+
+
+def test_the_population_iterates_every_registered_metric() -> None:
+    _iterated_metrics()
+
+
+def test_control_a_population_missing_a_metric_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    every = metric_registry.metric_names()
+    monkeypatch.setattr(metric_registry, "metric_names", lambda: every[1:])
+    with pytest.raises(AssertionError):
+        _iterated_metrics()
 
 
 def test_the_population_is_every_needs_proba_metric() -> None:

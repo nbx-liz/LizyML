@@ -1,0 +1,626 @@
+{
+ "versions": {
+  "lightgbm": "4.7.0",
+  "optuna": "5.0.0",
+  "python": "3.12.3"
+ },
+ "n_trials": 4,
+ "choices": {
+  "early_stopping_rounds=None": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Optuna study failed: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'",
+    "first_error": "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"
+   },
+   "classification": "aborts",
+   "admitted": true
+  },
+  "early_stopping_rounds=True": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "True"
+   ]
+  },
+  "early_stopping_rounds=False": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "False"
+   ]
+  },
+  "early_stopping_rounds=0": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0"
+   ]
+  },
+  "early_stopping_rounds=-1": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "-1"
+   ]
+  },
+  "early_stopping_rounds=1": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "1"
+   ]
+  },
+  "early_stopping_rounds=5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "5"
+   ]
+  },
+  "early_stopping_rounds=5.0": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "5.0"
+   ]
+  },
+  "early_stopping_rounds=5.5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "5.5"
+   ]
+  },
+  "early_stopping_rounds=0.5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.5"
+   ]
+  },
+  "early_stopping_rounds='5'": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "'5'"
+   ]
+  },
+  "early_stopping_rounds=nan": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: cannot convert float NaN to integer. Check the parameter ranges, then start round 2 with ",
+    "first_error": "ValueError: cannot convert float NaN to integer"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "early_stopping_rounds=inf": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Optuna study failed: cannot convert float infinity to integer",
+    "first_error": "OverflowError: cannot convert float infinity to integer"
+   },
+   "classification": "aborts",
+   "admitted": true
+  },
+  "validation_ratio=None": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Optuna study failed: float() argument must be a string or a real number, not 'NoneType'",
+    "first_error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+   },
+   "classification": "aborts",
+   "admitted": true
+  },
+  "validation_ratio=True": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=0": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 0.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 0.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=0.0": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 0.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 0.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=1": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=1.0": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=1e-09": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "1e-09"
+   ]
+  },
+  "validation_ratio=0.05": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.05"
+   ]
+  },
+  "validation_ratio=0.5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.5"
+   ]
+  },
+  "validation_ratio=0.6": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.6"
+   ]
+  },
+  "validation_ratio=0.99": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: Inner validation would consume all 40 sample(s) (n_valid=40, ratio=0.99). Increase traini",
+    "first_error": "ValueError: Inner validation would consume all 40 sample(s) (n_valid=40, ratio=0.99). Increase training data or decrease validation_ratio."
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=-0.1": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got -0.1. Check the parameter ranges, then start round 2 with tu",
+    "first_error": "ValueError: ratio must be in (0, 1), got -0.1"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio='0.2'": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "'0.2'"
+   ]
+  },
+  "validation_ratio=nan": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got nan. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got nan"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "validation_ratio=inf": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got inf. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got inf"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  }
+ },
+ "ranges": {
+  "early_stopping_rounds int 0..5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "3",
+    "5"
+   ]
+  },
+  "early_stopping_rounds int -3..5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "1",
+    "2",
+    "5"
+   ]
+  },
+  "early_stopping_rounds int 1..5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "3",
+    "4",
+    "5"
+   ]
+  },
+  "early_stopping_rounds float 0.5..5.0": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "2.88002713888807",
+    "3.2124351923223973",
+    "3.4065235087999524",
+    "4.836482422254631"
+   ]
+  },
+  "early_stopping_rounds float 1.0..5.0": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "3.115579679011618",
+    "3.4110535042865755",
+    "3.5835764522666245",
+    "4.854651042004117"
+   ]
+  },
+  "early_stopping_rounds int log 1..100": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "12",
+    "15",
+    "8",
+    "83"
+   ]
+  },
+  "validation_ratio float 0.0..0.3": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.15866847592587133",
+    "0.18082901282149316",
+    "0.19376823391999684",
+    "0.2890988281503088"
+   ]
+  },
+  "validation_ratio float 0.1..1.0": {
+   "tune_raised": null,
+   "classification": "trial_fail",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 3,
+    "FAIL": 1
+   },
+   "drawn": [
+    "0.5760054277776141",
+    "0.6424870384644795",
+    "0.6813047017599905",
+    "0.9672964844509263"
+   ],
+   "first_fail": "event='trial.failed' trial=2 state=FAIL reason=LightGBMError: Check failed: (num_data) > (0) at /LightGBM/lightgbm-python/src/io/dataset.cpp, line 44 .\n"
+  },
+  "validation_ratio float 0.1..0.3": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.2057789839505809",
+    "0.22055267521432875",
+    "0.22917882261333122",
+    "0.2927325521002059"
+   ]
+  },
+  "validation_ratio float log 0.01..0.5": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.0791729093402154",
+    "0.10570046446158274",
+    "0.12512806369135343",
+    "0.4337446433452351"
+   ]
+  },
+  "validation_ratio float 0.0..0.3 step 0.1": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.2",
+    "0.3"
+   ]
+  }
+ },
+ "inner_valid": {
+  "default:validation_ratio=0.0": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 0.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 0.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "default:validation_ratio=1.0": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "default:validation_ratio=0.6": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.6"
+   ]
+  },
+  "default:validation_ratio=0.99": {
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: Inner validation would consume all 40 sample(s) (n_valid=40, ratio=0.99). Increase traini",
+    "first_error": "ValueError: Inner validation would consume all 40 sample(s) (n_valid=40, ratio=0.99). Increase training data or decrease validation_ratio."
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "default:validation_ratio=0.05": {
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.05"
+   ]
+  },
+  "group:validation_ratio=0.0": {
+   "inner_valid_class": "unavailable: ValueError: ratio must be in (0, 1), got 0.0",
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 0.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 0.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "group:validation_ratio=1.0": {
+   "inner_valid_class": "unavailable: ValueError: ratio must be in (0, 1), got 1.0",
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "group:validation_ratio=0.6": {
+   "inner_valid_class": "GroupHoldoutInnerValid",
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.6"
+   ]
+  },
+  "group:validation_ratio=0.99": {
+   "inner_valid_class": "GroupHoldoutInnerValid",
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.99"
+   ]
+  },
+  "group:validation_ratio=0.05": {
+   "inner_valid_class": "GroupHoldoutInnerValid",
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.05"
+   ]
+  },
+  "time:validation_ratio=0.0": {
+   "inner_valid_class": "unavailable: ValueError: ratio must be in (0, 1), got 0.0",
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 0.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 0.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "time:validation_ratio=1.0": {
+   "inner_valid_class": "unavailable: ValueError: ratio must be in (0, 1), got 1.0",
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: ValueError: ratio must be in (0, 1), got 1.0. Check the parameter ranges, then start round 2 with tun",
+    "first_error": "ValueError: ratio must be in (0, 1), got 1.0"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "time:validation_ratio=0.6": {
+   "inner_valid_class": "TimeHoldoutInnerValid",
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.6"
+   ]
+  },
+  "time:validation_ratio=0.99": {
+   "inner_valid_class": "TimeHoldoutInnerValid",
+   "tune_raised": {
+    "type": "LizyMLError",
+    "code": "ErrorCode.TUNING_FAILED",
+    "message": "[TUNING_FAILED] Round 1 ended with no completed trial (4 trial(s): 4 FAIL, 0 PRUNED). First error: LightGBMError: Check failed: (num_data) > (0) at /LightGBM/lightgbm-python/src/io/dataset.cpp, line 4",
+    "first_error": "LightGBMError: Check failed: (num_data) > (0) at /LightGBM/lightgbm-python/src/io/dataset.cpp, line 44 .\n"
+   },
+   "classification": "round_failed",
+   "admitted": true
+  },
+  "time:validation_ratio=0.05": {
+   "inner_valid_class": "TimeHoldoutInnerValid",
+   "tune_raised": null,
+   "classification": "trains",
+   "admitted": true,
+   "states": {
+    "COMPLETE": 4
+   },
+   "drawn": [
+    "0.05"
+   ]
+  }
+ }
+}

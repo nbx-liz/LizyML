@@ -1,0 +1,82 @@
+[run-exclusive] waiting: 'h151full2 (pid 3, since 2026-11-29T10:23:32+09:00)' holds the lock
+[run-exclusive] i432-pc3 starting; load was 3.18
+run-heavy: pgid=14 (stop with: kill -- -14)
+== q1a one trailing WAITING  (expect: claimed, S=2, no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+== q4 initial (#2-#4 WAITING)  (expect: S=2, no refusal)
+    kind=new L=0 S=2 today_start=5 waiting=[2, 3, 4] claimed=[2, 3, 4] runs_optimize=True
+    verdict=no refusal 
+== q4 final damaged (starts [0,5,5], #4 WAITING)  (expect: (b))
+    (resume raised LizyMLError)
+    (resume raised LizyMLError)
+    kind=new L=5 S=5 today_start=5 waiting=[4] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== interrupted O (round 2 start 3, #2 WAITING)  (expect: (b) on resume)
+    kind=open L=3 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== WAITING then COMPLETE via add_trial  (expect: (b))
+    kind=new L=0 S=4 today_start=4 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== WAITING template with params/distributions  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 has params/distributions
+== fixed num_leaves=50 out of range  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 num_leaves (int)
+== fixed learning_rate=0.9 out of range  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (float)
+== fixed unknown name zzz  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 zzz (int)
+== categorical True vs choices [3]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth (bool)
+== categorical 3 vs choices [3] (negative control)  (expect: no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+== fixed_params malformed (list)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== zero-budget new round with trailing WAITING  (expect: no claim, S=3, no refusal)
+    kind=new L=0 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=False
+    verdict=no refusal 
+== optimizing resume after a zero-budget round  (expect: (b))
+    (resume raised LizyMLError)
+    kind=new L=3 S=3 today_start=3 waiting=[2] claimed=[] runs_optimize=True
+    verdict=b_unattributable 
+== precedence: WAITING below S plus an (a) row in the trailing block  (expect: (b))
+    kind=new L=0 S=4 today_start=5 waiting=[2, 4] claimed=[4] runs_optimize=True
+    verdict=b_unattributable 
+== fixed learning_rate=10**400  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (int)
+== fixed_params explicit null  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== categorical True vs choices [1]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth (bool)
+== categorical 3.0 vs choices [3]  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 max_depth (float)
+== categorical NaN vs choices [NaN] (negative control)  (expect: no refusal)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=no refusal 
+== fixed num_leaves=5.0 (float on an int dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 num_leaves (float)
+== fixed learning_rate=True (bool on a numeric dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (bool)
+== fixed learning_rate=0 (zero on a log dimension)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (int)
+== fixed_params with a non-str key (in memory)  (expect: (a))
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 malformed fixed_params
+== fixed learning_rate=10**5000 (in memory, above the digit limit)  (expect: (a), no exception)
+    kind=new L=0 S=2 today_start=3 waiting=[2] claimed=[2] runs_optimize=True
+    verdict=a_outside #2 learning_rate (int)
+[run-exclusive] i432-pc3 finished in 7s, exit 0

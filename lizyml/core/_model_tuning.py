@@ -41,6 +41,7 @@ from lizyml.core._tune_support import (
     _trial_errors,
     components_builder,
 )
+from lizyml.core._tune_waiting import refuse_waiting_trials
 from lizyml.core._tuning_admission import (
     validate_tune_args,
 )
@@ -158,6 +159,7 @@ class ModelTuningMixin:
             storage: str | BaseStorage | None,
             study_name: str | None,
             space: Mapping[str, Any] | None,
+            waiting_judged_after: bool = False,
         ) -> TunePlan: ...
 
         def _build_train_components(
@@ -271,7 +273,11 @@ class ModelTuningMixin:
                 holds a COMPLETE trial. An open round with no COMPLETE
                 trial is instead closed ``failed`` (``UserWarning``) and a
                 new round starts with the given space, ``n_trials`` and
-                ``expand_boundary`` (H-0128).
+                ``expand_boundary`` (H-0128). A round that runs trials is
+                refused for a WAITING trial below its start; a new one starts
+                at the study's trailing WAITING trials and is refused for one
+                its space does not accept, while an open one keeps its
+                recorded start (H-0152, ``reason`` ``waiting_trial_*``).
             LizyMLError with OPTIONAL_DEP_MISSING when optuna is not installed.
             LizyMLError with TUNING_FAILED on study failure, ``resume=True``
                 with neither a held study nor a storage, or a round none of
@@ -301,6 +307,7 @@ class ModelTuningMixin:
             storage=storage,
             study_name=study_name,
             space=space,
+            waiting_judged_after=True,  # `refuse_waiting_trials` below
         )
         direction, provider, splitter = ctx.direction, ctx.provider, ctx.splitter
         X, y, groups, n_classes = ctx.X, ctx.y, ctx.groups, ctx.n_classes
@@ -309,6 +316,10 @@ class ModelTuningMixin:
         base_smart_params = ctx.base_smart_params
         study_payload, round_payload = ctx.study_payload, ctx.round_payload
         held_storage, held_name = ctx.held_storage, ctx.held_name
+        # H-0152: a WAITING row the round would run but cannot own; before any
+        # write, the RUNNING-to-FAIL one included (here, not in the planning,
+        # so `estimate_tune_memory` stays as H-0150 states).
+        refuse_waiting_trials(plan, ctx.trials)
         if budget.limit is not None:  # before any write (policy 5, 6a)
             admit_budget(
                 provider,
