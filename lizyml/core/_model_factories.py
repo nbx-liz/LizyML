@@ -1257,12 +1257,13 @@ def check_calibration_param_names(calibration_cfg: Any) -> None:
         # accepts, and this refuses the rest before any training. Values are
         # normalised first (H-0095) -- the same form the calibrator and the
         # exported config.json receive. Until H-0100 these params were accepted
-        # and ignored (#277).
-        import lizyml.calibration.registry  # noqa: F401  (registers calibrators)
-        from lizyml.core.registries import CalibratorRegistry
+        # and ignored (#277). H-0131: an unregistered method (reachable only
+        # through a config whose calibration was not validated) is refused as
+        # `CALIBRATION_NOT_SUPPORTED`, as `get_calibrator` refuses it.
+        from lizyml.calibration.registry import validate_calibrator_params
 
         normalised = normalise_params(dict(params), surface="calibration.params")
-        CalibratorRegistry.get(method).validate_params(normalised)
+        validate_calibrator_params(method, normalised)
         return
 
     from lizyml.calibration.isotonic import CALIBRATOR_OWN_PARAM_NAMES

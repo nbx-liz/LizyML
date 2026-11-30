@@ -17966,7 +17966,7 @@ Firing rate: unmeasurable before implementation (the argument does not exist yet
 
 ## H-0131: 2 つの registry を宣言的な schema にして helper の中に閉じ、BLUEPRINT §2.1 の 4 つの懸念のうち 3・4 をテストで守る（#366）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-11-27
 - **関連**: H-0130（改訂 2 が 4 つの懸念をレビューだけで守るとし、この ID を予約した）、H-0129（層の検査 R0〜R5）、H-0100（校正の params の事前検査）、#366
 - **スコープ**:
@@ -18244,6 +18244,14 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - **管理者の判断（2026-11-27、#366 issuecomment-7211722175）**: 4 件を本文で直し、loop 監視（relational）の後に 1 round の確認（delta check）を行う。APPROVE と CI 緑で HISTORY の PR を merge し、CHANGES_REQUESTED なら再び管理者に戻す。
 - **delta check**（`h0131-proposal-delta`、loop round 4、`feee6b1`、CHANGES_REQUESTED）: major 1 件。dict の中の校正の Config の instance は `model_construct` だけでなく `model_copy(update=...)` で作ったものも事前検査に届く → 2 か所を「作り済みの `CalibrationConfig` の instance（例: `model_construct`、`model_copy(update=...)`）」にした。
 - **管理者の判断（2026-11-27、#366 issuecomment-7211942787）**: 2 か所の文言を直し、loop 監視（relational）の後にもう 1 round の確認（loop round 5）を行う。APPROVE と CI 緑で merge し、CHANGES_REQUESTED なら再び管理者に戻す。
+- **delta check**（`h0131-proposal-delta2`、loop round 5、`021c8e7`）: APPROVE（指摘なし）。PR #437 で develop に squash merge した（`50fdc36`）。#366 は実装まで open にした。
+
+### 実装の記録
+
+- 対応方針 1〜7 のとおり実装した（develop `b98a834` から）。helper の `_build()` は実装のモジュールを `import lizyml.metrics.classification as classification` の形で import する。`import lizyml.metrics.classification` の形では、パッケージを読み込んでいる途中に `lizyml.metrics` が `lizyml` の属性にまだ無く、`lizyml` の import が失敗した。
+- 校正の helper の `_NOT_IMPLEMENTED` は `_build()` の中の局所の名前（同じ名前）で、`get_calibrator` と `validate_calibrator_params` は、その 2 つの表を閉じ込めた内側の関数 `resolve` を通して引く。
+- 受け入れ 1〜10 のテスト: `tests/test_architecture/test_h0131_registry_seal.py`（1・2・3・5）、`tests/test_architecture/test_h0131_helper_contract.py`（4・6・8）、移したテスト 3 つ（7）、`tests/test_docs/test_h0131_docs.py`（10）。9 は今の `test_layer_rules.py`。負の対照は、monkeypatch、文を書き換えたコピーを `exec` で読み込むこと（書き換える文が 1 回だけ現れなければ `AssertionError` でない例外で止まる）、新しい process で壊すこと、`lizyml/` を一時のディレクトリに複写して書き換えること（import の時の起動）で作った。
+- 受け入れ 10 の docs テストは、文書を Markdown の構造でなく文で読む。改行と字下げを含む空白の並びをすべて 1 つの空白にまとめてから `。` と `. ` で文に分け、古い名前と H-0131 の期限の文を文ごとに確かめる。`. ` は前の文字が数字でないときだけ文の終わりとする（番号つきの list の印で文を分けないため）。古い名前を書いてよいのは、BLUEPRINT.md の中で、§2.1 の消したことを述べる 1 文と完全に等しい文だけである。同じ文でも、ほかの文書にあれば拒む。この文を書き換えるときは、同じ変更でテストの `REMOVAL_SENTENCE` も直す。意味で照合せず閉じた規則にするための、意図した振る舞いである（#366 issuecomment-7258396281、-7265117316）。数字は Unicode の数字（`\d`）とし、全角の番号でも文を分けない。このテストが約束するのは、この規則で読んだとき、出荷する文書に、外す 1 文の外の古い名前と H-0131 の期限の文が無いことだけである。規則をすり抜ける新しい書き方（ほかの文字、`H-0131` の中の印や記号、HTML の comment など）は約束の外で、レビューで見る（#366 issuecomment-7265552489）。
 
 ## H-0151: tune の受け付けで、試行が組み立てられない training の次元の選択肢を拒否する（#434）
 
@@ -18668,3 +18676,21 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
     10. 試行の object（属性 `state`・`number`・`params`・`distributions`・`system_attrs`・`datetime_start`・`datetime_complete` の読み）、11. `trial.number`（`int(...)`、並べ替えの key、`plan.start_trial` との `<`、取る行を決める `claim_waiting_trials` での前の round の開始 `last_start` との `<`（#432 issuecomment-7255772360）、`claimed` に入れての `sorted`、文の f-string と context）、12. `trial.state`（`.name` を読んで `== "WAITING"`）: 形 (b)。確かめ方: Optuna 5.0.0 の `study.trials` は storage の `get_all_trials(deepcopy=True)` で、SQLite と journal の storage は行を作り直す（ちょうど `FrozenTrial`、Optuna が割り当てた `int` の番号、`TrialState` の member、ちょうど `dict`。`FrozenTrial` の派生クラス、`TrialState` でない `state`、`dict` の派生クラスを `add_trial` に渡しても、読み出すと作り直されているか、書けずに拒否される）。in-memory の storage は、`enqueue_trial` と `add_trial(create_trial(...))` の行では同じだが、`add_trial` に渡した object を deep copy で残す。手で作った `FrozenTrial` の派生クラス（`number` の property を上書きすると、Optuna が割り当てた 1 でなく 0 を返す）と、`_validate` の比べ方を通る `TrialState` でない `state` が、`study.trials` にそのまま出る（実装の時に probe で測った）。この 2 つでは (b) が成り立たない。これらの読みは拒否の前に計画（`classify_study` と `_tuning_plan` の `t.state.name`・`t.number`）でも全ての行に走るので、この module の中だけでは閉じられない。**管理者の判断（#432 issuecomment-7255681950）: in-memory の storage に手で入れたこの 2 つの形は H-0152 の範囲の外とする。**閉じるには系譜の入口で判定する新しい理由が要り、別の Proposal になる。 テスト: `test_real_storages_build_the_trial_its_number_and_state`（3 つの storage と 2 つの作り方で、試行がちょうど `FrozenTrial`、番号がちょうど `int`、`state` が `TrialState.WAITING` の member であることを確かめる）。
     13. `datetime_start`・`datetime_complete`: `as_run` が `_Unrun` に移すだけで、操作しない（系譜が時刻を読むのは COMPLETE と PRUNED の行だけ）。
     - 51ea0c4 で落ちるテスト（16 件）: `test_a_template_field_is_judged_by_its_base_length` の `__bool__`・`__len__`（`params`・`distributions`、4 件）、`test_a_template_that_reports_empty_is_still_a_template`（2 件）、`test_a_template_field_that_is_not_a_dict_is_a_template`（10 件）。ほかの新しいテスト（60 件）は 51ea0c4 でも通り、すでに (a) か (b) だった行を固定する。
+- **実装のレビュー**（lizy-reviewer）:
+  - `h0152-impl-review`:
+    - round 1（`afe1545`）: major 5 件・minor 1 件。対応は上の round 1 の対応の記録のとおり。
+    - round 2（`64cd49d`）: major 3 件・minor 2 件。major のうち 2 件は round 1 の直しの欠陥で、管理者に確認した。
+      - 管理者の判断（#432 issuecomment-7254057093）: 計画は as-run の系譜から行う。`fixed_params` は key のメソッドを走らせずに探す。Optuna の中の悪意のある key のメソッドは範囲の外とする。
+    - round 3（`4823440`、run の最後）: major 1 件・minor 1 件。`OrderedDict` の `items()` が key の `__hash__` を走らせる点と、sample の主張の言い過ぎ。
+      - 管理者の判断（#432 issuecomment-7254701423）: `dict.items` で走査し、文を絞り、delta check にかける。
+  - delta check（`h0152-impl-delta`、loop round 4、`44afb7e`）: major 1 件・minor 1 件。`__class__` を偽る mapping が `isinstance` を通る。
+    - 管理者の判断（#432 issuecomment-7254903378）: 実際の型（`type()`）で判定し、`type()` を越える偽装は範囲の外とする。
+  - delta check（`h0152-impl-delta2`、loop round 5、`51ea0c4`）: major 1 件・minor 1 件。テンプレートの判定が保存した object の `__bool__` を走らせる（round 1 からのコード）。
+    - 管理者の判断（#432 issuecomment-7255229559）: 1 つずつ直すのをやめ、拒否の経路が保存した行の object に行う操作を全て表にし、型の判定の後の基の操作か Optuna が作った値の読みに揃える。
+    - 管理者の判断（#432 issuecomment-7255681950）: in-memory の storage に手で入れた `FrozenTrial` の派生クラスと `TrialState` でない `state` は範囲の外とする。
+  - delta check（`h0152-impl-delta3`、loop round 6、`f2de0f7`）: 表の監査で、コードへの指摘は無く、文書の minor 2 件だった。
+    - 管理者の判断（#432 issuecomment-7255772360）: 2 か所の文を直し、その 2 か所だけを確かめる。
+  - delta check（`h0152-impl-delta4`、loop round 7、`381671d`）: APPROVE（指摘なし）。
+  - loop 監視: round 2 の前は DELIVERABLE-FOCUSED、round 3 と loop round 4 の前は CONVERGING、loop round 5 と 6 の前は DRIFTING（範囲を絞る）、loop round 7 の前は CONVERGING だった。
+  - 教訓: 保存した object の悪意のある形を 1 操作ずつ閉じると、round ごとに 1 段深い指摘が出た。最初から操作を全て表にし、型の判定で閉じる。
+  - merge: PR #453 で develop に squash merge した（`b98a834`）。CI は lowest-direct を含めて緑だった。#432 は手で close した。

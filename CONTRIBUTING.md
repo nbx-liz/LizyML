@@ -260,7 +260,7 @@ uv run pytest --cov=lizyml -q          # with coverage
 ## Adding a New Metric
 
 1. Create a class inheriting `BaseMetric` in `lizyml/metrics/regression.py` or `classification.py`
-2. Decorate with `@MetricRegistry.register("metric_name")`
+2. Add a row `("metric_name", "<module>", "<ClassName>")` to the literal `_SCHEMA` in `lizyml/metrics/registry.py`, and add the name to the tasks it supports in `_TASK_METRICS` there (H-0131: the schema is checked once at import; adding a registry row changes a sealed registry, so it needs a Proposal)
 3. Implement `__call__(self, y_true, y_pred) -> float`, `needs_proba`, `greater_is_better`
 4. Add to the task whitelist in `lizyml/estimators/lgbm/metric_bridge.py` (if applicable as feval)
 5. Add codegen implementation in `lizyml/codegen/templates.py` (if feval)

@@ -20,8 +20,8 @@ from lizyml import Model
 from lizyml.calibration import registry
 from lizyml.core import _model_factories
 from lizyml.core.exceptions import ErrorCode, LizyMLError
-from lizyml.core.registries import CalibratorRegistry
 from tests._helpers import make_binary_df, make_config
+from tests._registry_schema import CALIBRATION_HELPER, assert_iterates_schema
 from tests._train_spy import record_lightgbm_calls
 
 REPO = Path(__file__).resolve().parents[2]
@@ -210,11 +210,25 @@ def _generated_fitters() -> set[str]:
     return {k.value for k in table.keys if isinstance(k, ast.Constant)}
 
 
+def _iterated_calibrators() -> tuple[str, ...]:
+    """Every registered calibrator, through the public names (H-0131 acceptance 7)."""
+    names: tuple[str, ...] = registry.calibrator_names()
+    assert_iterates_schema(names, CALIBRATION_HELPER, 3)
+    return names
+
+
+def test_control_a_population_missing_a_calibrator_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    every = registry.calibrator_names()
+    monkeypatch.setattr(registry, "calibrator_names", lambda: every[:-1])
+    with pytest.raises(AssertionError):
+        _iterated_calibrators()
+
+
 def test_every_registered_calibrator_declares_its_params_contract() -> None:
-    # `.keys()` is this registry's own accessor returning a list, not a dict view.
-    names = CalibratorRegistry.keys()
-    for name in names:
-        cls = CalibratorRegistry.get(name)
+    for name in _iterated_calibrators():
+        cls = type(registry.get_calibrator(name))
         assert "validate_params" in vars(cls), (
             f"calibrator {name!r} inherits validate_params instead of declaring "
             "what it accepts, so calibration.params for it is not checked"
@@ -222,4 +236,4 @@ def test_every_registered_calibrator_declares_its_params_contract() -> None:
 
 
 def test_every_registered_calibrator_has_a_generated_fitter() -> None:
-    assert _generated_fitters() == set(CalibratorRegistry.keys())
+    assert _generated_fitters() == set(_iterated_calibrators())

@@ -62,11 +62,19 @@
   - 具象型ディスパッチ: 具象の実装型か、カテゴリをまたぐ具象の結果型が何であるかで、処理を分けること。組み立てとは別の規則である。
   - 例外は二つだけ。
     - §2.2 の provider が、自分の factory で adapter と pipeline を組み、自分の adapter の具象型を扱うこと（LightGBM の provider の `params_summary`・`build_export_params` の `LGBMAdapter` の判定）。
-    - 各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`）が、宣言的な名前から登録された境界 IF の実装を選び、instance を作って IF として返すこと。呼ぶ側は helper に名前と引数を渡し、IF だけを受け取る。
-  - `core/registries.py`（Layer 0）は、登録を蓄える共有の仕組みである。Layer 0 にあることは、ほかの層に、registry から直接引いて型を作る権限も、登録を書き換える権限も与えない。Layer 1〜3 では、実装のモジュールが自分の型を登録し、helper だけが引く。新しい registry、登録と引く役割の変更、helper を迂回して引くことには、Proposal が要る。
+    - 各 Layer 1 カテゴリの registry の helper（`metrics/registry.py` の `get_metric`・`get_metrics_for_task`、`calibration/registry.py` の `get_calibrator`・`validate_calibrator_params`）が、宣言的な名前から登録された境界 IF の実装を選び、instance を作って IF として返すこと（`validate_calibrator_params` は instance を作らずにクラスの `validate_params` を呼び、何も返さない）。呼ぶ側は helper に名前と引数を渡し、IF だけを受け取る。
+  - `core/registries.py`（Layer 0）は、`check_schema` で schema を検査する仕組みである。registry の表は helper の中に閉じ、外から引く手も書く手も無い（H-0131）。
+    - 2 つの registry（指標、校正）は、それぞれの helper のモジュールの変数 `_SCHEMA` に、行 `(key, モジュール名, クラスの qualname)` の文字列の tuple を literal で書いて宣言する。指標の行の順は、知らない指標の名前の文の `Available:` の並びである。
+    - helper は import の時に 1 回、静的に import した実装のモジュールを渡して `check_schema` を呼ぶ。`check_schema` は、key の重複、カテゴリのパッケージの外のモジュール、helper が import していないモジュール、届かない qualname、別名、境界 IF の subclass でないクラスのどれかがあれば `RuntimeError` を出し、何も返さない。helper はそれから、行を関数の中の読み取り専用の表（`MappingProxyType`）にする。指標の `_TASK_METRICS`（task ごとの `frozenset`）の key の集合が schema の key と違うときも、import の時に `RuntimeError` になる。
+    - registry を引く helper の公開の関数は instance、名前の tuple（`metric_names`・`calibrator_names`、schema の順）、`None`（`validate_calibrator_params`）だけを返し、クラスを返さない（`parse_metric_entry`・`parse_metric_entries` は registry を引かず、名前と呼んだ側の kwargs を返す）。新しい 3 つの関数はパッケージ（`lizyml.metrics`・`lizyml.calibration`）から再公開しない。実装のモジュールは登録しない。
+    - 旧 `MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は H-0131 で消した。
+    - 新しい registry と、registry の役割の変更には、Proposal が要る。
   - Layer 1〜3 の使う側は、境界 IF、Protocol、目印のクラス（`BaseCalibrationResult`）を通して扱う。
   - 得られるのは、新しいアルゴリズムを選ぶ場所が Facade の中にまとまり、`model.py` を変えずに済むことである。Config の union と Facade の provider の選択は変わる（§2.2 の手順 2・3）。
-  - この規則は規範だが、テストでは確かめない。R0〜R5 が確かめるのは、静的な import の辺だけである。H-0131 の実装と、それに対応する architecture のテストが merge されるまで、次の 4 つはレビューだけで守る: (1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）、(2) 具象型ディスパッチ、(3) registry の helper を迂回して registry から引くこと、(4) 登録の書き換え（実装のモジュールが自分の型を登録することは許す）。Layer 1〜3 のモジュールを変える PR は、PR のテンプレートの確認項目で確かめる。
+  - 4 つの懸念の守り方（H-0131）: (1) 組み立て（Config の型、discriminator の `name`、それから導いた値での選択を含む）と (2) 具象型ディスパッチは、期限なしでレビューで守る（R0〜R5 が確かめるのは静的な import の辺だけである。Layer 1〜3 のモジュールを変える PR は、PR のテンプレートの確認項目で確かめる）。(3) registry の helper を迂回して registry から引くことと (4) 登録の書き換えは、2 つの registry について作りで閉じ、`tests/test_architecture/test_h0131_registry_seal.py` と `tests/test_architecture/test_h0131_helper_contract.py` が守る。
+    - テストが守る範囲: 出荷する 2 つの registry と、それらに関わる 5 つのモジュール（`core.registries`、2 つの helper、パッケージの `lizyml.metrics`・`lizyml.calibration`）と、helper の関数の普通の名前空間と返り値。
+    - 範囲の外（レビューで見る）: closure の cell や関数の `__globals__` を取り出すこと、モジュールを monkey-patch すること、手元の instance からクラスを得ること（`type(get_metric("rmse"))`）、既にある名前の下にラッパー（`functools.partial`、callable な object など）で引き手を隠すこと、実装のモジュールから具象クラスを直接 import すること（懸念 1）、公開の具象クラスから別のクラスの表を自分で作ること（新しい registry で、懸念 1）。
+    - 懸念 1・2 でレビューに残す書き方: 名前と値での選択（`cfg.name`、discriminator、クラスの名前の文字列、渡された factory の選び分け）、`type(obj)(...)`、計算した `getattr`、`eval`・`exec`、渡された object への reflection、実行時の monkey-patch。`codegen/generator.py` の `platt`・`beta` は、生成する文書の依存を名前で選ぶだけで、境界 IF の実装を選んでつなぐことではないので、組み立てに入らない。
 - カテゴリ間の**循環依存は禁止**する（カテゴリは `core/` の中はモジュールごと、ほかは最上位のパッケージごと）。
 
 同じ層の中で許す参照（H-0130）:
@@ -1766,7 +1774,7 @@ unsaveable_feature_names() -> list[UnsaveableFeatureName]  # デフォルト [] 
 - **feval は LightGBM が渡す予測を再変換しない**（H-0105）。LightGBM 4 は組み込み objective の変換後の値を feval に渡す: binary は 1 次元の確率、multiclass / multiclassova は 2 次元 `(n, num_class)` の確率、regression は予測値。sigmoid / softmax をもう一度掛けると binary のラベル指標が定数になり確率指標が歪むので、掛けない。
 - feval は evaluator と同じ規則（`evaluation.evaluator._pred_for_metric`、§13.1）で metric に値を渡す: ラベル指標には binary で 0.5 閾値、multiclass で argmax、multiclass の `needs_simplex` 指標には行和で正規化した確率、それ以外は確率をそのまま。feval の指標は、学習曲線と `FitResult.metrics` で同じ名前が同じ意味になる（H-0105）。ただし `mase` は式が同じで scale を取る行が違う（§13.1、H-0132）。
 - 学習曲線（`FitResult.history` の `eval_history`）の native 指標は LightGBM の名前と定義で計算され、`FitResult.metrics` の同じ名前の指標と値が違うことがある。今そうなるのは `huber`（LightGBM の閾値は `alpha`）と `mape`（LightGBM は `|y-p| / max(1,|y|)` の比率）で、`plot_learning_curve` はその subplot の題に LightGBM の定義を添える（§13.3、H-0125、[#354](https://github.com/nbx-liz/LizyML/issues/354)）。
-  - 記録される名前は LightGBM の正規名（`mae` と書いても `l1`、`logloss` は `binary_logloss` / `multi_logloss` として記録される）。各 task の受理する native 指標の全てを記録し、`MetricRegistry` の同じ task の名前との共通部分を同じ予測で比べると、値が違うのは上の二つだけで、他の共通の名前は一致する（`tests/test_plots/test_learning_curve_definitions.py`）。
+  - 記録される名前は LightGBM の正規名（`mae` と書いても `l1`、`logloss` は `binary_logloss` / `multi_logloss` として記録される）。各 task の受理する native 指標の全てを記録し、`metrics/registry.py` の `_TASK_METRICS` の同じ task の名前との共通部分を同じ予測で比べると、値が違うのは上の二つだけで、他の共通の名前は一致する（`tests/test_plots/test_learning_curve_definitions.py`）。
 - multiclass の feval 入力が 2 次元 `(n, num_class)` でなければ reshape せず `EVALUATION_FAILED` を送出する（H-0105）。
 - native metric と feval metric の混在指定が可能（例: `["auc", "f1"]`）
 - feval-only 指定時も early stopping が正常に機能する
@@ -2283,7 +2291,7 @@ lizyml/
 ├── core/                           ── Layer 0: Foundation ──
 │   ├── exceptions.py               LizyMLError + ErrorCode
 │   ├── logging.py                  logger + run_id + output_dir
-│   ├── registries.py               MetricRegistry, CalibratorRegistry
+│   ├── registries.py               check_schema（registry の schema の起動時の検査、H-0131）
 │   ├── types/
 │   │   ├── fit_result.py           FitResult
 │   │   ├── predict_result.py       PredictionResult
@@ -2356,14 +2364,14 @@ lizyml/
 │
 ├── metrics/                        ── Layer 1: Metrics ──
 │   ├── base.py                     BaseMetric
-│   ├── registry.py                 MetricRegistry helpers + task validation
+│   ├── registry.py                 _SCHEMA + get_metric / get_metrics_for_task / metric_names + task validation
 │   ├── regression.py               RMSE, MAE, R2, RMSLE, MAPE, Huber
 │   └── classification.py           LogLoss, AUC, AUCPR, F1, Accuracy, Brier, ECE, PrecisionAtK
 │
 ├── calibration/                    ── Layer 1: Calibration ──
 │   ├── base.py                     BaseCalibratorAdapter + BaseCalibrationResult (marker, H-0130)
 │   ├── cross_fit.py                cross_fit_calibrate + CalibrationResult
-│   ├── registry.py                 get_calibrator
+│   ├── registry.py                 _SCHEMA + get_calibrator / calibrator_names / validate_calibrator_params
 │   ├── platt.py                    PlattCalibrator
 │   ├── isotonic.py                 IsotonicCalibrator
 │   └── beta.py                     BetaCalibrator
