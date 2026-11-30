@@ -125,7 +125,7 @@ exclude = [
 [tool.ruff.format]
 # Ruff 0.17 also formats Python code blocks in Markdown. The documents
 # (BLUEPRINT, HISTORY, the guides) quote code as written, and HISTORY is a
-# record; keep the formatter on Python files only, as before 0.17.
+# record; keep the formatter on Python files and notebooks, as before 0.17.
 exclude = ["*.md"]
 
 [tool.ruff.lint]
