@@ -31,13 +31,26 @@ from tests.test_tuning._resume_helpers import (
 #: Python 3.10.0 to 3.10.6 have no digit limit, so ``json.dumps`` writes any
 #: int there; the codec failure exists only where the limit does.
 HAS_DIGIT_LIMIT = hasattr(sys, "get_int_max_str_digits")
-needs_limit = pytest.mark.skipif(
-    not HAS_DIGIT_LIMIT, reason="this Python has no integer string digit limit"
-)
+#: The limit the tests pin (Python's default), so ``PYTHONINTMAXSTRDIGITS=0``
+#: (no limit) in the environment cannot turn them vacuous.
+LIMIT = 4300
+
+
+@pytest.fixture
+def needs_limit() -> Any:
+    """Pin a positive digit limit for the test, and restore the caller's."""
+    if not HAS_DIGIT_LIMIT:
+        pytest.skip("this Python has no integer string digit limit")
+    before = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(LIMIT)
+    try:
+        yield
+    finally:
+        sys.set_int_max_str_digits(before)
 
 
 def _huge() -> int:
-    return 10 ** (sys.get_int_max_str_digits() + 1)
+    return 10 ** (LIMIT + 1)
 
 
 def _config_with_huge_choice(n_trials: int = 1) -> dict[str, Any]:
@@ -49,14 +62,14 @@ def _config_with_huge_choice(n_trials: int = 1) -> dict[str, Any]:
     return cfg
 
 
-@needs_limit
+@pytest.mark.usefixtures("needs_limit")
 def test_dim_signature_raises_the_codec_error_for_a_huge_int() -> None:
     dim = CategoricalDim(name="max_depth", choices=(_huge(), 3), category="model")
     with pytest.raises(LineageCodecError, match="not strict JSON"):
         dim_signature(dim)
 
 
-@needs_limit
+@pytest.mark.usefixtures("needs_limit")
 def test_a_resumed_config_space_with_a_huge_int_is_config_invalid() -> None:
     storage = optuna.storages.InMemoryStorage()
     Model(fast_config(n_trials=1), data=frame()).tune(storage=storage, study_name="s")
