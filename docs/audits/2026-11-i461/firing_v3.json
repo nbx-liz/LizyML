@@ -1,0 +1,148 @@
+{
+ "bound": "10**640",
+ "argument_names_seen": {
+  "Model.estimate_tune_memory": [
+   "boundary_threshold",
+   "expand_boundary",
+   "n_trials",
+   "resume",
+   "space",
+   "storage",
+   "study_name"
+  ],
+  "Model.restore_tuning": [
+   "storage",
+   "study_name"
+  ],
+  "Model.tune": [
+   "boundary_threshold",
+   "expand_boundary",
+   "n_trials",
+   "progress_callback",
+   "resume",
+   "space",
+   "storage",
+   "study_name"
+  ]
+ },
+ "methods": {
+  "Model.estimate_tune_memory": {
+   "calls": 88,
+   "distinct_tests": 82,
+   "roots": {
+    "boundary_threshold": {
+     "checked": 1,
+     "hits": 0
+    },
+    "config": {
+     "checked": 88,
+     "hits": 0
+    },
+    "expand_boundary": {
+     "checked": 5,
+     "hits": 0
+    },
+    "n_trials": {
+     "checked": 2,
+     "hits": 0
+    },
+    "resume": {
+     "checked": 20,
+     "hits": 0
+    },
+    "space": {
+     "checked": 2,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 20,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 19,
+     "hits": 0
+    }
+   },
+   "walk_errors": {},
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.restore_tuning": {
+   "calls": 39,
+   "distinct_tests": 39,
+   "roots": {
+    "config": {
+     "checked": 39,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 39,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 39,
+     "hits": 0
+    }
+   },
+   "walk_errors": {},
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.tune": {
+   "calls": 1862,
+   "distinct_tests": 1242,
+   "roots": {
+    "boundary_threshold": {
+     "checked": 12,
+     "hits": 0
+    },
+    "config": {
+     "checked": 1862,
+     "hits": 1
+    },
+    "expand_boundary": {
+     "checked": 220,
+     "hits": 0
+    },
+    "n_trials": {
+     "checked": 219,
+     "hits": 0
+    },
+    "progress_callback": {
+     "checked": 15,
+     "hits": 0
+    },
+    "resume": {
+     "checked": 695,
+     "hits": 0
+    },
+    "space": {
+     "checked": 318,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 899,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 897,
+     "hits": 0
+    }
+   },
+   "walk_errors": {},
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+   ]
+  }
+ },
+ "all_hit_tests": [
+  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+ ],
+ "load_config_path_source": {
+  "calls": 13,
+  "distinct_tests": 12,
+  "value_error_calls": 0,
+  "value_error_tests": []
+ }
+}

@@ -1,0 +1,29 @@
+{
+ "setting": "0",
+ "results": {
+  "json | 640 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 640
+  },
+  "json | 641 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 641
+  },
+  "json | 4301 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 4301
+  },
+  "yaml | 640 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 640
+  },
+  "yaml | 641 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 641
+  },
+  "yaml | 4301 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 4301
+  }
+ }
+}

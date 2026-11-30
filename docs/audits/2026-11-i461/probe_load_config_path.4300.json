@@ -1,0 +1,35 @@
+{
+ "setting": "4300",
+ "results": {
+  "json | 640 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 640
+  },
+  "json | 641 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 641
+  },
+  "json | 4301 digits": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_in",
+   "innermost_lizyml_frame": "lizyml/config/loader.py:253",
+   "innermost_frame": "decoder.py:353"
+  },
+  "yaml | 640 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 640
+  },
+  "yaml | 641 digits": {
+   "class": "accepted",
+   "value_is_int_of_digits": 641
+  },
+  "yaml | 4301 digits": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_in",
+   "innermost_lizyml_frame": "lizyml/config/loader.py:255",
+   "innermost_frame": "constructor.py:266"
+  }
+ }
+}

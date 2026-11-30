@@ -18709,149 +18709,170 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
   - 教訓: 保存した object の悪意のある形を 1 操作ずつ閉じると、round ごとに 1 段深い指摘が出た。最初から操作を全て表にし、型の判定で閉じる。
   - merge: PR #453 で develop に squash merge した（`b98a834`）。CI は lowest-direct を含めて緑だった。#432 は手で close した。
 
-## H-0153: 利用者が渡す値の中の 640 桁を超える int を、受け付けで拒否する（#461）
+## H-0153: tune の系統で、640 桁を超える int を受け付けの時に拒否する（#461）
 
 - **ステータス**: Proposed
 - **起票日**: 2026-11-30
-- **管理者の判断**: 実行の方針は #461 issuecomment-7276568795。範囲は issuecomment-7277005591 で、上限・入口・データ・読む側を決めた。
+- **管理者の判断**（#461）:
+  - issuecomment-7276568795: 実行の方針。
+  - issuecomment-7277005591: 上限を 640 桁にする。データは #463、保存した記録を読む側は #457 に回す。
+  - issuecomment-7279202434: Proposal の review の round 1 の後、約束を tune の系統に狭めた。
 - **関連**:
   - H-0124 amendment 1 policy 9: int の次元の `low`・`high`・`step` は `2**52` まで。
-  - H-0150: `memory_budget_bytes` の上限と、拒否の文で値を書かない `value_text`・`int_text`。
-  - H-0151: `check_round_space` の拒否の書き方。
+  - H-0123: `_plain_space`。config の空間を plain な `dict` に写す。
+  - H-0150: `memory_budget_bytes` の上限と、値を文に書かない `value_text`・`int_text`。
   - #458（PR #460）: resume の config space の比較。
-  - #457: 保存した記録を読む側。
-  - #463: データの中の int。
+  - #465: tune の系統の外の経路。
 - **スコープ**:
-  - 新しい検査（`lizyml/core/magnitude.py` に置く）と、それを呼ぶ入口。入口は config の読み込み、`Model.__init__`、tune の系統、`fit`、`parse_space`、`Tuner.tune` である。
-  - 値を文に書く拒否 2 か所の直し: `lizyml/config/version.py:72` と `lizyml/tuning/_space_format.py:221`。
-  - テスト、BLUEPRINT（§5.4 の Config の受け付けと §16.2 の例外コードの近く）、CHANGELOG、移行ガイド。
-  - #458 の回帰テスト（`tests/test_tuning/test_i458_config_space_codec.py`）の期待を、新しい拒否に合わせて直す（受け入れ 8）。テストは消さない。
-  - 範囲の外（管理者の判断 issuecomment-7277005591）:
-    - **データ**: DataFrame のセル、カテゴリの値、列名、class の label は #463 に回した。この Proposal はデータについて何も約束しない。
-    - **保存した記録を読む側**: `decode_study`・`classify_study`・optuna の attribute と distribution の読み込み・`parse_history` は #457 に回した。上限を外した環境や手で書いた記録には、まだ 640 桁を超える int が入りうる。それを読んだときに生の例外が出ないことは、この Proposal では約束しない。
-    - **`LizyMLConfig(...)` を直接作るとき**の pydantic の `ValidationError`。LizyML の入口の外である。ただし `Model` に渡せば、その時点で検査する。
-    - **`training.seed` の範囲**: `2**32` 以上の seed は、桁数によらず optuna の sampler で生の `ValueError` を出す（`lizyml/tuning/tuner.py:117`。実測で 640 桁の `10**639` も同じ）。種類の違う既存の欠陥なので、#464 に起票した。
-    - **`n_trials` の大きさ**: 640 桁以下の大きな `n_trials` は今と同じく受け付け、その数だけ trial を走らせようとする（実測では 60 秒で止まらない）。桁数の問題ではない。
+  - 新しい検査（`lizyml/core/magnitude.py`）と、それを呼ぶ 3 つの入口。`Model.tune`、`Model.estimate_tune_memory`、`Model.restore_tuning` である。
+  - `load_config` がファイルを読むときの parser の `ValueError`（方針 5）。
+  - テスト、BLUEPRINT（§11.5 の tune の受け付けと §16.2 の例外コードの近く）、CHANGELOG、移行ガイド。
+  - #458 の回帰テスト（`tests/test_tuning/test_i458_config_space_codec.py`）の期待を、新しい拒否に合わせて直す（受け入れ 9）。テストは消さない。
+  - 範囲の外（管理者の判断）:
+    - **tune の系統の外の経路**: `fit`・`predict`・`evaluate`・`export`・`export_code`・`estimate_memory`。公開の `Tuner`・`suggest_params`・`parse_space`・`check_config_version` の直接の呼び出しも外である。一覧は #465 にある（issuecomment-7279202434）。
+    - **データ**: DataFrame のセル、カテゴリの値、列名、class の label（#463）。
+    - **保存した記録を読む側**（#457）。上限を外した環境や手で書いた記録には、640 桁を超える int が入りうる。tune の系統がそれを読んだときに生の例外が出ないことは、この Proposal では約束しない。
+    - **`training.seed` の範囲**（#464）。`2**32` 以上の seed は、桁数によらず optuna の sampler で生の `ValueError` を出す。
+    - **`n_trials` の大きさ**。640 桁以下の大きな `n_trials` は今と同じく受け付け、その数だけ trial を走らせようとする。
 
 Gate-category: none
 
 ### 目的（課題）
 
-Python は、`int` と 10 進の文字列の変換に桁数の上限を設けている（既定 4300 桁、`sys.set_int_max_str_digits`）。これを超える `int` は、`str()`・`repr()`・`json.dumps` が `ValueError` を出す。上限は 0（無制限）か 640 以上に設定でき、640 未満にはできない（`sys.int_info.str_digits_check_threshold == 640`）。
+Python は `int` と 10 進の文字列の変換に桁数の上限を設けている。既定は 4300 桁で、`sys.set_int_max_str_digits` で変えられる。上限を超える `int` では、`str()`・`repr()`・`json.dumps`・f-string が `ValueError` を出す。上限は 0（無制限）か 640 以上に設定でき、640 未満にはできない（`sys.int_info.str_digits_check_threshold == 640`）。
 
-LizyML は、config や引数の中のそのような `int` を受け付ける。そのため、後の経路で `LizyMLError` ではなく生の `ValueError` が出る（#461）。#458 は 1 つの経路を直したが、その review で同じ種類の経路がほかにも見つかった。H-0150〜H-0152 でも、局所的に直すたびに次の経路が出た。管理者の判断で、受け付けで種類ごと閉じる。
+tune は、config や引数の中のそのような `int` を受け付ける。その結果、後の経路（目的関数の identity の hash、study の記録の JSON、`space=` の比較、拒否の文）で、`LizyMLError` ではなく生の `ValueError` が出る（#461）。#458 は 1 つの経路を直したが、その review で同じ種類の経路がほかにも見つかった。H-0150〜H-0152 でも、局所的に直すたびに次の経路が出た。管理者の判断で、tune の系統の入口で種類ごと閉じる。
 
-境界を 4300 桁にしなかった理由: 上限が 640 に下げられた環境では、641〜4300 桁の `int` が受け付けを通り、同じ経路で漏れるからである（実測、下の表）。640 桁以下の `int` は、合法などの設定の下でも文字列にできる。
+境界は 640 桁にした。4300 桁にすると、上限を 640 に下げた環境では 641〜4300 桁の `int` が受け付けを通り、同じ経路で漏れる（実測、下の表）。640 桁以下の `int` は、合法などの上限の下でも文字列にできる。
 
-### 実測（`docs/audits/2026-11-i461/`、develop `2bc3ff2`）
+### 実測（`docs/audits/2026-11-i461/`、develop `2bc3ff2`、Python 3.12.3）
 
-`probe_entry_points.py` で、各入口に 3 つの値を渡した。値は `10**640`（641 桁、拒否する）、`10**639`（640 桁、対照）、`10**4300`（4301 桁）である。上限は 4300・0・640 の 3 つで、上限ごとに新しい process で走らせた。全ての表は `probe_summary.md` にある。主な結果:
+`probe_entry_points.py` は、各入口に 3 つの値を渡した。`10**640`（641 桁、拒否する）、`10**639`（640 桁、対照）、`10**4300`（4301 桁）である。上限は 4300・0・640 の 3 つで、上限ごとに新しい process で走らせた。全ての表は `probe_summary.md` にある。tune の系統の主な結果:
 
 | 入口 | 値 | 上限 4300 | 上限 0 | 上限 640 |
 |---|---|---|---|---|
-| `Model(dict)` か `Model(LizyMLConfig)` の後の `tune`（`model.params.max_depth`） | `10**640` | 受け付けて学習する | 受け付ける | 生の `ValueError`（`lineage_digest.py:65`） |
+| config の `model.params.max_depth` で `tune` | `10**640` | 受け付けて学習する | 受け付ける | 生の `ValueError`（`lineage_digest.py:65`、identity の hash） |
 | 同じ | `10**4300` | 生の `ValueError`（`lineage_digest.py:65`） | 受け付ける | 生の `ValueError` |
-| `load_config`（.json・.yaml の path、literal） | `10**640` | 受け付ける | 受け付ける | 生の `ValueError`（parser の中） |
-| 同じ | `10**4300` | 生の `ValueError`（parser の中） | 受け付ける | 生の `ValueError` |
-| `config_version` | `10**640` | `CONFIG_VERSION_UNSUPPORTED` | 同じ | 生の `ValueError`（`version.py:72`） |
-| config の空間・`tune(space=)` の int の `high`、float の `low` | `10**640` | `CONFIG_INVALID`（policy 9） | 同じ | 生の `ValueError`（`_space_format.py:221`。拒否の文が値を `!r` で書く） |
-| config の空間の categorical の選択肢 | `10**640` | 受け付けて学習する | 受け付ける | `CONFIG_INVALID`（study の記録の JSON） |
-| `fit(params={"max_depth": v})` | `10**640` | 受け付けて学習する | 受け付ける | `CONFIG_INVALID`（`param_domain`） |
-| `load_config(dict)` だけ | 全て | 受け付ける | 受け付ける | 受け付ける |
+| config の空間の categorical の選択肢で `tune` | `10**640` | 受け付けて学習する | 受け付ける | `CONFIG_INVALID`（study の記録の JSON） |
+| config の空間の int の `high` で `tune` | `10**640` | `CONFIG_INVALID`（policy 9） | 同じ | 生の `ValueError`（`_space_format.py:221`。policy 9 の拒否の文が値を `!r` で書く） |
+| config の空間の float の `low` で `tune` | `-(10**640)` | `CONFIG_INVALID`（有限の float の検査、`_space_format.py:258`） | 同じ | 生の `ValueError`（同じ検査の文、`_space_format.py:221`） |
 
-`10**639` は、どの入口でもどの上限でも生の例外を出さなかった。`training.seed` は除く（範囲の外を見よ）。
+`10**639` は、上の入口ではどの上限でも生の例外を出さなかった。
 
-この表から次のことが分かる:
+`load_config` がファイルを読む場合は `probe_load_config_path.py` で測った。literal は文字列から作り、probe が自分で `int` を書かないようにした。最初の probe（`probe_entry_points.py` の 4a・4b）は、literal を書く時に probe 自身が失敗していたので、その行は使わない。
+
+- 上限 640 の下の 641 桁と、上限 4300 の下の 4301 桁: JSON と YAML の parser が生の `ValueError` を出す（`json.JSONDecodeError` でも `yaml.YAMLError` でもない）。`_read_raw` の `except` はこれを捕まえない。
+- それ以外: parse でき、`int` になる。
+
+結果の詳細は `probe_load_config_path.json` にある。
+
+この表から次のことが分かる。
 
 - 上限 4300 の環境でも、641〜4300 桁の値は受け付けられて学習まで進む。上限を 640 にした環境では、同じ config が生の例外で落ちる。結果が環境で変わる。
-- 数の次元の端は、policy 9 の拒否そのものが値を `!r` で書くので、拒否が漏れる。#461 の本文の「categorical の選択肢だけが通る」は不正確だった。数の次元は拒否されるが、その拒否が漏れる。
-- `config_version` の拒否も、値を `!r` で書くので漏れる。
+- 数の次元の端は、拒否そのものが値を `!r` で書くので、拒否が漏れる。#461 の本文の「categorical の選択肢だけが通る」は不正確だった。数の次元は拒否されるが、その拒否が漏れる。
 
 ### 対応方針
 
-**1. 上限（管理者の判断）。** 10 進で 640 桁を超える `int` を拒否する。上限は定数 `MAX_INT_DIGITS = 640` で、実行時の上限（`sys.get_int_max_str_digits()`）は読まない。判定は `|v| >= 10**640` で、`10**640` は定数として 1 度だけ作る。文字列への変換は一切しない。
+**1. 上限（管理者の判断）。** 10 進で 640 桁を超える `int` を拒否する。上限は定数で、実行時の上限（`sys.get_int_max_str_digits()`）は読まない。判定は `|v| >= 10**640` で、`10**640` は定数として 1 度だけ作る。検査は文字列への変換を一切しない。
 
-**2. 判定の操作の表。** 検査は、利用者の object の method を 1 つも呼ばない。H-0152 の教訓に従って、使う操作を全てここに閉じる:
+**2. 検査の位置と対象。** 次の 3 つの method の先頭で検査する。provider の解決、storage を開くこと、出力の directory を作ること、学習のどれよりも前である。
+
+| 入口 | 調べる根 |
+|---|---|
+| `tune` | `self._cfg` の具体化した形と、`data`・`memory_budget_bytes` を除く全ての引数 |
+| `estimate_tune_memory` | 同じ |
+| `restore_tuning` | 同じ（引数は `storage` と `study_name`） |
+
+- **config の具体化した形** は `self._cfg.model_dump()`（python mode）である。tune の系統で config の値を文字列にする経路（identity の hash、study の記録）は、この形か、同じ値の属性を読む。呼び出しの時の `self._cfg` を読むので、`Model()` の後に変えた config も、`__init__` を通らずに unpickle した Model も検査する。
+- **引数の一覧は signature から決める。** 除くのは閉じた集合 `{"self", "data", "memory_budget_bytes"}` だけである。
+  - `data` はデータ（#463）。
+  - `memory_budget_bytes` は H-0150 の上限（`2**63 - 1`）と、値を書かない拒否で、すでに閉じている。
+  - テストは `inspect.signature` で 3 つの method の引数を数え、除外の集合の外の全ての引数が検査に渡ることを確かめる。後で引数が足されても、検査されないまま通ることはない。
+- **`space` は先に具体化する。** 型が `Mapping` の `space` は、config の空間の `_plain_space`（H-0123）と同じ形に写す。外側と各 spec を plain な `dict` にし、それを検査する。その後の計画は、元の object ではなくこの写しを読む。`choices` は `parse_space` が `list` か `tuple` を型の完全一致で求める（`_space_format.py:482`）ので、それより内側の写しは要らない。
+
+**3. 歩き方（閉じた操作の表）。**
 
 | 値の型（`type(x)` で判定） | 操作 |
 |---|---|
 | `issubclass(type(x), int)`（`bool` と subclass を含む） | `int.__ge__(int.__abs__(x), BOUND)`。真なら拒否する |
-| `issubclass(type(x), dict)` | `dict.items(x)` で key と value の両方を調べる |
+| `issubclass(type(x), dict)` | `dict.items(x)` の各組で、key を先に、value を後に調べる |
 | `issubclass(type(x), list)` | `list.__iter__(x)` |
 | `issubclass(type(x), tuple)` | `tuple.__iter__(x)` |
-| `issubclass(type(x), (set, frozenset))` | `set.__iter__(x)` か `frozenset.__iter__(x)` |
-| `issubclass(type(x), pydantic.BaseModel)`（`LizyMLConfig` とその部品） | `object.__getattribute__(x, "__dict__")` を `dict.items` で調べる |
-| それ以外（`str`、`float`、`None`、任意の object） | 調べない |
+| `issubclass(type(x), set)` | `set.__iter__(x)` |
+| `issubclass(type(x), frozenset)` | `frozenset.__iter__(x)` |
+| それ以外 | 入らない |
 
-- 型の判定は `type(x)` だけを読む。`isinstance` は使わない（`__class__` を偽る object に騙される）。
-- 歩き方は stack を使い、再帰しない。同じ container（`id`）は 1 度しか調べない。循環した container でも止まる。
-- 最初に見つかった値で止まる。順番は、dict は挿入の順、list と tuple は添字の順、set は反復の順である。
+- 型の判定は `type(x)` だけを読み、`isinstance` は使わない。`__class__` を偽る object には騙されない。
+- 表の操作は、利用者の object の method を呼ばない。int の subclass の `__abs__` や `__ge__`、dict の subclass の `items` も呼ばない。`set.__iter__` は要素の hash を計算し直さない。
+- 根の順は表のとおり（config、次に signature の順の引数）。stack で歩き、再帰しない。同じ container（`id`）は 1 度しか調べない。循環した container でも止まる。最初の違反で止まる。
+- pydantic の model は根の `model_dump()` で dict になるので、表には無い。`extra="allow"` の model を `Any` の欄に入れた場合も、その欄は dict として出る。
+- **約束しないこと:** container の subclass が method を上書きして、読む人ごとに違う中身を見せる場合。検査は基底の操作で中身を読む。pydantic の検証を通った `dict[str, Any]` の欄は plain な `dict` になるので、そのような subclass は `model_construct` や後からの代入でしか入らない。
 
-**3. 拒否の形。** `LizyMLError(code=CONFIG_INVALID)` で、`context` は次のとおり:
+**4. 拒否の形。** `LizyMLError(code=CONFIG_INVALID)` で、`context` は次のとおり。
 
-- `surface`: 入口の名前（方針 4 の表）。
+- `surface`: `"Model.tune"` などの method の名前。
+- `root`: `"config"` か引数の名前。
 - `reason`: `"int_too_long"`。
-- `path`: 値までの key と添字の list。`str` の key は `str.__str__(k)`、それ以外の key は `value_text(k)`、添字は `int`、set の要素は `"<set member>"` で表す。
+- `path`: 根から値までの list。
+  - `str` の key は `str.__str__(k)`。
+  - `int` の key は `int_text(int.__int__(k))`。
+  - それ以外の key は `"<non-str key>"`。
+  - 添字は `int`。set の要素は `"<set member>"`。
+  - key 自身が違反なら、path はその key を指して終わる。
 - `max_digits`: `640`。
-- `value`: `int_text(v)`（`"<int of N bits>"`）。
+- `value`: `int_text(int.__int__(v))`（`"<int of N bits>"`）。
 
-文は値の 10 進を書かない。
+`int.__int__` は subclass の値を正確な `int` に写すので、`int_text` の `bit_length` と比較は subclass の method を呼ばない。文も context も値の 10 進を含まず、`repr(exc)` も上限 640 の下で成功する。
 
-**4. 入口と、検査を置く位置。** 拒否は、どの書き込みよりも、どの学習よりも前に起こる。
+**5. `load_config` がファイルを読むとき。** `_read_raw` の `except` を `(ValueError, yaml.YAMLError)` に広げる（`json.JSONDecodeError` は `ValueError` の subclass）。上限を超える literal の parser の `ValueError` は、今と同じ `CONFIG_INVALID`（"Failed to parse config file"）になる。ある literal が parser で失敗するか、parse できて後の tune で `int_too_long` になるかは、実行時の上限で決まる。ファイルについての約束は `CONFIG_INVALID` だけで、`reason` は約束しない。環境変数の上書き（`_coerce_env_value`）は今のままである。上限の下で `int` にならない数字の列は `float` になる。この変換は新しい活性化の条件ではなく、既存の例外の写し方を広げるだけである。
 
-| 入口 | 調べる値 | 位置 |
-|---|---|---|
-| `load_config(dict か path)`（`Model(dict か path)` もこれを通る） | 読んだ raw の dict | `_read_raw` の直後、`_check_config_version` より前。環境変数の上書きの後にもう一度調べる |
-| `load_config(path)` の parser | — | `_read_raw` の `except` を `(ValueError, yaml.YAMLError)` に広げる。`json.JSONDecodeError` は `ValueError` の subclass である。4300 桁を超える literal は、parser の `ValueError` が今と同じ `CONFIG_INVALID`（"Failed to parse config file"）になる |
-| `Model(LizyMLConfig instance)` | instance の全体 | `Model.__init__` の、`check_config_version` より前 |
-| `tune`・`estimate_tune_memory`・`restore_tuning` | `self._cfg`（`Model()` の後に変えられた config）と、引数の `space`・`n_trials` | `_plan_tune` の先頭（`validate_tune_args` より前）。`restore_tuning` は共通の計画を通らないので、その先頭 |
-| `fit(params=)` | `params` | `fit` の先頭 |
-| `parse_space(space)`（公開） | `space` | 関数の先頭。Model からの呼び出しは、すでに検査した値を渡す |
-| `Tuner.tune(enqueue_params=)`（公開） | `enqueue_params` | 関数の先頭 |
-
-`memory_budget_bytes` は H-0150 の上限（`2**63 - 1`）と拒否のままで、この検査は調べない。
-
-**5. 値を文に書く拒否 2 か所。** 次の 2 か所は、検査より前か、検査の無い直接の呼び出しで値を受け取る。文の値を `value_text` に替える:
-
-- `lizyml/config/version.py:72`（`check_config_version`）。`LizyMLConfig(...)` の field validator からも呼ばれる。
-- `lizyml/tuning/_space_format.py:221`（`_bound_error`）。方針 4 で `parse_space` は先に検査するが、同じ関数は `_step_grid.py:331` からも呼ばれる。
-
-ほかの拒否は、方針 4 の検査の後にだけ値を見る。その値は 640 桁以下なので、`repr` は合法などの上限の下でも成功する。
+**6. 既存の拒否の文。** 方針 2 の検査の後では、tune の系統が見る `int` は 640 桁以下で、`repr` は合法などの上限の下でも成功する。そのため、`_space_format.py:221` と `version.py:72` は tune の系統では漏れなくなる。直接の呼び出しで漏れる分は #465 に記録した。
 
 ### 互換性
 
-- **今まで動いていた config が拒否される。** 641〜4300 桁の `int` は、既定の上限の下で学習まで進んでいた（実測の表）。これが `CONFIG_INVALID` になる。実用の値（int64 は 19 桁）は影響を受けない。管理者の判断で、受け付けの契約の変更として v0.25.0（minor）で出す。
-- 今まで生の `ValueError` だった入力は、`CONFIG_INVALID` になる。
-- 保存の形式、study の記録、公開の API の形は変わらない。新しい `reason` の値 `int_too_long` を足す。
-- LizyStudio: 送る値は catalog の範囲の数で、640 桁に届かない。影響は無い。
+- **今まで動いていた tune が拒否される。** 641〜4300 桁の `int` を config か引数に持つ tune は、既定の上限の下で学習まで進んでいた。これが `CONFIG_INVALID` になる。実用の値は影響を受けない（int64 は 19 桁）。管理者の判断で、受け付けの契約の変更として v0.25.0（minor）で出す。
+- **`Model.load` した Model の tune。** 保存した config にそのような `int` があれば、その Model の tune は拒否される。`Model.load` そのものと `fit`・`predict` は変わらない。
+- 今まで生の `ValueError` だった tune と `load_config(path)` は、`CONFIG_INVALID` になる。
+- `space=` に `Mapping` を渡した tune は、plain な `dict` の写しから計画する。読む値は同じで、結果は変わらない。
+- 保存の形式、study の記録、公開の API の形は変わらない。`reason` に新しい値 `int_too_long` を足す。
+- LizyStudio: 送る値は catalog の範囲の数（`parameter_bounds` の端を含む）で、640 桁に届かない。影響は無い。H-0151 の `static_spaces.py` で、LizyStudio 4b171f2 の catalog の既定の範囲を写して確かめた。
 
 ### 代替案
 
-- **経路ごとに直す**: H-0150〜H-0152 と #458 で、直すたびに次の経路が出た。退けた（管理者の判断）。
-- **4300 桁に固定する**: 上限を下げた環境で閉じない。退けた（上の実測）。
-- **実行時の上限に従う**: 同じ config の受け付けが環境で変わる。上限を外して書いた study を、上限のある環境で読めない。退けた。
-- **int64 など、もっと狭い範囲にする**: 拒否する理由が「文字列にできない」から離れ、既存の値の意味を変えうる。数の次元は policy 9 がすでに `2**52` で縛っている。退けた。
-- **pydantic の validator で調べる**: `model_construct`、代入、`Model()` の後の変更を通さない。退けた。
+- **経路ごとに直す**: H-0150〜H-0152 と #458 で、直すたびに次の経路が出た。退けた。
+- **利用者が渡す値の全ての入口**: round 1 で、入口をソースから数える規則が無いことが分かった。round ごとに入口が増える。退けた（issuecomment-7279202434）。残りの経路は #465 にある。
+- **4300 桁に固定する**: 上限を下げた環境で閉じない。退けた。
+- **実行時の上限に従う**: 同じ config の受け付けが環境で変わる。退けた。
+- **int64 などの狭い範囲**: 拒否の理由が「文字列にできない」から離れる。数の次元はすでに policy 9 が縛っている。退けた。
 
 ### 受け入れ基準（テストの観点）
 
-テストは上限を固定する fixture を使い（#460 と同じ形）、上限 4300・0・640 の 3 つで走らせる。
+テストは上限を固定する fixture を使い（#460 と同じ形）、上限 4300・0・640 の 3 つで走らせる。「赤」は今の code で落ちるテストで、「対照」は今も通るテストである。
 
-1. 方針 4 の各入口で、641 桁の値は `CONFIG_INVALID` になる。`reason` は `int_too_long`、`surface` は表の名前で、`path` は値の位置を指す。学習も書き込みも起こらない（stub と storage で確かめる）。
-2. 同じ入口で、640 桁の値は今と同じ結果になる（対照）。
-3. 方針 2 の表の位置: dict の value と key、list・tuple・set の中、入れ子の深い位置。`bool`・`int` の subclass（`IntEnum`）も調べる。
-4. 敵対的な object: 全ての dunder が例外を出す object を、`__class__` を `int` や `dict` に偽って置く。検査は拒否せず、その object の method を呼ばない。`dict` の subclass が `items` を上書きしても、`dict.items` で中を調べる。
-5. 循環した list と dict で、検査が止まる。
-6. 拒否の文と context は値の 10 進を含まず、上限 640 の下で 641 桁の値の拒否が成功する。方針 5 の 2 か所を直接呼んでも同じ。
-7. `load_config(path)`: .json と .yaml の literal。641 桁は `int_too_long`、4301 桁は上限 4300 の下で "Failed to parse config file" の `CONFIG_INVALID` になる。
-8. #458 のテスト: config の空間に巨大な選択肢を持つ `Model` は、resume の前の `Model()` で `int_too_long` として拒否される。`dim_signature` の単体テストは今のまま残す。
-9. `Model()` の後で `cfg.model.params` に値を入れ替えた config は、次の `tune` の先頭で拒否される。
-10. 既存のテストが全て変わらずに通る（#458 のテストの期待を直すのは除く）。
+1. （赤）3 つの method のそれぞれで、次の位置の 641 桁の値は、`reason` `int_too_long` の `CONFIG_INVALID` になる。`surface`・`root`・`path` はその位置を指す。
+   - config の `model.params`（`Model(dict)` と `Model(LizyMLConfig)` の両方から）
+   - config の空間
+   - `Model()` の後に代入した config の値
+   - `__init__` を通らずに作った Model（`Model.__new__` と状態の代入）
+   - 方針 2 の表の全ての引数（`boundary_threshold`・`study_name`・`n_trials`・`space` など）
 
-Firing rate: 5/17718 of the calls into the entry points of policy 4 while replaying the whole test suite (load_config 1/4414, Model.__init__ 1/4274, Model.tune 1/1862 on self._cfg with 0 hits on space over 318 calls and on n_trials over 219, estimate_tune_memory 0/88, restore_tuning 0/39, fit 0/2225 with 0 hits on params over 203 calls, Tuner.tune 0 hits on enqueue_params over the 3 calls that pass it, parse_space 2/4813), all 5 in the one test tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid; memory_budget_bytes is outside the predicate (its 3 hits are H-0150's own refusal tests); plus 0/1423 tracked text files with a run of 641 or more digits; measured with docs/audits/2026-11-i461/firing_plugin.py (firing_v2.json) and static_scan.py on 2bc3ff2; the positive control gives 2 hits out of 3 (a 641-digit value and key; a 640-digit value is not a hit)
+   provider の解決、storage を開くこと、出力の directory を作ること、学習は、どれも起こらない。spy で確かめる。
+2. （赤）signature のテスト: 3 つの method の引数のうち、除外の集合の外の全てが検査に渡る。引数を足した stub の method で、このテストが落ちることも確かめる。
+3. （赤）歩き方の位置: dict の value と key、`list`・`tuple`・`set`・`frozenset` の中、入れ子の深い位置。`bool` と、`__abs__`・`__ge__`・`bit_length`・`__repr__` が例外を出す int の subclass も調べる。違反が 2 つある入力では、方針 3 の順で最初の違反の path を報告する。
+4. （赤）`Mapping` の `space=`（`MappingProxyType` と、spec が `MappingProxyType` の `dict`）の中の 641 桁は `int_too_long` になる。計画が写しを読むことも確かめる。
+5. （対照）敵対的な object: 全ての dunder が例外を出す object を、`__class__` を `int` や `dict` に偽って置いても、検査は拒否せず、その object の method を呼ばない。`items` を上書きした dict の subclass では、`dict.items` で中を調べる。循環した `list` と `dict` でも止まる。
+6. （赤）拒否の文と `context` と `repr(exc)` は値の 10 進を含まず、上限 640 の下で成功する。
+7. （赤）`load_config(path)`: .json と .yaml の literal で、上限 640 の下の 641 桁と上限 4300 の下の 4301 桁は、"Failed to parse config file" の `CONFIG_INVALID` になる。（対照）上限 0 の下では parse でき、その config の `tune` が `int_too_long` になる（これは赤）。
+8. （対照）640 桁の値は、同じ位置で今と同じ結果になる。`n_trials` の 640 桁は、計画の後を stub にして受け付けられることだけを確かめる。
+9. #458 のテスト: config の空間に巨大な選択肢を持つ Model の `tune(resume=True)` は、`int_too_long` で拒否される。学習と書き込みは起こらない。`dim_signature` の単体テストは今のまま残す。
+10. （対照）既存のテストが全て変わらずに通る。#458 のテストの期待を直すのは除く。
+
+Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and Model.restore_tuning while replaying the whole test suite (tune 1/1862 on root config, estimate_tune_memory 0/88, restore_tuning 0/39; no hit on any argument root: space, n_trials, boundary_threshold, storage, study_name, resume, expand_boundary, progress_callback; 0 walk errors), the one hit being tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid; the predicate is policy 3's walk exactly, over policy 2's roots (signature arguments minus self, data and memory_budget_bytes, plus self._cfg.model_dump()); plus 0/1423 tracked text files with a run of 641 or more digits; measured with docs/audits/2026-11-i461/firing_plugin_v3.py (firing_v3.json) and static_scan.py on c11ebfd (lizyml/ as on develop 2bc3ff2); the 9 positive and negative controls in control_tests_v3.py give the expected verdicts
 
 | Conjunct | Env-dependent | Evidence | Machines | Bad input |
 |---|---|---|---|---|
-| 1. 方針 2 の表で歩いて届く位置にある（入口の引数、`self._cfg`、container の中） | no | in headline | — | — |
+| 1. 方針 2 の根から方針 3 の表で歩いて届く位置にある | no（Python の object を歩く。実行時の上限も環境も読まない） | in headline（walk errors 0） | — | — |
 | 2. `issubclass(type(x), int)` | no | in headline | — | — |
-| 3. `int.__ge__(int.__abs__(x), 10**640)` | no（定数と比べる。実行時の上限は読まない） | in headline | — | — |
+| 3. `int.__ge__(int.__abs__(x), 10**640)` | no（定数と比べる） | in headline | — | — |
+
+方針 5 の `except` の広げ方は、活性化の条件を足さない。今は生の例外で落ちる入力を、既存の `CONFIG_INVALID` の拒否に写すだけである。参考に、同じ replay で `load_config` がファイルを読んだ 13 回（12 のテスト）に、parser の `ValueError` は 0 回だった。

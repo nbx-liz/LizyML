@@ -76,3 +76,18 @@ Columns: limit setting 4300 / 0 / 640.
 - BARE ValueError @ lizyml/tuning/tuner.py:117 :: Seed must be between 0 and 2**32 - 1
 - BARE ValueError @ no lizyml frame :: Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i
 - BARE ValueError @ no lizyml frame :: Exceeds the limit (640 digits) for integer string conversion; use sys.set_int_max_str_digits() to in
+
+## load_config(path), literal built from strings (supersedes rows 4a/4b above)
+
+Rows 4a and 4b of the table above formatted the int with an f-string before
+load_config ran, so their bare errors came from the probe itself and are
+superseded by this table (`probe_load_config_path.py`, `probe_load_config_path.json`).
+
+| file | digits | limit 4300 | limit 0 | limit 640 |
+|---|---|---|---|---|
+| json | 640 digits | accepted | accepted | accepted |
+| json | 641 digits | accepted | accepted | BARE ValueError @ lizyml/config/loader.py:253 (innermost decoder.py:353) |
+| json | 4301 digits | BARE ValueError @ lizyml/config/loader.py:253 (innermost decoder.py:353) | accepted | BARE ValueError @ lizyml/config/loader.py:253 (innermost decoder.py:353) |
+| yaml | 640 digits | accepted | accepted | accepted |
+| yaml | 641 digits | accepted | accepted | BARE ValueError @ lizyml/config/loader.py:255 (innermost constructor.py:266) |
+| yaml | 4301 digits | BARE ValueError @ lizyml/config/loader.py:255 (innermost constructor.py:266) | accepted | BARE ValueError @ lizyml/config/loader.py:255 (innermost constructor.py:266) |
