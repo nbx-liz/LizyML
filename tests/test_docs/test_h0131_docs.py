@@ -23,6 +23,13 @@ equals ``REMOVAL_SENTENCE`` exactly, and the same sentence in any other
 document is refused. Rewording that sentence in BLUEPRINT.md means updating
 ``REMOVAL_SENTENCE`` in the same change; that failure is the intended
 behaviour, not a defect of the check.
+
+What the test promises (owner ruling, #366 issuecomment-7265552489): with
+this rule (a digit is any Unicode digit), the shipped documents hold
+no old registry name outside the exemption and no H-0131 deadline sentence.
+A new spelling that slips past the rule (other characters, markup or symbols
+inside ``H-0131``, an HTML comment) is outside the promise and left to
+review.
 """
 
 from __future__ import annotations
@@ -44,7 +51,7 @@ _OLD_NAME = re.compile(
 )
 #: ``。``, or ``. `` after a character that is not a digit (so ``1. `` does not
 #: end a sentence).
-_SENTENCE_END = re.compile(r"。|(?<![0-9])\. ")
+_SENTENCE_END = re.compile(r"。|(?<!\d)\. ")
 _WHITESPACE = re.compile(r"\s+")
 #: The only document whose removal sentence is exempt (-7265117316).
 _REMOVAL_DOCUMENT = "BLUEPRINT.md"
@@ -168,6 +175,10 @@ PREFIXED_DEADLINES = {
         "レビューだけで守る。\n"
     ),
     "numbered_item": "この規則は H-0131 の\n1. 実装が merge されるまで守る。\n",
+    # -7265552489: a full-width numbered marker is a digit too.
+    "fullwidth_numbered_item": (
+        "この規則は H-0131 の\n１. 実装が merge されるまで守る。\n"
+    ),
 }
 
 
