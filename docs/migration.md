@@ -5,7 +5,27 @@ release from v0.5.0 onward.
 
 ---
 
-## Unreleased
+## v0.24.0
+
+### `MetricRegistry` and `CalibratorRegistry` are removed (H-0131)
+
+- `from lizyml.core.registries import MetricRegistry` (or `CalibratorRegistry`,
+  `_Registry`) now raises `ImportError`. The two registries are sealed
+  schemas inside their helpers, so a metric or calibrator can no longer be
+  added or replaced from outside, and a built-in key cannot be overwritten.
+- Build metrics and calibrators through the public helpers, which are
+  unchanged: `get_metric`, `get_metrics_for_task` and `get_calibrator`. The
+  public concrete classes can still be imported and built directly.
+- When `calibration.params` is not empty and `calibration.method` names no
+  registered calibrator, the check before training (after it normalises the
+  params) now raises
+  `CALIBRATION_NOT_SUPPORTED` instead of a raw `KeyError`. A validated config
+  cannot reach this (`calibration.method` is limited to `platt`, `isotonic`
+  and `beta`). Only a config whose calibration was not validated can: a
+  built `LizyMLConfig` (including one made by `model_construct`, assignment
+  or `model_copy(update=...)`), or a built `CalibrationConfig` instance placed
+  in a Python dict. With empty `calibration.params` the check returns early,
+  and such a method is refused later, when calibration runs, as before.
 
 ### Unusable `training` choices are refused before the study (H-0151)
 

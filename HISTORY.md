@@ -18252,6 +18252,19 @@ Firing rate: 20/20 of the registry rows shipped at develop 4b3ca6a are admitted 
 - 校正の helper の `_NOT_IMPLEMENTED` は `_build()` の中の局所の名前（同じ名前）で、`get_calibrator` と `validate_calibrator_params` は、その 2 つの表を閉じ込めた内側の関数 `resolve` を通して引く。
 - 受け入れ 1〜10 のテスト: `tests/test_architecture/test_h0131_registry_seal.py`（1・2・3・5）、`tests/test_architecture/test_h0131_helper_contract.py`（4・6・8）、移したテスト 3 つ（7）、`tests/test_docs/test_h0131_docs.py`（10）。9 は今の `test_layer_rules.py`。負の対照は、monkeypatch、文を書き換えたコピーを `exec` で読み込むこと（書き換える文が 1 回だけ現れなければ `AssertionError` でない例外で止まる）、新しい process で壊すこと、`lizyml/` を一時のディレクトリに複写して書き換えること（import の時の起動）で作った。
 - 受け入れ 10 の docs テストは、文書を Markdown の構造でなく文で読む。改行と字下げを含む空白の並びをすべて 1 つの空白にまとめてから `。` と `. ` で文に分け、古い名前と H-0131 の期限の文を文ごとに確かめる。`. ` は前の文字が数字でないときだけ文の終わりとする（番号つきの list の印で文を分けないため）。古い名前を書いてよいのは、BLUEPRINT.md の中で、§2.1 の消したことを述べる 1 文と完全に等しい文だけである。同じ文でも、ほかの文書にあれば拒む。この文を書き換えるときは、同じ変更でテストの `REMOVAL_SENTENCE` も直す。意味で照合せず閉じた規則にするための、意図した振る舞いである（#366 issuecomment-7258396281、-7265117316）。数字は Unicode の数字（`\d`）とし、全角の番号でも文を分けない。このテストが約束するのは、この規則で読んだとき、出荷する文書に、外す 1 文の外の古い名前と H-0131 の期限の文が無いことだけである。規則をすり抜ける新しい書き方（ほかの文字、`H-0131` の中の印や記号、HTML の comment など）は約束の外で、レビューで見る（#366 issuecomment-7265552489）。
+- **実装のレビュー**（lizy-reviewer）:
+  - `h0131-impl-review`:
+    - round 1（`03be521`）: major 2 件・minor 4 件。起動の検査のテストが検査する schema を確かめない、23 の組を実装の表から導いている、instance を作らない検査の spy が無い、重複した key の文、docs テストの行の読み方、ARCHITECTURE の 1 行。同じ Opus の maker が直した。
+    - round 2（`547d50d`）: major 1 件・minor 1 件。どちらも round 1 で直した docs テストの欠陥で、管理者に確認した。
+      - 管理者の判断（#366 issuecomment-7258396281）: 文書を Markdown の構造でなく文で読み、外す例外は 1 文との完全な一致にする。
+    - round 3（`50eea6f`、run の最後）: major 1 件・minor 2 件。どれも docs テスト。
+      - 管理者の判断（#366 issuecomment-7265117316）: 空白の並びをまとめ、外す例外は BLUEPRINT.md の中だけにし、文で確かめる。
+  - delta check（`h0131-impl-delta`、loop round 4、`5226b02`）: major 1 件。数字の判定が ASCII だけだった。
+    - 管理者の判断（#366 issuecomment-7265552489）: `\d` に直し、docs テストの約束を、判断で決めた規則で出荷する文書を確かめることに狭める。
+  - delta check（`h0131-impl-delta2`、loop round 5、`d918c49`）: APPROVE（指摘なし）。
+  - `lizyml/` は round 2 の後に変わっていない。round 2 から後の指摘は全て受け入れ 10 の docs テストだった。
+  - merge: PR #454 で develop に squash merge した（`afe3bfe`）。CI は lowest-direct を含めて緑だった。#366 は手で close した。
+- **リリース**: H-0151・H-0152 と一緒に v0.24.0 で出す（管理者の実行の計画 #423 issuecomment-7212982445）。
 
 ## H-0151: tune の受け付けで、試行が組み立てられない training の次元の選択肢を拒否する（#434）
 

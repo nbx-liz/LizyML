@@ -317,7 +317,7 @@ def test_the_pr_template_asks_only_about_concerns_one_and_two() -> None:
 
 
 def test_the_changelog_records_the_removal_and_the_preflight_code() -> None:
-    unreleased = _section(_read("CHANGELOG.md"), "## [Unreleased]", "\n## [")
+    unreleased = _section(_read("CHANGELOG.md"), "## [0.24.0]", "\n## [")
     removed = _section(unreleased, "### Removed", "\n### ")
     assert "MetricRegistry" in removed and "CalibratorRegistry" in removed
     changed = _section(unreleased, "### Changed", "\n### ")
