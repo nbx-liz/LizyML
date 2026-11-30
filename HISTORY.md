@@ -16205,6 +16205,7 @@ Codex の批評（run `v021-category-critique`）の推奨により、#378〜#38
 
    生成は `docs/audits/2026-10-h0138/oracle/make_oracle.py` で、3 つとも 2 回作ってバイトが同じだった。テストは、実装したライブラリの答えを、そのレーンの pandas の版のファイルと比べるだけで、参照を計算し直さない。
    - **版の合わせ方**: レーンの pandas の版のファイルが無ければ、テストは落ちる（黙って通らない）。除外するレーンは無い。モデルの case は、numpy と lightgbm の版もファイルの `meta` と同じであることを先に確かめ、違えば落ちる。
+     - **注記（#431、2026-11-27）**: lightgbm 4.7.0 への更新で、`h0138_oracle_pandas-3.0.1.json.gz` と `h0138_oracle_pandas-2.3.3.json.gz` は lightgbm 4.7.0 で作り直した。上の表の lightgbm 4.6.0 は作った時の版で、今の環境は `docs/audits/2026-10-h0138/oracle/provenance.json` が正である（2.0.0 のファイルは lightgbm 4.4.0 のまま）。
      - **注記（H-0144）**: non-blocking の latest-deps のジョブだけは、同じ minor の一番近い古い版のファイルと比べ、numpy・lightgbm が違えばモデルの case を skip する。必須のレーンは上のとおり。
    - **エンコーダの case**（pandas 3.0.1 と 2.3.3 で 1584、2.0.0 で 1612）: 測定の列のうち、ゲートが忠実と判定し、今の transform も両方の順で同じ符号を返す全ての列と、ふつうの入力の全ての dtype（object、pandas の文字列、使われないカテゴリを持つ宣言した category、明示した int64・float64・bool、欠損を含む列、型の混ざった object の列）。カテゴリとその型、最頻値、`stand_in_columns`、2 つのバッチの順の符号が同じである。
    - **モデルの case**（3.0.1 と 2.3.3 で 74、2.0.0 で 75）: ふつうの入力、数として等しい型違いの値の組、参照のエンコーダの case の 50 本に 1 本（参照に入れた case だけで数える。生成の最後に、0・50・100…番目の全てがモデルの case を持つことを確かめる）。`Model.fit`（seed と 1 スレッドを固定）の後の refit の booster の `pandas_categorical`、`model_to_string()` の sha256、予測（`float.hex`）が同じである。

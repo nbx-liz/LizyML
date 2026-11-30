@@ -309,6 +309,7 @@ Config → Spec の変換レイヤー。正規化済み Config から生成し�
 - `MetricRegistry`: metric 名 → metric class
 - `CalibratorRegistry`: calibration method 名 → calibrator class
 - Registry は dict ベースの薄い実装。decorator パターンで登録可能にする。
+- 注記（H-0131、v0.24.0）: 今の `core/registries.py` は `check_schema` だけを持つ。`MetricRegistry`・`CalibratorRegistry`（と `_Registry`）は消し、指標と校正の registry は `metrics/registry.py`・`calibration/registry.py` の literal の schema（`_SCHEMA`）にして helper の中に閉じた（`EstimatorRegistry`・`SplitterRegistry` はそれより前に消した）。今の仕様は BLUEPRINT §2.1 にある。
 
 ### テスト
 - 正常 Config の validate 成功
@@ -541,6 +542,7 @@ class BaseMetric(ABC):
 
 - `MetricRegistry` に全メトリクスを登録。
 - 名前から検索、task との互換性チェック。
+- 注記（H-0131、v0.24.0）: 今は `metrics/registry.py` の literal の `_SCHEMA` が全ての指標を挙げ、`get_metric`・`get_metrics_for_task`・`metric_names` が引く（`MetricRegistry` は消した）。
 
 ### テスト
 - 各メトリクスの数値検証（既知の入出力ペア）
