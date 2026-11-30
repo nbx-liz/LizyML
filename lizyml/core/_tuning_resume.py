@@ -282,7 +282,8 @@ def _check_config_space(cfg: LizyMLConfig, record: StoredStudy, name: str) -> No
     try:
         current = _space_by_key(parse_space(optuna_cfg.space))
         recorded = _space_by_key(record.origin_space)
-    except LineageCodecError as exc:  # pragma: no cover -- parse_space refuses first
+    except LineageCodecError as exc:
+        # A config space holding an int above the digit limit (#458).
         raise _codec_refusal(exc, "tuning.optuna.space") from exc
     if current != recorded:
         changed = sorted(
