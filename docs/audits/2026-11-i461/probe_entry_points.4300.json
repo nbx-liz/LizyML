@@ -1,0 +1,381 @@
+{
+ "setting": "4300",
+ "py": "3.12.3",
+ "results": {
+  "1 load_config(dict) model.params.max_depth | 10**640": {
+   "class": "accepted"
+  },
+  "1 load_config(dict) model.params.max_depth | 10**639": {
+   "class": "accepted"
+  },
+  "1 load_config(dict) model.params.max_depth | 10**4300": {
+   "class": "accepted"
+  },
+  "2 Model(dict) + tune(n_trials=1) | 10**640": {
+   "class": "accepted"
+  },
+  "2 Model(dict) + tune(n_trials=1) | 10**639": {
+   "class": "accepted"
+  },
+  "2 Model(dict) + tune(n_trials=1) | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/lineage_digest.py:65"
+  },
+  "3 Model(LizyMLConfig instance) + tune | 10**640": {
+   "class": "accepted"
+  },
+  "3 Model(LizyMLConfig instance) + tune | 10**639": {
+   "class": "accepted"
+  },
+  "3 Model(LizyMLConfig instance) + tune | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/lineage_digest.py:65"
+  },
+  "4a load_config(.json path) literal | 10**640": {
+   "class": "accepted"
+  },
+  "4a load_config(.json path) literal | 10**639": {
+   "class": "accepted"
+  },
+  "4a load_config(.json path) literal | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "no lizyml frame"
+  },
+  "4b load_config(.yaml path) literal | 10**640": {
+   "class": "accepted"
+  },
+  "4b load_config(.yaml path) literal | 10**639": {
+   "class": "accepted"
+  },
+  "4b load_config(.yaml path) literal | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "no lizyml frame"
+  },
+  "5 config_version | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_VERSION_UNSUPPORTED",
+   "context_keys": [
+    "config_version",
+    "supported"
+   ]
+  },
+  "5 config_version | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_VERSION_UNSUPPORTED",
+   "context_keys": [
+    "config_version",
+    "supported"
+   ]
+  },
+  "5 config_version | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/config/version.py:72"
+  },
+  "6 training.seed + tune | 10**640": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Seed must be between 0 and 2**32 - 1",
+   "frame": "lizyml/tuning/tuner.py:117"
+  },
+  "6 training.seed + tune | 10**639": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Seed must be between 0 and 2**32 - 1",
+   "frame": "lizyml/tuning/tuner.py:117"
+  },
+  "6 training.seed + tune | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/lineage_digest.py:65"
+  },
+  "7a model.params dict KEY + fit | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "7a model.params dict KEY + fit | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "7a model.params dict KEY + fit | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "7b model.params dict KEY + tune | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "7b model.params dict KEY + tune | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "7b model.params dict KEY + tune | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "validation_errors"
+   ]
+  },
+  "8 config space categorical choice + tune | 10**640": {
+   "class": "accepted"
+  },
+  "8 config space categorical choice + tune | 10**639": {
+   "class": "accepted"
+  },
+  "8 config space categorical choice + tune | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "reason",
+    "surface"
+   ]
+  },
+  "9a config space int high + tune | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "9a config space int high + tune | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "9a config space int high + tune | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/_space_format.py:221"
+  },
+  "9b config space float low=-v + tune | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "9b config space float low=-v + tune | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "9b config space float low=-v + tune | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/_space_format.py:221"
+  },
+  "10a tune(space=) categorical choice | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "10a tune(space=) categorical choice | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "10a tune(space=) categorical choice | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "10b tune(space=) int high | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "10b tune(space=) int high | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "dim",
+    "key",
+    "reason",
+    "surface"
+   ]
+  },
+  "10b tune(space=) int high | 10**4300": {
+   "class": "bare",
+   "type": "ValueError",
+   "msg": "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to i",
+   "frame": "lizyml/tuning/_space_format.py:221"
+  },
+  "11 estimate_tune_memory(space=) categorical choice | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "11 estimate_tune_memory(space=) categorical choice | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "11 estimate_tune_memory(space=) categorical choice | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "creates_study",
+    "reason",
+    "surface"
+   ]
+  },
+  "11b estimate_tune_memory(n_trials=v) | 10**640": {
+   "class": "accepted"
+  },
+  "11b estimate_tune_memory(n_trials=v) | 10**639": {
+   "class": "accepted"
+  },
+  "11b estimate_tune_memory(n_trials=v) | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "reason",
+    "surface"
+   ]
+  },
+  "12 fit(params={max_depth: v}) | 10**640": {
+   "class": "accepted"
+  },
+  "12 fit(params={max_depth: v}) | 10**639": {
+   "class": "accepted"
+  },
+  "12 fit(params={max_depth: v}) | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "rejected"
+   ]
+  },
+  "13 tune(n_trials=v) | 10**640": {
+   "class": "hang"
+  },
+  "13 tune(n_trials=v) | 10**639": {
+   "class": "hang"
+  },
+  "13 tune(n_trials=v) | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "reason",
+    "surface"
+   ]
+  },
+  "14a evaluation.metrics kwargs (load + fit + evaluate) | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "kwargs",
+    "metric"
+   ]
+  },
+  "14a evaluation.metrics kwargs (load + fit + evaluate) | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "kwargs",
+    "metric"
+   ]
+  },
+  "14a evaluation.metrics kwargs (load + fit + evaluate) | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "kwargs",
+    "metric"
+   ]
+  },
+  "14b calibration.params (binary, platt) + fit | 10**640": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "calibrator",
+    "parameter",
+    "surface"
+   ]
+  },
+  "14b calibration.params (binary, platt) + fit | 10**639": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "calibrator",
+    "parameter",
+    "surface"
+   ]
+  },
+  "14b calibration.params (binary, platt) + fit | 10**4300": {
+   "class": "lizyml_error",
+   "code": "ErrorCode.CONFIG_INVALID",
+   "context_keys": [
+    "rejected"
+   ]
+  }
+ }
+}

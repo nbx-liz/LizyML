@@ -1,0 +1,297 @@
+{
+ "predicate": "int and abs(x) >= 10**640",
+ "parse_space_patched": [
+  "lizyml.core._tuning_admission.parse_space",
+  "lizyml.core._tuning_plan.parse_space",
+  "lizyml.core._tuning_resume.parse_space",
+  "lizyml.tuning.parse_space"
+ ],
+ "entries": {
+  "Model.__init__": {
+   "config": {
+    "calls": 4274,
+    "distinct_tests": 3431,
+    "hits": 1,
+    "distinct_hit_tests": 1,
+    "hit_tests": [
+     "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+    ]
+   },
+   "data": {
+    "calls": 1586,
+    "distinct_tests": 1318,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "output_dir": {
+    "calls": 10,
+    "distinct_tests": 10,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "Model.estimate_tune_memory": {
+   "boundary_threshold": {
+    "calls": 1,
+    "distinct_tests": 1,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "data": {
+    "calls": 78,
+    "distinct_tests": 73,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "expand_boundary": {
+    "calls": 5,
+    "distinct_tests": 5,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "n_trials": {
+    "calls": 2,
+    "distinct_tests": 2,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "resume": {
+    "calls": 20,
+    "distinct_tests": 19,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "self._cfg": {
+    "calls": 88,
+    "distinct_tests": 82,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "space": {
+    "calls": 2,
+    "distinct_tests": 2,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "storage": {
+    "calls": 20,
+    "distinct_tests": 19,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "study_name": {
+    "calls": 19,
+    "distinct_tests": 18,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "Model.fit": {
+   "data": {
+    "calls": 1706,
+    "distinct_tests": 1622,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "params": {
+    "calls": 203,
+    "distinct_tests": 167,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "Model.restore_tuning": {
+   "data": {
+    "calls": 2,
+    "distinct_tests": 2,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "self._cfg": {
+    "calls": 39,
+    "distinct_tests": 39,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "storage": {
+    "calls": 39,
+    "distinct_tests": 39,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "study_name": {
+    "calls": 39,
+    "distinct_tests": 39,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "Model.tune": {
+   "boundary_threshold": {
+    "calls": 12,
+    "distinct_tests": 10,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "data": {
+    "calls": 480,
+    "distinct_tests": 335,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "expand_boundary": {
+    "calls": 220,
+    "distinct_tests": 119,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "memory_budget_bytes": {
+    "calls": 57,
+    "distinct_tests": 50,
+    "hits": 3,
+    "distinct_hit_tests": 3,
+    "hit_tests": [
+     "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[-(10**4300)]",
+     "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[10**4300]",
+     "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[[10**4300]]"
+    ]
+   },
+   "n_trials": {
+    "calls": 219,
+    "distinct_tests": 166,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "progress_callback": {
+    "calls": 15,
+    "distinct_tests": 14,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "resume": {
+    "calls": 695,
+    "distinct_tests": 539,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "self._cfg": {
+    "calls": 1862,
+    "distinct_tests": 1242,
+    "hits": 1,
+    "distinct_hit_tests": 1,
+    "hit_tests": [
+     "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+    ]
+   },
+   "space": {
+    "calls": 318,
+    "distinct_tests": 309,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "storage": {
+    "calls": 899,
+    "distinct_tests": 587,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "study_name": {
+    "calls": 897,
+    "distinct_tests": 586,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "Tuner.tune": {
+   "enqueue_params": {
+    "calls": 3,
+    "distinct_tests": 3,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "extra_catch": {
+    "calls": 1,
+    "distinct_tests": 1,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "metric_name": {
+    "calls": 8,
+    "distinct_tests": 5,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "objective": {
+    "calls": 57,
+    "distinct_tests": 48,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   },
+   "study": {
+    "calls": 2,
+    "distinct_tests": 2,
+    "hits": 0,
+    "distinct_hit_tests": 0,
+    "hit_tests": []
+   }
+  },
+  "load_config": {
+   "source": {
+    "calls": 4414,
+    "distinct_tests": 3516,
+    "hits": 1,
+    "distinct_hit_tests": 1,
+    "hit_tests": [
+     "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+    ]
+   }
+  },
+  "parse_space": {
+   "space": {
+    "calls": 4813,
+    "distinct_tests": 1428,
+    "hits": 2,
+    "distinct_hit_tests": 1,
+    "hit_tests": [
+     "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+    ]
+   }
+  }
+ },
+ "all_hit_tests": [
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[-(10**4300)]",
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[10**4300]",
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[[10**4300]]",
+  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "predicate": "int and abs(x) >= 10**640",
+ "total_calls": 12863,
+ "entries": {
+  "Model.__init__": {
+   "calls": 4274,
+   "distinct_tests": 3431,
+   "hits": 1,
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+   ]
+  },
+  "Model.estimate_tune_memory": {
+   "calls": 88,
+   "distinct_tests": 82,
+   "hits": 0,
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.fit": {
+   "calls": 2225,
+   "distinct_tests": 2051,
+   "hits": 0,
+   "distinct_hit_tests": 0,
+   "hit_tests": []
+  },
+  "Model.tune": {
+   "calls": 1862,
+   "distinct_tests": 1242,
+   "hits": 3,
+   "distinct_hit_tests": 3,
+   "hit_tests": [
+    "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[-(10**4300)]",
+    "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[10**4300]",
+    "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[[10**4300]]"
+   ]
+  },
+  "load_config": {
+   "calls": 4414,
+   "distinct_tests": 3516,
+   "hits": 1,
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+   ]
+  }
+ },
+ "all_hit_tests": [
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[-(10**4300)]",
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[10**4300]",
+  "tests/test_core/test_h0150_tune_budget.py::test_a_budget_outside_the_bound_is_config_invalid[[10**4300]]",
+  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "predicate": "int and abs(x) >= 10**640",
+ "total_calls": 3,
+ "entries": {
+  "load_config": {
+   "calls": 3,
+   "distinct_tests": 3,
+   "hits": 2,
+   "distinct_hit_tests": 2,
+   "hit_tests": [
+    "docs/audits/2026-11-i461/control_tests.py::test_641_digit_dict_key_is_a_hit",
+    "docs/audits/2026-11-i461/control_tests.py::test_641_digits_is_a_hit"
+   ]
+  }
+ },
+ "all_hit_tests": [
+  "docs/audits/2026-11-i461/control_tests.py::test_641_digit_dict_key_is_a_hit",
+  "docs/audits/2026-11-i461/control_tests.py::test_641_digits_is_a_hit"
+ ]
+}
