@@ -18,7 +18,7 @@ import pytest
 
 from lizyml import Model
 from lizyml.calibration import registry
-from lizyml.core import _model_factories
+from lizyml.core import _model_calibration as _model_factories
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from tests._helpers import make_binary_df, make_config
 from tests._registry_schema import CALIBRATION_HELPER, assert_iterates_schema

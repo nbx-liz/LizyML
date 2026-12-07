@@ -222,7 +222,8 @@ def _seed_unchecked(patched: pytest.MonkeyPatch) -> None:
     a seeded round can record COMPLETE trials whatever its space holds. The
     resume under test runs with neither patch.
     """
-    from lizyml.core import _model_factories, model
+    from lizyml.core import _model_param_checks as _model_factories
+    from lizyml.core import model
 
     patched.setattr(_tune_planning, "check_round_space", lambda *a, **k: None)
     real_patience = _model_factories.effective_early_stopping_rounds

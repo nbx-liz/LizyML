@@ -144,7 +144,7 @@ def test_no_refusal_exists_that_the_matrix_does_not_name() -> None:
     arriving without a column a failure rather than a silent hole -- the shape
     the seam scan was twice caught in (decision 8, decision 9).
     """
-    import lizyml.core._model_factories as factories
+    import lizyml.core._model_param_checks as factories
 
     named = {check for row in REFUSAL_MATRIX.values() for check in row}
     refusals = {
