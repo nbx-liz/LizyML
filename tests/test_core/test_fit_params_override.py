@@ -3159,7 +3159,7 @@ def test_the_tuned_ratio_is_the_one_the_trainer_builds_its_inner_valid_from() ->
     Since H-0120 the trainer reaches the factory through
     ``_model_factories.resolve_inner_valid``, so the spy sits in that module.
     """
-    import lizyml.core._model_factories as model_mod
+    import lizyml.core._model_inner_valid as model_mod
 
     seen: list[float] = []
     real_factory = model_mod.make_inner_valid_factory

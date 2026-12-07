@@ -2309,7 +2309,14 @@ lizyml/
 │
 │                                   ── Layer 4: Facade (core/ の残り) ──
 │   ├── model.py                    Model facade (組み立てと委譲のみ)
-│   ├── _model_factories.py         splitter / inner_valid / estimator provider 構築
+│   ├── _model_factories.py         互換 import
+│   ├── _model_splitters.py         splitter 構築
+│   ├── _model_inner_valid.py       inner_valid 構築
+│   ├── _model_provider.py          estimator provider 選択
+│   ├── _model_param_checks.py      パラメーター名・上書きの検査
+│   ├── _model_calibration.py       calibration パラメーター準備・cross-fit
+│   ├── _model_training_data.py     学習データの準備
+│   ├── _model_run.py               RunMeta・出力先の準備
 │   ├── _model_predict.py           predict / predict_proba 実体 (facade 委譲先)
 │   ├── _model_plots.py             ModelPlotsMixin
 │   ├── _model_tables.py            ModelTablesMixin (EstimatorProvider 経由)

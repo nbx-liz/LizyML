@@ -135,7 +135,7 @@ ModelConfig = Annotated[
 
 > **注意**: この変更は Config スキーマの変更に該当するため、HISTORY.md に Proposal が必要。
 
-### 4.3 Provider ディスパッチ登録 (`core/_model_factories.py`)
+### 4.3 Provider ディスパッチ登録 (`core/_model_provider.py`)
 
 `get_provider()` に `elif` 分岐を 1 行追加。
 
@@ -277,7 +277,7 @@ Proposal 不要:
 | ルール | 説明 |
 |--------|------|
 | **Layer 2/3 からの具象 import 禁止** | `training/`, `evaluation/`, `tuning/`（Layer 2）と `explain/`, `plots/`, `persistence/`, `codegen/`（Layer 3）は `BaseEstimatorAdapter` / `EstimatorProvider` のみ参照。`LGBMAdapter` 等の具象クラスを直接 import しない。BLUEPRINT §2.1 の表と `tests/test_architecture/test_layer_rules.py` が全ての import を確かめる（H-0129。既存の例外は H-0130 で閉じ、今は無い。estimator の中で許す同じ層の参照は `features/` と `metrics/` だけで、`config/` は import しない） |
-| **Provider ディスパッチは Facade のみ** | `get_provider()` は `core/_model_factories.py` でのみ実行。Layer 2 以下でハードコードしない |
+| **Provider ディスパッチは Facade のみ** | `get_provider()` は `core/_model_provider.py` でのみ実行。Layer 2 以下でハードコードしない |
 | **model.py は組み立てのみ** | 学習・OOF・metric・plot ロジックを `model.py` に書かない |
 | **Optional dependency** | `torch` 等の重い依存は `try: import` + `LizyMLError(OPTIONAL_DEP_MISSING)` パターン |
 | **Codegen は現在 LightGBM 専用** | 生成するコード（`templates.py`）と `generate_code(..., lgbm_params=...)` が LightGBM 固有。`codegen/` は具象の adapter を import しない（§6）。新アルゴリズムの codegen 対応には抽象化の拡張が必要 |
@@ -296,7 +296,7 @@ Proposal 不要:
 ### Phase 2: Config 統合
 
 - [ ] `config/schema.py`: Config クラス追加 + `ModelConfig` を Union に拡張（Proposal 必要）
-- [ ] `core/_model_factories.py`: `get_provider()` に分岐追加
+- [ ] `core/_model_provider.py`: `get_provider()` に分岐追加
 - [ ] Optional dependency ガード（`try: import` パターン）
 
 ### Phase 3: Smart Parameters（該当する場合）
