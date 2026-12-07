@@ -604,7 +604,8 @@ Facade (Model)
   │              → (model_params, smart_params)
   │
   ├─ 3. Estimators ── resolve_smart_params(dict) → resolved params
-  │    Config ── _model_inner_valid.build_inner_valid(cfg)
+  │    Config ── _model_inner_valid.resolve_inner_valid(cfg, training_overrides)
+  │              → uses the tuned validation ratio if set, otherwise build_inner_valid(cfg)
   │              → TrainComponents (frozen dataclass)
   │
   ├─ 4. Training ── CVTrainer.fit(X, y, groups, ...)
