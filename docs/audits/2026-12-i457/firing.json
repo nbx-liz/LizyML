@@ -1,18 +1,19 @@
 {
  "pytest": [
-  "2968 passed, 17 skipped, 461 warnings in 438.23s (0:07:18)",
-  "17190 passed, 236 skipped, 193 warnings in 339.21s (0:05:39)",
-  "4777 passed, 13 skipped, 364 warnings in 482.86s (0:08:02)"
+  "2968 passed, 17 skipped, 461 warnings in 298.52s (0:04:58)",
+  "17190 passed, 236 skipped, 193 warnings in 200.62s (0:03:20)",
+  "4778 passed, 13 skipped, 364 warnings in 356.49s (0:05:56)"
  ],
  "counts": {
   "calls": 1878,
-  "decoded_values": 160,
-  "decode|failed": 1,
   "hit_calls": 1,
-  "trials": 5118
+  "rows_read": 5103,
+  "stepped_dims": 217,
+  "trials": 5366,
+  "value|failed": 1
  },
  "tests": {
-  "decode|failed": [
+  "value|failed": [
    "tests/test_tuning/test_h0152_waiting_refusals.py::test_a_claimed_template_off_the_recorded_grid_is_a"
   ]
  }

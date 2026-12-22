@@ -1,0 +1,30 @@
+closed control | completed | TUNING_FAILED failed | ok | ok | ok
+closed effective step 0.0 | completed | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763
+closed effective step -0.1 | completed | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | ok
+closed dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
+closed lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
+closed cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53
+closed attribute named 7 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268
+closed timeout 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+closed threshold 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+closed best_before 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+open control | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+open effective step 0.0 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open effective step -0.1 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
+open lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
+open cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53
+open attribute named 7 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268
+open timeout 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | BARE OverflowError at lineage.py:464
+open threshold 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+open best_before 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+completed round 2 with an off-grid row | completed | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74
+open round 2 with an off-grid row | open | BARE ValueError at magnitude.py:74 | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open
+641-digit value, categorical WAITING | not built: OverflowError
+641-digit value, categorical FAIL | not built: OverflowError
+641-digit value, int WAITING | not built: OverflowError
+641-digit value, int FAIL | not built: OverflowError
+641-digit value, int, value outside WAITING | not built: OverflowError
+641-digit value, int, value outside FAIL | not built: OverflowError
+641-digit value, float WAITING | not built: OverflowError
+641-digit value, float FAIL | not built: OverflowError

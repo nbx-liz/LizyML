@@ -4,15 +4,18 @@ Wraps ``classify_study`` in every module that holds it, evaluates the proposed
 rules on the same arguments, records the result, and returns the original
 outcome unchanged. Nothing is refused by the plugin.
 
-Rules (H-0154 policies 1 and 2):
+Rules (H-0154 policies 1 and 2), tried where ``classify_study`` gets to them:
 
-* ``record``: an exact ``int`` above 640 digits in ``lizyml:study`` or in a
-  round record or round end;
+* ``record_int``: an exact ``int`` above 640 digits in the study record, a
+  round record or a round end;
+* ``record_raises``: a decoder raises anything but its own refusal;
+* ``record_step``: a dimension with ``step <= 0``;
+* ``record_timeout``: a round timeout that ``float()`` cannot take;
 * ``round_key``: a round number of more than 640 digits in a key name;
+* ``attr_name``: an attribute name that is not a ``str``;
 * ``name``: a trial parameter name that is not a ``str``;
-* ``value_digits``: a trial value that is an exact ``int`` above 640 digits;
-* ``decode``: a value that ``grid_value`` cannot read with the stepped
-  dimension of the trial's own round.
+* ``value``: ``recorded_trial_params`` raises on a row of a study whose state
+  is ``open``, ``completed`` or ``failed``.
 
 ``state`` is what the original returned (``raised:<type>`` when it raised).
 A hit whose state is neither ``unreadable`` nor ``inconsistent`` is a study
@@ -31,12 +34,17 @@ from typing import Any
 import lizyml  # noqa: F401 - import order: the package first
 from lizyml.core import _model_tuning, _tune_planning, _tuning_restore
 from lizyml.core.magnitude import INT_DIGIT_LIMIT, _find_long_int
+from lizyml.core.tuning_codec import LineageCodecError
 from lizyml.core.types.search_dim import CategoricalDim
 from lizyml.tuning import lineage as _lineage
 from lizyml.tuning import study_lineage as _study_lineage
-from lizyml.tuning._step_grid import grid_value
+from lizyml.tuning.lineage_records import (
+    decode_round,
+    decode_round_end,
+    decode_study,
+)
+from lizyml.tuning.rounds import recorded_trial_params
 
-BOUND = 10**INT_DIGIT_LIMIT
 KEY = re.compile(r"lizyml:round:([1-9][0-9]*)(:end)?")
 OUT = Path(os.environ["FIRING_OUT"])
 _ORIGINAL = _lineage.classify_study
@@ -45,44 +53,61 @@ _TESTS: dict[str, set[str]] = collections.defaultdict(set)
 _CURRENT = [""]
 
 
-def _rules(user_attrs: Any, trials: Any) -> set[str]:
-    hits: set[str] = set()
-    for key, payload in user_attrs.items():
-        match = KEY.fullmatch(key)
-        if match is not None and len(match.group(1)) > INT_DIGIT_LIMIT:
-            hits.add("round_key")
-        elif (
-            key == _lineage.STUDY_KEY or match is not None
-        ) and _find_long_int(payload, (), set()) is not None:
-            hits.add("record")
-    named = True
-    for t in trials:
-        for name, value in t.params.items():
-            if not isinstance(name, str):
-                hits.add("name")
-                named = False
-            if type(value) is int and abs(value) >= BOUND:
-                hits.add("value_digits")
-    if hits & {"round_key", "record"} or not named:
-        return hits
+def _record_hits(decoder: Any, payload: Any) -> set[str]:
+    if _find_long_int(payload, (), set()) is not None:
+        return {"record_int"}
     try:
-        lineage = _ORIGINAL(user_attrs, trials)
-    except Exception:  # noqa: BLE001 - recorded by the caller as raised:<type>
-        return hits
-    if not lineage.rounds:
-        return hits
-    dims = {r.round: {d.name: d for d in r.effective} for r in lineage.rounds}
-    for t in trials:
-        own = dims[_lineage.round_of(lineage.rounds, t.number)]
-        for name, value in t.params.items():
-            dim = own[name]
+        record = decoder(payload)
+    except LineageCodecError:
+        return set()
+    except Exception:  # noqa: BLE001 - this is the rule being measured
+        return {"record_raises"}
+    hits: set[str] = set()
+    for field in ("origin_space", "space_arg", "declared", "effective"):
+        for dim in getattr(record, field, None) or ():
             if isinstance(dim, CategoricalDim) or dim.step is None:
                 continue
-            _COUNTS["decoded_values"] += 1
-            try:
-                grid_value(dim, value)
-            except (TypeError, ValueError, OverflowError):
-                hits.add("decode")
+            _COUNTS["stepped_dims"] += 1
+            if dim.step <= 0:
+                hits.add("record_step")
+    try:
+        float(getattr(record, "timeout", None) or 0)
+    except OverflowError:
+        hits.add("record_timeout")
+    return hits
+
+
+def _rules(user_attrs: Any, trials: Any) -> set[str]:
+    if _lineage.STUDY_KEY not in user_attrs:
+        return set()
+    hits = _record_hits(decode_study, user_attrs[_lineage.STUDY_KEY])
+    if any(not isinstance(key, str) for key in user_attrs):
+        hits.add("attr_name")
+    rounds = 0
+    for key, payload in user_attrs.items():
+        match = KEY.fullmatch(key) if isinstance(key, str) else None
+        if match is None:
+            continue
+        rounds += 1
+        if len(match.group(1)) > INT_DIGIT_LIMIT:
+            hits.add("round_key")
+        elif match.group(2):
+            hits |= _record_hits(decode_round_end, payload)
+        else:
+            hits |= _record_hits(decode_round, payload)
+    if rounds and any(not isinstance(n, str) for t in trials for n in t.params):
+        hits.add("name")
+    if hits:
+        return hits
+    lineage = _ORIGINAL(user_attrs, trials)
+    if lineage.state not in ("open", "completed", "failed"):
+        return hits
+    for t in trials:
+        _COUNTS["rows_read"] += 1
+        try:
+            recorded_trial_params(lineage, t)
+        except Exception:  # noqa: BLE001 - this is the rule being measured
+            hits.add("value")
     return hits
 
 

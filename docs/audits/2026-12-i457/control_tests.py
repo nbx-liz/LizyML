@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,7 @@ def test_name(name: Any, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("value", ["bad", "0.6"], ids=["unreadable", "readable"])
-def test_decode(value: str, tmp_path: Path) -> None:
+def test_value(value: str, tmp_path: Path) -> None:
     storage, cfg = _study(tmp_path)
     _declare_stepped_in_a_no_trial_round(storage, cfg)
     add_waiting(
@@ -59,3 +60,40 @@ def test_round_key(digits: int, tmp_path: Path) -> None:
     storage, _ = _study(tmp_path)
     study_of(storage).set_user_attr("lizyml:round:" + "1" * digits, {})
     read_study_lineage(storage, "s")
+
+
+def _edit_round(storage: Any, edit: Any) -> None:
+    study = study_of(storage)
+    record = copy.deepcopy(study.user_attrs["lizyml:round:1"])
+    edit(record, next(d for d in record["effective"] if d["kind"] == "float"))
+    study.set_user_attr("lizyml:round:1", record)
+
+
+@pytest.mark.parametrize("step", [0.0, 0.1], ids=["zero", "positive"])
+def test_step(step: float, tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    _edit_round(storage, lambda r, d: d.update(step=["float", step]))
+    read_study_lineage(storage, "s")
+
+
+@pytest.mark.parametrize("timeout", [10**400, 10**300], ids=["over", "under"])
+def test_timeout(timeout: int, tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    _edit_round(storage, lambda r, d: r["budget"].update(timeout=["int", timeout]))
+    read_study_lineage(storage, "s")
+
+
+@pytest.mark.parametrize("extra", [{0: 1, "x": 1}, {"x": 1}], ids=["mixed", "str"])
+def test_record_raises(extra: dict[Any, int], tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    _edit_round(storage, lambda r, d: d.update(extra))
+    with contextlib.suppress(TypeError):
+        read_study_lineage(storage, "s")
+
+
+@pytest.mark.parametrize("name", [7, "seven"], ids=["int", "str"])
+def test_attr_name(name: Any, tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    study_of(storage).set_user_attr(name, True)
+    with contextlib.suppress(AttributeError):
+        read_study_lineage(storage, "s")
