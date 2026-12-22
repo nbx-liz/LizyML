@@ -19139,4 +19139,6 @@ Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -
 - **テスト**: `tests/test_tuning/test_h0154_rows.py`（受け入れ基準 1〜4・12・13・15）、`test_h0154_records.py`（5・6・8・9）、`test_h0154_classify.py`（7、判定の順序、INV-1・INV-2）。10 と 11 は、拒否を確かめる共通の関数 `assert_refused`（`_unreadable_helpers.py`）が、閉じた study の拒否と、開いた round の `timeout`（6）で確かめる（読み手は 4 つ、上限は 3 つ）。4 の開いた round の拒否は、既定の上限で、状態と、study が変わらないことを確かめる。
 - **実装のレビュー**（lizy-reviewer、PR #478）:
   - `h0154-impl-review` round 1（`539c2e2`）: major 1 件（開いた round の `timeout` の拒否を、基準 10 の 3 つの上限で確かめるテストが無い）、minor 1 件（`docs/api.md` の状態の表で `unreadable` と `inconsistent` が重なる）、未確認の観点 1 つ（最低版の全てのテスト。CI の結果が要る）。
+  - `h0154-impl-review` round 2（`12e20a1`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
+  - merge: PR #478 で develop に squash merge した（`b065e55`）。CI は lowest-direct を含めて緑だった。
 - **残り**: 受け入れ基準 14 のうち、6 と 7 のテストを W で走らせた記録は、まだ無い。#457 はその記録まで閉じない。

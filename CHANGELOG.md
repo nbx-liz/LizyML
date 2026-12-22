@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-22
+
 ### Changed
 
 - **The tune entry points refuse an `int` above 640 decimal digits** (H-0153, [#461](https://github.com/nbx-liz/LizyML/issues/461)). `Model.tune`, `Model.estimate_tune_memory` and `Model.restore_tuning` now check, before anything else, the config and every argument except `data` and `memory_budget_bytes`, and raise `CONFIG_INVALID` with `reason: "int_too_long"` (context `surface`, `root`, `path`, `max_digits: 640` and `value`, written by its bit length). Ints of 641 to 4300 digits that used to train under Python's default digit limit are now refused. Before, such an int could also escape as a bare `ValueError` from a later step, depending on the process's limit. The check looks into `dict`, `list`, `tuple`, `set`, `frozenset` and the config models only, by exact type; subclasses, other objects, data and other entry points (`fit`, `predict` and the rest) are unchanged. The refusal of a categorical choice of an unsupported type now writes the value so that it cannot raise; `bad_value` is the same for ordinary values.
+
+- **The lock file and CI moved to newer dependencies** (Dependabot, #440-#445): optuna 5.1.0, pydantic 2.14.4, pyyaml 6.0.4, ruff 0.17.6 and types-pyyaml, and `astral-sh/setup-uv` v10.4.0 in the workflows. The library's dependency ranges are unchanged.
 
 ### Fixed
 
