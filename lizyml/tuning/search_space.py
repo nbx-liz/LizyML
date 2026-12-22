@@ -42,6 +42,7 @@ from lizyml.tuning._step_grid import (
     snap_up,
     suggest_on_grid,
 )
+from lizyml.tuning._value_text import str_or_value_text, value_text
 
 __all__ = [
     "CategoricalDim",
@@ -160,7 +161,7 @@ def _validate_categorical_choices(
                 user_message=(
                     f"{surface}: Categorical dim '{name}' has invalid choice at "
                     f"index {i}: "
-                    f"got {val!r} (type={type(val).__name__}). "
+                    f"got {value_text(val)}. "
                     f"Each choice must be a plain Python scalar (str, int, float, "
                     f"bool, or None) -- a numpy scalar is refused because a "
                     f"sampled choice is not normalised before training. "
@@ -170,7 +171,7 @@ def _validate_categorical_choices(
                 context={
                     "param": name,
                     "index": i,
-                    "bad_value": str(val),
+                    "bad_value": str_or_value_text(val),
                     "surface": surface,
                     "reason": "invalid_choice",
                     "dim": name,

@@ -624,8 +624,8 @@ disposition = "specified"
 anchors = ["waiting_trial_unattributable", "waiting_trial_outside_round", "fixed_params", "start_trial"]
 
 [proposals."H-0153"]
-disposition = "pending"
-reason = "Proposed (#461): BLUEPRINT is updated by the implementation PR"
+disposition = "specified"
+anchors = ["int_too_long", "max_digits", "<set member>", "<key of another type>"]
 
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.
