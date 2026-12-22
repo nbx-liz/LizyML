@@ -165,9 +165,10 @@ def refuse_int_too_long(
     before its value, each container in its own order; the first violation
     ends the walk. A type is compared by identity, never a subclass. Only
     ``dict``, ``list``, ``tuple``, ``set``, ``frozenset`` (each through the
-    built-in type's own method) and the classes of *model_types* (the values
-    of their instance ``__dict__``) are entered, so no method a caller wrote
-    runs. Anything else is not looked into.
+    built-in type's own method) and the pydantic classes of *model_types* (the
+    values of their instance ``__dict__``, except under a private attribute's
+    name) are entered, so no method a caller wrote runs. Anything else is not
+    looked into.
 
     Raises:
         LizyMLError: ``CONFIG_INVALID`` (``reason: "int_too_long"``), which
@@ -245,9 +246,14 @@ def _children(
         return ((member, item, in_key) for item in kind.__iter__(value))
     if any(kind is model for model in model_types):
         fields = object.__getattribute__(value, "__dict__")
+        # pydantic 2.1 leaves a private name given to ``model_construct`` in
+        # ``__dict__``. Only an exact ``str`` is looked up: a subclass could
+        # bring its own ``__hash__`` or ``__eq__``.
+        private = kind.__private_attributes__
         return (
             (node if in_key else (node, _key_component(name)), item, in_key)
             for name, item in dict.items(fields)
+            if not (type(name) is str and name in private)
         )
     return None
 

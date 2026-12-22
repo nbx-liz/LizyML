@@ -586,6 +586,45 @@ def test_a_private_attribute_is_not_walked(how: str, tmp_path: Path) -> None:
     _assert_passes_the_check(model)
 
 
+def _early_stopping_with(tmp_path: Path, name: str) -> Model:
+    """*name* holding ``HUGE`` in the raw ``__dict__`` of the config model.
+
+    pydantic 2.1 leaves a private name given to ``model_construct`` there;
+    later versions do not, so the layout is built by hand.
+    """
+    model = _model(tmp_path)
+    vars(model._cfg.training.early_stopping)[name] = HUGE
+    return model
+
+
+def test_a_private_attribute_in_the_raw_fields_is_not_walked(tmp_path: Path) -> None:
+    _assert_passes_the_check(_early_stopping_with(tmp_path, "_inner_valid_explicit"))
+
+
+def test_a_field_beside_a_private_attribute_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    model = _early_stopping_with(tmp_path, "_inner_valid_explicit")
+    model._cfg.training.early_stopping.rounds = HUGE
+    path = ["training", "early_stopping", "rounds"]
+    _assert_refused(monkeypatch, tmp_path, model, "tune", "config", path)
+
+
+class _PrivateTwin(str):
+    """Hashes as the private name, and must not be compared with it."""
+
+    __hash__ = str.__hash__
+    __eq__ = _ran
+
+
+def test_a_raw_field_name_is_not_compared_by_its_own_method(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    model = _early_stopping_with(tmp_path, _PrivateTwin("_inner_valid_explicit"))
+    path = ["training", "early_stopping", "<key of another type>"]
+    _assert_refused(monkeypatch, tmp_path, model, "tune", "config", path)
+
+
 # --- acceptance 5: the refusal never writes the value -------------------------------
 
 
@@ -660,14 +699,36 @@ def _set_choice(cfg: dict[str, Any]) -> None:
     }
 
 
+def _optuna_takes(choice: int) -> bool:
+    """Whether the installed Optuna can sample *choice* as a categorical one.
+
+    The operation ``suggest_categorical`` does on it: Optuna 3.1 compares the
+    choices through ``float()``, which overflows for a wide ``int``.
+    """
+    distribution = optuna.distributions.CategoricalDistribution([choice])
+    try:
+        distribution.to_internal_repr(choice)
+    except OverflowError:
+        return False
+    return True
+
+
 @pytest.mark.parametrize("edit", [_set_params, _set_choice], ids=["params", "choice"])
 def test_640_digits_in_the_config_still_train(
     edit: Callable[[dict[str, Any]], None], digit_limit: int, tmp_path: Path
 ) -> None:
     cfg = fast_config(n_trials=1)
     edit(cfg)
-    result = _model(tmp_path, cfg).tune()
-    assert len(result.trials) == 1
+    model = _model(tmp_path, cfg)
+    if edit is _set_choice and not _optuna_takes(EDGE):
+        # The check lets it through; Optuna itself fails on it, as before.
+        with pytest.raises(LizyMLError) as caught:
+            model.tune()
+        assert caught.value.code is ErrorCode.TUNING_FAILED
+        assert type(caught.value.__cause__) is OverflowError
+        assert "reason" not in caught.value.context
+        return
+    assert len(model.tune().trials) == 1
 
 
 @pytest.mark.parametrize(("key", "sign"), [("high", 1), ("low", -1)])

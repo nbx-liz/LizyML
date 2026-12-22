@@ -18745,7 +18745,7 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
     - **保存した記録を読む側**（#457）。上限を外した環境や手で書いた記録には、640 桁を超える int が入りうる。tune の系統がそれを読んだときに生の例外が出ないことは、この Proposal では約束しない。
     - **`training.seed` の範囲**（#464）。`2**32` 以上の seed は、桁数によらず optuna の sampler で生の `ValueError` を出す。
     - **算出した値**（#465、issuecomment-7281479011）。計画や学習が、受け付けた値から和や積を計算することがある。その値と、それを書いた文は約束しない。例えば `group_time_series` の splitter は `n_splits + 1 + gap` を診断の文に書く（`lizyml/splitters/group_time_series.py:61`）。
-    - **config の model の private 属性**（#465、issuecomment-7932291039）。pydantic は private 属性を `__pydantic_private__` に持ち、`__dict__` には入れない。24 個の model のうち private 属性を持つのは `EarlyStoppingConfig` だけで、`_inner_valid_explicit` の 1 つである（`lizyml/config/schema.py:432`）。private 属性の値は、どう入ったかによらず約束の外である。ファイルや、組み込みの型だけでできた dict から作った直後の config では、ここに巨大な `int` は入らない。検証が、入力の key `inner_valid_explicit` を `bool()` に通し（同 `:467`）、`_inner_valid_explicit` という key を拒否するからである。それ以外の作り方（model の instance を渡す、作った後に変えるなど）については、何も主張しない。
+    - **config の model の private 属性**（#465、issuecomment-7932291039）。pydantic は private 属性を `__pydantic_private__` に持つ。ただし 2.1 では、`model_construct` に渡した private 属性の名前が `__dict__` にも入る（実装の review の round 1 で分かった）。24 個の model のうち private 属性を持つのは `EarlyStoppingConfig` だけで、`_inner_valid_explicit` の 1 つである（`lizyml/config/schema.py:432`）。private 属性の値は、どう入ったかによらず約束の外である。ファイルや、組み込みの型だけでできた dict から作った直後の config では、ここに巨大な `int` は入らない。検証が、入力の key `inner_valid_explicit` を `bool()` に通し（同 `:467`）、`_inner_valid_explicit` という key を拒否するからである。それ以外の作り方（model の instance を渡す、作った後に変えるなど）については、何も主張しない。
     - **`n_trials` の大きさ**。640 桁以下の大きな `n_trials` は今と同じく受け付け、その数だけ trial を走らせようとする。
 
 Gate-category: none
@@ -18930,3 +18930,8 @@ Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and
   - `value_text` は `lizyml/tuning/_value_text.py`、`int_text` は `magnitude.py` に移した。`_tune_budget` からは今までどおり import できる。
   - `tuple`・`frozenset` の key の中の違反は、path がその key で終わる（中の添字は付けない）。
   - 歩いた container の記録は、1 回の呼び出しの全ての根で共有する。違反の無かった container は歩き直さない。
+  - config の model の行では、その class の `__private_attributes__` にある名前（型が `str` そのものの key だけを比べる）を飛ばし、`__dict__` の残りの value を調べる。pydantic 2.1 では private 属性の名前が `__dict__` に入ることがあるためである。
+- **実装のレビュー**（lizy-reviewer、PR #474）:
+  - `h0153-impl-review` round 1（`d9f54c4`）: major 1 件（pydantic 2.1 で private 属性を歩く）と、対応範囲の質問 1 件。
+    - 管理者の判断（PR #474 issuecomment-7934493611）: tune の呼び出しの間に、別の thread が引数や config を書き換えることはサポートしない。
+    - 受け入れ基準 7 の選択肢のテストは、optuna 3.1.0 が 640 桁の選択肢で `OverflowError` を出す（base でも同じ）ので、その版では base と同じ `TUNING_FAILED` を確かめる。
