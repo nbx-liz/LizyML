@@ -154,3 +154,38 @@ def test_tuple_key_with_huge_int_is_a_hit():
 def test_tuple_key_with_opaque_and_huge_value_is_a_hit():
     with pytest.raises(Exception):
         _model().tune(space={(ReprRaises(),): 10**640})
+
+
+# --- after the delta check (loop round 4) ---------------------------------
+
+
+class HostileName(str):
+    def __str__(self) -> str:
+        raise KeyboardInterrupt("str of the type name")
+
+
+class RenamedOpaque:
+    pass
+
+
+RenamedOpaque.__name__ = HostileName("RenamedOpaque")
+
+
+def test_hostile_type_name_does_not_stop_the_walk():
+    # The walk pops the last entry first, so it meets the opaque object before
+    # the huge value; a raising name lookup would lose the hit.
+    with pytest.raises(Exception):
+        _model().tune(space={"b": 10**640, "a": RenamedOpaque()})
+
+
+def test_bytes_key_with_huge_value_is_a_hit():
+    with pytest.raises(Exception):
+        _model().tune(space={b"key": 10**640})
+
+
+def test_private_attribute_is_a_miss():
+    m = _model()
+    # Outside the promise (#465): the walk reads raw fields only.
+    m._cfg.training.early_stopping._inner_valid_explicit = 10**640
+    with pytest.raises(Exception):
+        m.tune()

@@ -1,7 +1,7 @@
 {
- "rule": "exact types by identity, schema models by __dict__, no model_dump",
- "bound": "10**640",
- "schema_types_count": 24,
+ "all_hit_tests": [
+  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+ ],
  "argument_names_seen": {
   "Model.estimate_tune_memory": [
    "boundary_threshold",
@@ -27,10 +27,15 @@
    "study_name"
   ]
  },
+ "bound": "10**640",
  "methods": {
   "Model.estimate_tune_memory": {
    "calls": 88,
+   "config_not_exact_by_type": {},
+   "distinct_hit_tests": 0,
    "distinct_tests": 82,
+   "hit_tests": [],
+   "opaque_by_root_and_type": {},
    "roots": {
     "boundary_threshold": {
      "checked": 1,
@@ -66,15 +71,15 @@
     }
    },
    "schema_models_entered": 1057,
-   "opaque_by_root_and_type": {},
-   "config_not_exact_by_type": {},
-   "walk_errors": {},
-   "distinct_hit_tests": 0,
-   "hit_tests": []
+   "walk_errors": {}
   },
   "Model.restore_tuning": {
    "calls": 39,
+   "config_not_exact_by_type": {},
+   "distinct_hit_tests": 0,
    "distinct_tests": 39,
+   "hit_tests": [],
+   "opaque_by_root_and_type": {},
    "roots": {
     "config": {
      "checked": 39,
@@ -90,15 +95,45 @@
     }
    },
    "schema_models_entered": 466,
-   "opaque_by_root_and_type": {},
-   "config_not_exact_by_type": {},
-   "walk_errors": {},
-   "distinct_hit_tests": 0,
-   "hit_tests": []
+   "walk_errors": {}
   },
   "Model.tune": {
    "calls": 1862,
+   "config_not_exact_by_type": {},
+   "distinct_hit_tests": 1,
    "distinct_tests": 1242,
+   "hit_tests": [
+    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
+   ],
+   "opaque_by_root_and_type": {
+    "config:Decimal": 1,
+    "config:Fraction": 1,
+    "config:NotAFloat": 1,
+    "config:bool": 4,
+    "config:bytes": 1,
+    "config:float32": 1,
+    "config:float64": 2,
+    "config:generator": 1,
+    "config:int64": 1,
+    "config:longdouble": 2,
+    "config:ndarray": 1,
+    "config:range": 1,
+    "config:str_": 1,
+    "progress_callback:builtin_function_or_method": 9,
+    "progress_callback:function": 5,
+    "space:Decimal": 1,
+    "space:Fraction": 1,
+    "space:bool": 3,
+    "space:bytes": 1,
+    "space:float64": 1,
+    "space:generator": 1,
+    "space:longdouble": 2,
+    "space:mappingproxy": 1,
+    "space:ndarray": 1,
+    "space:range": 1,
+    "storage:InMemoryStorage": 32,
+    "storage:RDBStorage": 6
+   },
    "roots": {
     "boundary_threshold": {
      "checked": 12,
@@ -138,44 +173,9 @@
     }
    },
    "schema_models_entered": 22349,
-   "opaque_by_root_and_type": {
-    "config:Decimal": 1,
-    "config:Fraction": 1,
-    "config:NotAFloat": 1,
-    "config:bool": 4,
-    "config:bytes": 1,
-    "config:float32": 1,
-    "config:float64": 2,
-    "config:generator": 1,
-    "config:int64": 1,
-    "config:longdouble": 2,
-    "config:ndarray": 1,
-    "config:range": 1,
-    "config:str_": 1,
-    "progress_callback:builtin_function_or_method": 9,
-    "progress_callback:function": 5,
-    "space:Decimal": 1,
-    "space:Fraction": 1,
-    "space:bool": 3,
-    "space:bytes": 1,
-    "space:float64": 1,
-    "space:generator": 1,
-    "space:longdouble": 2,
-    "space:mappingproxy": 1,
-    "space:ndarray": 1,
-    "space:range": 1,
-    "storage:InMemoryStorage": 32,
-    "storage:RDBStorage": 6
-   },
-   "config_not_exact_by_type": {},
-   "walk_errors": {},
-   "distinct_hit_tests": 1,
-   "hit_tests": [
-    "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
-   ]
+   "walk_errors": {}
   }
  },
- "all_hit_tests": [
-  "tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid"
- ]
+ "rule": "exact types by identity, schema models by __dict__, no model_dump",
+ "schema_types_count": 24
 }

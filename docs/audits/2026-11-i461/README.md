@@ -1,6 +1,6 @@
 # #461 measurements: ints above 640 digits at the user entry points (develop 2bc3ff2)
 
-These measurements back the H-0153 Proposal. `lizyml/` is as on develop `2bc3ff23418fbdbd2964235e17f8c9bfb588831d`; the replays ran on the branch heads (v3 on `c11ebfd`, v4 on `4a55032`, v5 on `14b6811`), all with Python 3.12.3 and run from the repository root.
+These measurements back the H-0153 Proposal. `lizyml/` is as on develop `2bc3ff23418fbdbd2964235e17f8c9bfb588831d`; the replays ran on the branch heads (v3 on `c11ebfd`, v4 on `4a55032`, v5 on `a9b7385` with the loop round 4 remedy), all with Python 3.12.3 and run from the repository root.
 
 ## Entry-point probe
 
@@ -85,7 +85,9 @@ Controls (`control_tests_v4.py`, `firing_control_v4.json`, 14 passed): an exact-
 
 ## Replay v5 (raw config fields)
 
-    bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v5 5400 env PYTHONPATH=docs/audits/2026-11-i461 .venv/bin/python -m pytest -q -m "" -p firing_plugin_v5 tests/
+    HEAVY_THREADS=2 bash docs/audits/2026-09-defect-discovery/instruments/heavy.sh i461v5 5400 .venv/bin/python docs/audits/2026-11-i461/replay_v5.py <work-dir>
+
+`replay_v5.py` runs the suite with `-p firing_plugin_v5` in three concurrent shards, each test file in exactly one, and adds the counts. A first, unsharded run on `14b6811` gave the same counts. The plugin then changed in one place, after the delta check of loop round 4: it keeps a type name only when it is exactly a `str`, and never calls `str()` on it.
 
 `firing_plugin_v5.py` is v4 with two changes. First, root `config` is `self._cfg` itself (when `type(self._cfg) is LizyMLConfig`), with no `model_dump`: a class of `SCHEMA_TYPES` (the 24 `BaseModel` classes defined in `lizyml.config.schema`, matched by identity) is entered through `dict.items(object.__getattribute__(x, "__dict__"))`. Second, every type test is by identity against fixed tuples (no set membership, no `t.__name__`); opaque type names are read through `type.__dict__["__name__"]` with an `<unnamed>` fallback. Output: `firing_v5.json`; `summarize_firing_v5.py` prints it.
 
@@ -98,7 +100,7 @@ Result: 2 failed (the two `test_h0150_tune_memory_resume.py` stacklevel tests), 
 - Schema models entered: 22349 (`tune`), 1057 (`estimate_tune_memory`), 466 (`restore_tuning`).
 - Opaque objects: as in v4 (storage, progress_callback, numpy and stdlib scalars), plus `Fraction`, `NotAFloat` and `generator` under `config`.
 
-Controls (`control_tests_v5.py`, `firing_control_v5.json`, 18 passed): v4's 14, plus a raw `inner_valid = 10**640` set after construction (hit, no walk error), a hostile-metaclass object with raising `__hash__` and `__getattribute__` (miss, counted opaque, no walk error), a dict space with tuple key `(10**640,)` (hit), and a tuple key `(ReprRaises(),)` with a 10**640 value (hit, no walk error). Seven `Model.tune` controls hit in the run.
+Controls (`control_tests_v5.py`, `firing_control_v5.json`, 21 passed, 11 of them hits): v4's 14, plus a raw `inner_valid = 10**640` set after construction (hit, no walk error), a hostile-metaclass object with raising `__hash__` and `__getattribute__` (miss, counted opaque, no walk error), a dict space with tuple key `(10**640,)` (hit), a tuple key `(ReprRaises(),)` with a 10**640 value (hit, no walk error), an opaque object whose type name is a `str` subclass with a raising `__str__`, met before a 10**640 value (hit, counted `<unnamed>`), a `bytes` key with a 10**640 value (hit), and a 10**640 assigned to the private attribute `_inner_valid_explicit` (miss, outside the promise, #465). Nine `Model.tune` controls hit in the run.
 
 ## Static scan
 

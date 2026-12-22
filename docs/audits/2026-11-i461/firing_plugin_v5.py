@@ -61,9 +61,11 @@ _ARG_NAMES: dict[str, set[str]] = {}
 
 def _name(t: Any) -> str:
     try:
-        return str(_TYPE_NAME.__get__(t))
+        name = _TYPE_NAME.__get__(t)
     except Exception:  # noqa: BLE001 - a hostile metaclass must not break the replay
         return "<unnamed>"
+    # ``__name__`` may be a str subclass; str() on it would run its code.
+    return name if type(name) is str else "<unnamed>"
 
 
 def _is(t: Any, *kinds: Any) -> bool:

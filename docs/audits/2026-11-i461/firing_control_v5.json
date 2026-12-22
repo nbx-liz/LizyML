@@ -58,37 +58,41 @@
    ]
   },
   "Model.tune": {
-   "calls": 15,
-   "distinct_tests": 15,
+   "calls": 18,
+   "distinct_tests": 18,
    "roots": {
     "boundary_threshold": {
      "checked": 1,
      "hits": 1
     },
     "config": {
-     "checked": 14,
+     "checked": 17,
      "hits": 1
     },
     "space": {
-     "checked": 11,
-     "hits": 5
+     "checked": 13,
+     "hits": 7
     }
    },
-   "schema_models_entered": 163,
+   "schema_models_entered": 199,
    "opaque_by_root_and_type": {
+    "space:<unnamed>": 1,
     "space:Hostile": 1,
     "space:HostileOpaque": 1,
     "space:ReprRaises": 1,
+    "space:bytes": 1,
     "space:mappingproxy": 1
    },
    "config_not_exact_by_type": {
     "SubConfig": 1
    },
    "walk_errors": {},
-   "distinct_hit_tests": 7,
+   "distinct_hit_tests": 9,
    "hit_tests": [
     "docs/audits/2026-11-i461/control_tests_v5.py::test_boundary_threshold_hit_through_tune",
+    "docs/audits/2026-11-i461/control_tests_v5.py::test_bytes_key_with_huge_value_is_a_hit",
     "docs/audits/2026-11-i461/control_tests_v5.py::test_exact_dict_space_choice_hit",
+    "docs/audits/2026-11-i461/control_tests_v5.py::test_hostile_type_name_does_not_stop_the_walk",
     "docs/audits/2026-11-i461/control_tests_v5.py::test_negative_640_is_a_hit",
     "docs/audits/2026-11-i461/control_tests_v5.py::test_nested_frozenset_hit",
     "docs/audits/2026-11-i461/control_tests_v5.py::test_raw_config_field_set_after_construction_is_a_hit",
@@ -99,8 +103,10 @@
  },
  "all_hit_tests": [
   "docs/audits/2026-11-i461/control_tests_v5.py::test_boundary_threshold_hit_through_tune",
+  "docs/audits/2026-11-i461/control_tests_v5.py::test_bytes_key_with_huge_value_is_a_hit",
   "docs/audits/2026-11-i461/control_tests_v5.py::test_config_hit_through_estimate_tune_memory",
   "docs/audits/2026-11-i461/control_tests_v5.py::test_exact_dict_space_choice_hit",
+  "docs/audits/2026-11-i461/control_tests_v5.py::test_hostile_type_name_does_not_stop_the_walk",
   "docs/audits/2026-11-i461/control_tests_v5.py::test_negative_640_is_a_hit",
   "docs/audits/2026-11-i461/control_tests_v5.py::test_nested_frozenset_hit",
   "docs/audits/2026-11-i461/control_tests_v5.py::test_raw_config_field_set_after_construction_is_a_hit",
