@@ -1,0 +1,27 @@
+{
+ "predicate": "int and abs(x) >= 10**640",
+ "parse_space_patched": [
+  "lizyml.core._tuning_admission.parse_space",
+  "lizyml.core._tuning_plan.parse_space",
+  "lizyml.core._tuning_resume.parse_space",
+  "lizyml.tuning.parse_space"
+ ],
+ "entries": {
+  "load_config": {
+   "source": {
+    "calls": 3,
+    "distinct_tests": 3,
+    "hits": 2,
+    "distinct_hit_tests": 2,
+    "hit_tests": [
+     "docs/audits/2026-11-i461/control_tests.py::test_641_digit_dict_key_is_a_hit",
+     "docs/audits/2026-11-i461/control_tests.py::test_641_digits_is_a_hit"
+    ]
+   }
+  }
+ },
+ "all_hit_tests": [
+  "docs/audits/2026-11-i461/control_tests.py::test_641_digit_dict_key_is_a_hit",
+  "docs/audits/2026-11-i461/control_tests.py::test_641_digits_is_a_hit"
+ ]
+}

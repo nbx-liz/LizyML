@@ -1,0 +1,99 @@
+{
+ "rule": "exact types only",
+ "bound": "10**640",
+ "argument_names_seen": {
+  "Model.restore_tuning": [
+   "storage",
+   "study_name"
+  ],
+  "Model.tune": [
+   "boundary_threshold",
+   "space"
+  ]
+ },
+ "methods": {
+  "Model.estimate_tune_memory": {
+   "calls": 2,
+   "distinct_tests": 2,
+   "roots": {
+    "config": {
+     "checked": 2,
+     "hits": 1
+    }
+   },
+   "opaque_by_root_and_type": {},
+   "config_not_exact_by_type": {},
+   "walk_errors": {},
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_config_hit_through_estimate_tune_memory"
+   ]
+  },
+  "Model.restore_tuning": {
+   "calls": 1,
+   "distinct_tests": 1,
+   "roots": {
+    "config": {
+     "checked": 1,
+     "hits": 0
+    },
+    "storage": {
+     "checked": 1,
+     "hits": 0
+    },
+    "study_name": {
+     "checked": 1,
+     "hits": 1
+    }
+   },
+   "opaque_by_root_and_type": {},
+   "config_not_exact_by_type": {},
+   "walk_errors": {},
+   "distinct_hit_tests": 1,
+   "hit_tests": [
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_restore_tuning_study_name_hit"
+   ]
+  },
+  "Model.tune": {
+   "calls": 11,
+   "distinct_tests": 11,
+   "roots": {
+    "boundary_threshold": {
+     "checked": 1,
+     "hits": 1
+    },
+    "config": {
+     "checked": 10,
+     "hits": 0
+    },
+    "space": {
+     "checked": 8,
+     "hits": 3
+    }
+   },
+   "opaque_by_root_and_type": {
+    "space:Hostile": 1,
+    "space:mappingproxy": 1
+   },
+   "config_not_exact_by_type": {
+    "SubConfig": 1
+   },
+   "walk_errors": {},
+   "distinct_hit_tests": 4,
+   "hit_tests": [
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_boundary_threshold_hit_through_tune",
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_exact_dict_space_choice_hit",
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_negative_640_is_a_hit",
+    "docs/audits/2026-11-i461/control_tests_v4.py::test_nested_frozenset_hit"
+   ]
+  }
+ },
+ "all_hit_tests": [
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_boundary_threshold_hit_through_tune",
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_config_hit_through_estimate_tune_memory",
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_exact_dict_space_choice_hit",
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_negative_640_is_a_hit",
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_nested_frozenset_hit",
+  "docs/audits/2026-11-i461/control_tests_v4.py::test_restore_tuning_study_name_hit"
+ ]
+}
