@@ -18959,7 +18959,7 @@ Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and
     - 上の型でない object（subclass、`range`・`set`・`bytes` など、利用者の class）を含む内容。
     - 試行の行の、名前と値（`params`）以外の欄。Optuna が決めて検査する。
     - 刻みの無い次元と categorical の次元の、型や範囲の違う値。今も例外を出さずに読む（実測）。状態を変えない。ただし、640 桁を超える `int` の値は、次元の種類を問わず対象にする（対応方針 3 の 4）。
-    - decode できて、下の検査も通る記録の、値の妥当さ。記録の間の食い違いの検査は、今あるものだけとする。
+    - decode できて、下の検査も通る記録の、値の妥当さ。記録の間の食い違いの検査は、今あるものだけとする。例えば、どの行も使わない 0 の `step` が残る study の境界の拡張は、今のまま生の `ZeroDivisionError` になりうる（#476）。
     - 保存した model の `tuning_history.json`（H-0134）の読み方。
 
 Gate-category: state-machine
@@ -19024,7 +19024,7 @@ Gate-category: state-machine
    - 1 の検査も同じ囲みの中で行う。1 の検査は自前の stack で歩くので、深い入れ子では止まらない。decode が深い入れ子で出す `RecursionError` は、ほかの `Exception` と同じ扱いになる。
 3. `decode_round` に検査を 1 つ足す。`timeout` が `float` に変換できない `int` なら `LineageCodecError` にする。LizyML は `timeout` を `float` で持つので、LizyML が書く記録には無い。
 
-次元の `step` が 0 以下かどうかは、記録の検査に入れない。`space_arg` と `declared` の値は、次の round の計画に使わなければ害が無く、今は再開できる。`effective` の次元で行を読めない study は、対応方針 3 の行の検査が拒否する。読めるかどうかは `step` の符号ではなく、行の値と次元の組で決まる。`step` が 0 でもその次元の値を持つ行が無ければ、また負の `step` でも行を読めれば、状態は今と同じである（次の round がその `step` を使う `tune` は、今のとおり `step_not_positive` で拒否する。`space=` でその次元を置き換えれば使わない）。
+次元の `step` が 0 以下かどうかは、記録の検査に入れない。`space_arg` と `declared` の値は、次の round の計画に使わなければ害が無く、今は再開できる。`effective` の次元で行を読めない study は、対応方針 3 の行の検査が拒否する。読めるかどうかは `step` の符号ではなく、行の値と次元の組で決まる。`step` が 0 でもその次元の値を持つ行が無ければ、また負の `step` でも行を読めれば、状態は今と同じである。
 
 **2. key の名前。**
 
@@ -19050,8 +19050,8 @@ Gate-category: state-machine
 - `tune` は、WAITING の行の `params` を読まない系譜（`as_run`）で計画する（H-0152 のまま）。
 - 計画が WAITING の行を全て判定する場合は、今のとおり `waiting_trial_outside_round` か `waiting_trial_unattributable` で拒否する。
 - それ以外（開いた round、試行を走らせない round）は、計画の後に、保存した行をそのまま読む系譜で状態を判定する。WAITING の行だけが読めない study は、ここで `"inconsistent"` として拒否される。
-- 計画そのものの拒否（開いた round の記録と違う `n_trials`・`space=` など）は、この判定より先に出る。今と同じ `CONFIG_INVALID` で、context に `state` は無い。どちらも書く前である。
-- 記録の誤りは、最初の系譜の判定で拒否される。計画には届かない。
+- 計画そのものの拒否（開いた round を記録と違う `n_trials` で続ける場合など）は、今と同じで、この判定より先に出る。どちらも書く前である。
+- 対応方針 1 と 2 で拒否する記録は、最初の系譜の判定で拒否される。計画には届かない。
 
 **不変条件**
 
@@ -19104,12 +19104,12 @@ Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -
 
 ### 受け入れ基準（テスト観点）
 
-基準の study は、断らない限り、全ての round が閉じている。「拒否される」は、`read_study_lineage` が決めた状態を返し、`tune(resume=True, n_trials=0)`・`estimate_tune_memory`・`restore_tuning` がその状態を context の `state` に持つ `CONFIG_INVALID` を出すことを指す。`tune(resume=True, n_trials=1)` は、WAITING の行の場合を除いて同じである。
+基準の study は、断らない限り、全ての round が閉じている。呼び出しの引数は、study を読む前の検査を通るものとする。「拒否される」は、`read_study_lineage` が決めた状態を返し、`tune(resume=True, n_trials=0)`・`estimate_tune_memory`・`restore_tuning` がその状態を context の `state` に持つ `CONFIG_INVALID` を出すことを指す。`tune(resume=True, n_trials=1)` は、WAITING の行の場合を除いて同じである。
 
 1. 名前が `int` と `str` の混在した行と、上限を超える `int` の名前の行を、WAITING・RUNNING・FAIL・PRUNED・COMPLETE のそれぞれで足すと、`"inconsistent"` で拒否される。
 2. 刻みのある次元に `"bad"`・`None`・`inf`・NaN を持つ行を、5 つの状態のそれぞれで足すと、`"inconsistent"` で拒否される。最後の round が `failed` の study に加えて、最後の `:end` を `completed` に書き換えた study でも、`"bad"` の COMPLETE の行で確かめる（今の `restore_tuning` が値を読んで落ちる経路）。
 3. 1 と 2 の WAITING の行で、`tune(resume=True, n_trials=1)` は今のとおり `waiting_trial_outside_round` を出す。既存の H-0152 のテストは、互換性の節に挙げた 1 つの assert のほかは変えずに通る。
-4. 開いた round の範囲に、刻みのある次元の `"bad"` を持つ WAITING の行がある study では、記録と同じ引数の `tune(resume=True)` は `"inconsistent"` で拒否される。記録と違う `n_trials`（`0` を含む）の `tune` では、今と同じ引数の拒否が先に出て、context に `state` は無い。`read_study_lineage`・`estimate_tune_memory`・`restore_tuning` は、引数によらず `"inconsistent"` である。
+4. 開いた round の範囲に、刻みのある次元の `"bad"` を持つ WAITING の行がある study では、記録と同じ引数の `tune(resume=True)` は `"inconsistent"` で拒否される。`space=` を渡さず、記録と違う `n_trials` で同じ round を続ける `tune` では、今と同じ引数の拒否が先に出る。
 5. 640 桁を超える `int` を、`lizyml:study` の欄に置けば `"unreadable"`、round の記録と `:end` の欄に置けば `"inconsistent"` で拒否される。今は例外にならない位置（round の予算の `n_trials`）も同じである。`n_trials` に置いた 640 桁の `int` は、今と同じ結果になる（`timeout` には 6 の規則が別に当たる）。
 6. 次の記録は、study の記録なら `"unreadable"`、round の記録なら `"inconsistent"` で拒否される: 型の混ざった余分な key を持つ次元、対のない surrogate を持つ要素、循環した `fixed`、`timeout` が `["int", 10**400]` の round。`timeout` は、記録と同じ引数で続ける開いた round でも確かめる。`timeout` が `["int", 10**300]` の round では、状態が今と同じである。`step` については、その次元の値を持つ行がある study の `effective` で `0.0` なら、`"inconsistent"` で拒否される。`effective` の下限 `-1.7e308`・上限 `-1e308`・`step` `-1e308` と、行の値 `-1e308` の組（読むと `OverflowError`）も同じである。その次元の値を持つ行が無い `0.0` と、行を読める `-0.1` と、`space_arg`・`declared` の `0.0`・`-0.1` では、状態と再開の結果が今と同じである。
 7. 6 の例のほかに、decoder を任意の例外（`Exception` の独自の subclass）を出すものに差し替えても、同じ状態になり、理由の文が例外の型の名前を持つ。`declaration` が 10 万段の入れ子の list である round の記録を `classify_study` に直接渡すと、decode の `RecursionError` が同じ状態になる（`study.user_attrs` は複製を返すので、直接渡す）。`MemoryError` に差し替えると、そのまま出る。

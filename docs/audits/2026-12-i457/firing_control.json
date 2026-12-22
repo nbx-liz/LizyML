@@ -9,7 +9,7 @@
   "record_raises|raised:TypeError": 1,
   "record_timeout|completed": 1,
   "round_key|inconsistent": 1,
-  "rows_read": 103,
+  "rows_read": 102,
   "rule_error:MemoryError|completed": 1,
   "trials": 134,
   "value_int|failed": 1,

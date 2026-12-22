@@ -130,9 +130,9 @@ def _rules(user_attrs: Any, trials: Any) -> set[str]:
     lineage = _ORIGINAL(named, trials)
     assert lineage.state in ("open", "completed", "failed"), lineage.state
     for t in sorted(trials, key=lambda t: t.number):
-        _COUNTS["rows_read"] += 1
         if any(type(v) is int and abs(v) >= BOUND for v in t.params.values()):
             return {*hits, "value_int"}
+        _COUNTS["rows_read"] += 1
         try:
             recorded_trial_params(lineage, t)
         except MemoryError:

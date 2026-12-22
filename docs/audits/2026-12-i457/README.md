@@ -8,6 +8,7 @@ These measurements back the H-0154 Proposal. `lizyml/` is as on develop `70c2ec5
 | `probe_values.py` | Seven values under a plain, a stepped and a categorical dimension, and round keys of 4000 and 5000 digits, at limit 4300. The columns are the readers of `probe_readers.py`, in the same order. Output: `probe_values.txt` |
 | `probe_records.py` | Record and attribute content other than long ints, in a closed and an open round 1, an off-grid row in a completed and an open round 2, trial values of 641 and 4301 digits stored through the storage API, and a step of zero or less in `space_arg`, `declared` and `effective`. Output: `probe_records.txt` |
 | `probe_nesting.py` | Nested lists passed to the integer scan and the record decoders, on Python 3.12 and 3.10 (run with `PYTHONPATH=.`). Output: `probe_nesting.txt` |
+| `probe_zero_step_expansion.py` | A stored step of zero that no row uses, with and without boundary expansion (run with `PYTHONPATH=.`). Out of scope for H-0154; tracked as #476. Output: `probe_zero_step_expansion.txt` |
 | `firing_plugin.py`, `replay.py` | The proposed rules evaluated on every `classify_study` call of the whole suite, without refusing anything. Output: `firing.json` |
 | `control_tests.py` | Ten pairs of a hit and a near miss, two tests that a refused record ends the reading, two that the lowest trial number decides, and one that `MemoryError` is not a hit: 12 hits and 13 misses of the plugin. Output: `firing_control.json` |
 
