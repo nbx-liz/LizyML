@@ -1107,6 +1107,15 @@ result = model.tune(progress_callback=on_progress)
 
 resume の round は前回の最良値を評価し直さない（前回の最良値を study に予約して round の最初に学習し直す H-0068 の規則をやめ、enqueue しない）。最良の試行は study に COMPLETE の観測として残り、TPE は既にそれを使っているため。resume の各 round は、要求した `n_trials` の数だけ TPE でサンプルした点を評価する。
 
+### 受け付けの整数の桁数（H-0153）
+
+`Model.tune`、`Model.estimate_tune_memory`、`Model.restore_tuning` は、何よりも先に（`memory_budget_bytes` の検査、provider の解決、storage を開くこと、出力の directory の作成、学習の前に）、10 進で 640 桁を超える `int`（`|v| >= 10**640`）を `CONFIG_INVALID`（`reason: "int_too_long"`）で拒否する。Python の `int` と文字列の変換の上限より大きい `int` は、`str`・`repr`・`json.dumps` で生の `ValueError` を出す。640 は設定できる上限の最小値で、実行時の上限は読まない。
+
+- 調べる根は、config（型が `LizyMLConfig` そのもののとき。`model_dump()` を通さず生の欄を読む）と、`data`・`memory_budget_bytes` を除く全ての引数（signature の順、渡されたままの object）。
+- 型は `type(x) is T` で比べる。`int`（`bool` は調べない）、`dict`（key、次に value）、`list`・`tuple`・`set`・`frozenset`、`lizyml/config/schema.py` の model（`__dict__` の value。private 属性と computed field は読まない）だけに入り、ほかの型には入らない。利用者の method は呼ばない。根の順、各 container の順で深さ優先に歩き（再帰しない）、同じ container は 1 度だけ調べ、最初の違反で止まる。
+- `context` は `surface`（method の名前）、`root`（`"config"` か引数の名前）、`reason`、`path`（`str` の key はそのまま、添字は `int`、`int` の key は 10 進か bit 数の表記、set の要素は `"<set member>"`、`float`・`bool`・`NoneType`・`tuple`・`frozenset` の key は `"<key of type T>"`、ほかは `"<key of another type>"`。key の中の違反は、その key で path が終わる）、`max_digits`（640）、`value`（bit 数の表記）。文も `context` も値の 10 進を含まない。
+- 対象外（約束しない）: `fit` などほかの入口、組み込みの型の subclass などの object、データ、保存した記録を読む側、受け付けた値から算出した値、config の model の private 属性。`training.seed` の範囲は別に扱う。
+
 ### Model.tune() の拡張パラメーター
 
 | パラメーター | デフォルト | 説明 |
@@ -2130,6 +2139,8 @@ LizyMLError(code, user_message, *, debug_message=None, cause=None, context=None)
 - `DESERIALIZATION_FAILED`
 - `TARGET_NOT_NUMERIC`
 - `TARGET_UNSEEN_LABEL`
+
+tune の系統（`Model.tune`・`Model.estimate_tune_memory`・`Model.restore_tuning`）は、config か引数の 640 桁を超える `int` を `CONFIG_INVALID`（`reason: "int_too_long"`）で拒否する（§11.5、H-0153）。
 
 # 17. Logging / Run 管理（`core/logging.py`）
 

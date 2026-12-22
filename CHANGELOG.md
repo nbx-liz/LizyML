@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The tune entry points refuse an `int` above 640 decimal digits** (H-0153, [#461](https://github.com/nbx-liz/LizyML/issues/461)). `Model.tune`, `Model.estimate_tune_memory` and `Model.restore_tuning` now check, before anything else, the config and every argument except `data` and `memory_budget_bytes`, and raise `CONFIG_INVALID` with `reason: "int_too_long"` (context `surface`, `root`, `path`, `max_digits: 640` and `value`, written by its bit length). Ints of 641 to 4300 digits that used to train under Python's default digit limit are now refused. Before, such an int could also escape as a bare `ValueError` from a later step, depending on the process's limit. The check looks into `dict`, `list`, `tuple`, `set`, `frozenset` and the config models only, by exact type; subclasses, other objects, data and other entry points (`fit`, `predict` and the rest) are unchanged. The refusal of a categorical choice of an unsupported type now writes the value so that it cannot raise; `bad_value` is the same for ordinary values.
+
+### Fixed
+
+- **A resumed config space that cannot be written is refused as `CONFIG_INVALID`** ([#458](https://github.com/nbx-liz/LizyML/issues/458)). `tune(resume=True)` compared it with the study's space through JSON and let a bare `ValueError` escape for an `int` above Python's digit limit. Since H-0153 (above), the tune entry check refuses that int first.
+
 ## [0.24.0] - 2026-11-30
 
 ### Changed

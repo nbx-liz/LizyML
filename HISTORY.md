@@ -18711,7 +18711,7 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
 
 ## H-0153: tune の系統で、640 桁を超える int を受け付けの時に拒否する（#461）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-11-30
 - **管理者の判断**（#461）:
   - issuecomment-7276568795: 実行の方針。
@@ -18915,3 +18915,18 @@ Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and
 | 1. 方針 2 の根から、方針 3 の表の型だけを通って届く（config は型が `LizyMLConfig` そのものの時だけ、生の欄を読む） | no（Python の object の型を読む。実行時の上限も環境も読まない） | in headline（walk errors 0、`LizyMLConfig` でない config は 0 回、config の model に 23872 回入った）。表の外の型で入らなかった object も数えた。storage の object 38、callback 14、numpy の値・`Decimal`・`Fraction`・`bytes`・`range`・`mappingproxy`・generator などである（`firing_v5.json`）。どれも約束の外である | — | — |
 | 2. `type(x) is int` | no | in headline | — | — |
 | 3. `int.__ge__(int.__abs__(x), 10**640)` | no（定数と比べる） | in headline | — | — |
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0153-proposal-review`: round 1（`c11ebfd`）は major 12 件・minor 1 件、round 2（`4a55032`）は major 5 件・minor 2 件、round 3（`14b6811`、run の最後）は major 3 件・minor 4 件。
+  - `h0153-proposal-delta`（loop round 4、`a9b7385`）: major 1 件・minor 2 件。生の欄の走査が private 属性を見落とす。
+  - `h0153-proposal-r5`（loop round 5、`1ffdb56`）: major 1 件・minor 1 件。private 属性に値が入る経路の主張が誤りだった（#461 issuecomment-7932968674）。
+  - `h0153-proposal-r6`（loop round 6、`597a428`）: APPROVE（指摘なし）。
+  - merge: PR #473 で develop に squash merge した（`fbe25f8`）。
+  - 教訓: 除外は「値がどこにあるか」で書く。「どう入るか」を列挙した主張は 2 回続けて誤りだった。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 歩く関数 `refuse_int_too_long` は `lizyml/core/magnitude.py`（Layer 0、既存の module）に置く。Layer 0 は config の schema を import できないので、config の model の一覧（`CONFIG_MODELS`）を渡す `refuse_long_ints` は `lizyml/core/_tune_budget.py` に置く。
+  - `value_text` は `lizyml/tuning/_value_text.py`、`int_text` は `magnitude.py` に移した。`_tune_budget` からは今までどおり import できる。
+  - `tuple`・`frozenset` の key の中の違反は、path がその key で終わる（中の添字は付けない）。
+  - 歩いた container の記録は、1 回の呼び出しの全ての根で共有する。違反の無かった container は歩き直さない。
