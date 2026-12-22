@@ -4,16 +4,17 @@ Wraps ``classify_study`` in every module that holds it, evaluates the proposed
 rules on the same arguments, records the result, and returns the original
 outcome unchanged. Nothing is refused by the plugin.
 
-Rules (H-0154 policies 1 and 2), tried where ``classify_study`` gets to them:
+Rules (H-0154 policies 1 and 2), tried in the order of
+``classify_study``; the first one that refuses ends the reading:
 
 * ``record_int``: an exact ``int`` above 640 digits in the study record, a
   round record or a round end;
 * ``record_raises``: a decoder raises anything but its own refusal;
-* ``record_step``: a dimension with ``step <= 0``;
 * ``record_timeout``: a round timeout that ``float()`` cannot take;
 * ``round_key``: a round number of more than 640 digits in a key name;
 * ``attr_name``: an attribute name that is not a ``str``;
 * ``name``: a trial parameter name that is not a ``str``;
+* ``value_int``: a trial value that is an exact ``int`` above 640 digits;
 * ``value``: ``recorded_trial_params`` raises on a row of a study whose state
   is ``open``, ``completed`` or ``failed``.
 
@@ -35,7 +36,6 @@ import lizyml  # noqa: F401 - import order: the package first
 from lizyml.core import _model_tuning, _tune_planning, _tuning_restore
 from lizyml.core.magnitude import INT_DIGIT_LIMIT, _find_long_int
 from lizyml.core.tuning_codec import LineageCodecError
-from lizyml.core.types.search_dim import CategoricalDim
 from lizyml.tuning import lineage as _lineage
 from lizyml.tuning import study_lineage as _study_lineage
 from lizyml.tuning.lineage_records import (
@@ -53,61 +53,88 @@ _TESTS: dict[str, set[str]] = collections.defaultdict(set)
 _CURRENT = [""]
 
 
-def _record_hits(decoder: Any, payload: Any) -> set[str]:
+BOUND = 10**INT_DIGIT_LIMIT
+
+
+class _NoParams:
+    """A row without its parameters: only the round starts are judged."""
+
+    def __init__(self, trial: Any) -> None:
+        self.number = trial.number
+        self.params: dict[str, Any] = {}
+
+
+def _record(decoder: Any, payload: Any) -> tuple[Any, str | None]:
+    """The decoded record, or ``None`` and the rule that refuses it.
+
+    ``(None, None)`` is a refusal the decoder already makes.
+    """
     if _find_long_int(payload, (), set()) is not None:
-        return {"record_int"}
+        return None, "record_int"
     try:
         record = decoder(payload)
     except LineageCodecError:
-        return set()
+        return None, None
     except Exception:  # noqa: BLE001 - this is the rule being measured
-        return {"record_raises"}
-    hits: set[str] = set()
-    for field in ("origin_space", "space_arg", "declared", "effective"):
-        for dim in getattr(record, field, None) or ():
-            if isinstance(dim, CategoricalDim) or dim.step is None:
-                continue
-            _COUNTS["stepped_dims"] += 1
-            if dim.step <= 0:
-                hits.add("record_step")
+        return None, "record_raises"
     try:
         float(getattr(record, "timeout", None) or 0)
     except OverflowError:
-        hits.add("record_timeout")
-    return hits
+        return None, "record_timeout"
+    return record, None
 
 
 def _rules(user_attrs: Any, trials: Any) -> set[str]:
     if _lineage.STUDY_KEY not in user_attrs:
         return set()
-    hits = _record_hits(decode_study, user_attrs[_lineage.STUDY_KEY])
-    if any(not isinstance(key, str) for key in user_attrs):
-        hits.add("attr_name")
-    rounds = 0
-    for key, payload in user_attrs.items():
-        match = KEY.fullmatch(key) if isinstance(key, str) else None
-        if match is None:
-            continue
-        rounds += 1
-        if len(match.group(1)) > INT_DIGIT_LIMIT:
-            hits.add("round_key")
-        elif match.group(2):
-            hits |= _record_hits(decode_round_end, payload)
-        else:
-            hits |= _record_hits(decode_round, payload)
-    if rounds and any(not isinstance(n, str) for t in trials for n in t.params):
-        hits.add("name")
-    if hits:
+    study, rule = _record(decode_study, user_attrs[_lineage.STUDY_KEY])
+    if study is None:
+        return {rule} if rule else set()
+    hits: set[str] = set()
+    named = {k: v for k, v in user_attrs.items() if isinstance(k, str)}
+    if len(named) != len(user_attrs):
+        hits.add("attr_name")  # skipped, not refused: the reading goes on
+    for key in named:
+        match = KEY.fullmatch(key)
+        if match is not None and len(match.group(1)) > INT_DIGIT_LIMIT:
+            return {*hits, "round_key"}
+    keys = _lineage._collect_round_keys(named)
+    if keys.empty or _lineage._structure_problem(keys, len(trials)) is not None:
         return hits
-    lineage = _ORIGINAL(user_attrs, trials)
-    if lineage.state not in ("open", "completed", "failed"):
+    rounds = []
+    routes: dict[str, Any] = {}
+    for k in sorted(keys.rounds):
+        record, rule = _record(decode_round, keys.rounds[k])
+        if record is not None and record.round != k:
+            return hits
+        if record is not None and k in keys.ends:
+            end, rule = _record(decode_round_end, keys.ends[k])
+            record = record if end is not None else None
+        if record is None:
+            return {*hits, rule} if rule else hits
+        rounds.append(record)
+    try:
+        for record in rounds:
+            routes = _lineage.merge_routes(routes, record.routes_added)
+    except _lineage.RouteConflict:
         return hits
+    starts_only = [_NoParams(t) for t in trials]
+    if _lineage._trial_problem(tuple(rounds), routes, starts_only) is not None:
+        return hits
+    if any(not isinstance(n, str) for t in trials for n in t.params):
+        return {*hits, "name"}
+    if _lineage._trial_problem(tuple(rounds), routes, trials) is not None:
+        return hits
+    lineage = _ORIGINAL(named, trials)
+    assert lineage.state in ("open", "completed", "failed"), lineage.state
     for t in trials:
         _COUNTS["rows_read"] += 1
+        if any(type(v) is int and abs(v) >= BOUND for v in t.params.values()):
+            return {*hits, "value_int"}
         try:
             recorded_trial_params(lineage, t)
         except Exception:  # noqa: BLE001 - this is the rule being measured
-            hits.add("value")
+            return {*hits, "value"}
     return hits
 
 

@@ -71,8 +71,39 @@ def _edit_round(storage: Any, edit: Any) -> None:
 
 @pytest.mark.parametrize("step", [0.0, 0.1], ids=["zero", "positive"])
 def test_step(step: float, tmp_path: Path) -> None:
+    """A zero step makes the rows unreadable, so ``value`` hits."""
     storage, _ = _study(tmp_path)
     _edit_round(storage, lambda r, d: d.update(step=["float", step]))
+    read_study_lineage(storage, "s")
+
+
+@pytest.mark.parametrize("value", [HUGE, EDGE], ids=["641", "640"])
+def test_value_int(value: int, tmp_path: Path) -> None:
+    storage, cfg = _study(tmp_path)
+    _declare_stepped_in_a_no_trial_round(storage, cfg)
+    study = study_of(storage)
+    trial_id = study._storage.create_new_trial(study._study_id)
+    study._storage.set_trial_param(
+        trial_id, "feature_fraction", 0, CategoricalDistribution([value])
+    )
+    read_study_lineage(storage, "s")
+
+
+def _with_long_budget(record: dict[str, Any], _: Any) -> None:
+    record["budget"]["n_trials"] = HUGE
+
+
+def test_an_unreadable_study_record_ends_the_reading(tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    _edit_round(storage, _with_long_budget)
+    study_of(storage).set_user_attr("lizyml:study", {})
+    read_study_lineage(storage, "s")
+
+
+def test_a_malformed_key_ends_the_reading(tmp_path: Path) -> None:
+    storage, _ = _study(tmp_path)
+    _edit_round(storage, _with_long_budget)
+    study_of(storage).set_user_attr("lizyml:round:x", {})
     read_study_lineage(storage, "s")
 
 

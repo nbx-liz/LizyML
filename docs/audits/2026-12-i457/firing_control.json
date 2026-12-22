@@ -1,17 +1,17 @@
 {
  "counts": {
   "attr_name|raised:AttributeError": 1,
-  "calls": 36,
-  "hit_calls": 8,
+  "calls": 48,
+  "hit_calls": 9,
   "name|inconsistent": 1,
   "record_int|completed": 1,
   "record_raises|raised:TypeError": 1,
-  "record_step|completed": 1,
   "record_timeout|completed": 1,
   "round_key|inconsistent": 1,
-  "rows_read": 54,
-  "stepped_dims": 8,
-  "trials": 76,
+  "rows_read": 79,
+  "trials": 102,
+  "value_int|failed": 1,
+  "value|completed": 1,
   "value|failed": 1
  },
  "tests": {
@@ -27,14 +27,17 @@
   "record_raises|raised:TypeError": [
    "docs/audits/2026-12-i457/control_tests.py::test_record_raises[mixed]"
   ],
-  "record_step|completed": [
-   "docs/audits/2026-12-i457/control_tests.py::test_step[zero]"
-  ],
   "record_timeout|completed": [
    "docs/audits/2026-12-i457/control_tests.py::test_timeout[over]"
   ],
   "round_key|inconsistent": [
    "docs/audits/2026-12-i457/control_tests.py::test_round_key[641]"
+  ],
+  "value_int|failed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_value_int[641]"
+  ],
+  "value|completed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_step[zero]"
   ],
   "value|failed": [
    "docs/audits/2026-12-i457/control_tests.py::test_value[unreadable]"

@@ -1,15 +1,14 @@
 {
  "pytest": [
-  "2968 passed, 17 skipped, 461 warnings in 298.52s (0:04:58)",
-  "17190 passed, 236 skipped, 193 warnings in 200.62s (0:03:20)",
-  "4778 passed, 13 skipped, 364 warnings in 356.49s (0:05:56)"
+  "2968 passed, 17 skipped, 461 warnings in 619.26s (0:10:19)",
+  "17190 passed, 236 skipped, 193 warnings in 559.96s (0:09:19)",
+  "4778 passed, 13 skipped, 364 warnings in 683.06s (0:11:23)"
  ],
  "counts": {
   "calls": 1878,
   "hit_calls": 1,
-  "rows_read": 5103,
-  "stepped_dims": 217,
-  "trials": 5366,
+  "rows_read": 4921,
+  "trials": 5184,
   "value|failed": 1
  },
  "tests": {
