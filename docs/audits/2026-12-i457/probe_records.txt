@@ -1,6 +1,7 @@
 closed control | completed | TUNING_FAILED failed | ok | ok | ok
 closed effective step 0.0 | completed | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763
 closed effective step -0.1 | completed | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | ok
+closed effective grid past the float range | completed | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316
 closed dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
 closed lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
 closed cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53
@@ -11,6 +12,7 @@ closed best_before 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
 open control | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
 open effective step 0.0 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
 open effective step -0.1 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open effective grid past the float range | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
 open dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
 open lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
 open cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53

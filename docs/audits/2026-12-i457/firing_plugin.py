@@ -75,6 +75,8 @@ def _record(decoder: Any, payload: Any) -> tuple[Any, str | None]:
         record = decoder(payload)
     except LineageCodecError:
         return None, None
+    except MemoryError:  # policy 1 lets it through
+        raise
     except Exception:  # noqa: BLE001 - this is the rule being measured
         return None, "record_raises"
     try:
@@ -127,12 +129,14 @@ def _rules(user_attrs: Any, trials: Any) -> set[str]:
         return hits
     lineage = _ORIGINAL(named, trials)
     assert lineage.state in ("open", "completed", "failed"), lineage.state
-    for t in trials:
+    for t in sorted(trials, key=lambda t: t.number):
         _COUNTS["rows_read"] += 1
         if any(type(v) is int and abs(v) >= BOUND for v in t.params.values()):
             return {*hits, "value_int"}
         try:
             recorded_trial_params(lineage, t)
+        except MemoryError:
+            raise
         except Exception:  # noqa: BLE001 - this is the rule being measured
             return {*hits, "value"}
     return hits
@@ -155,7 +159,7 @@ def _wrapped(user_attrs: Any, trials: Any) -> Any:
         state = f"raised:{type(exc).__name__}"
         raise
     finally:
-        if hits:
+        if any(not rule.startswith("rule_error") for rule in hits):
             _COUNTS["hit_calls"] += 1
         for rule in hits:
             _COUNTS[f"{rule}|{state}"] += 1

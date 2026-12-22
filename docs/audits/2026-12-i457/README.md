@@ -6,9 +6,9 @@ These measurements back the H-0154 Proposal. `lizyml/` is as on develop `70c2ec5
 |---|---|
 | `probe_readers.py <limit>` | Five readers against one changed row or record field, under a digit limit. Output: `probe_readers.4300.md`, `probe_readers.640.md` |
 | `probe_values.py` | Seven values under a plain, a stepped and a categorical dimension, and round keys of 4000 and 5000 digits, at limit 4300. The columns are the readers of `probe_readers.py`, in the same order. Output: `probe_values.txt` |
-| `probe_records.py` | Record and attribute content other than long ints, in a closed and an open round 1, an off-grid row in a completed and an open round 2, trial values of 641 and 4301 digits stored through the storage API, and a step of zero or less in each field that records dimensions. Output: `probe_records.txt` |
+| `probe_records.py` | Record and attribute content other than long ints, in a closed and an open round 1, an off-grid row in a completed and an open round 2, trial values of 641 and 4301 digits stored through the storage API, and a step of zero or less in `space_arg`, `declared` and `effective`. Output: `probe_records.txt` |
 | `firing_plugin.py`, `replay.py` | The proposed rules evaluated on every `classify_study` call of the whole suite, without refusing anything. Output: `firing.json` |
-| `control_tests.py` | Nine pairs of a hit and a near miss, and two tests that a refused record ends the reading: 9 hits and 11 misses of the plugin. Output: `firing_control.json` |
+| `control_tests.py` | Nine pairs of a hit and a near miss, two tests that a refused record ends the reading, two that the lowest trial number decides, and one that `MemoryError` is not a hit: 11 hits and 12 misses of the plugin. Output: `firing_control.json` |
 
 Notes:
 

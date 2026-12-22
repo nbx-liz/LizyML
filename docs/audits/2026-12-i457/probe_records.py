@@ -67,6 +67,15 @@ CASES = {
     "effective step -0.1": lambda s: _round(
         s, lambda r: _numeric(r).update(step=["float", -0.1])
     ),
+    "effective grid past the float range": lambda s: _round(
+        s,
+        lambda r: _numeric(r).update(
+            low=["float", -1.7e308],
+            high=["float", -1e308],
+            step=["float", -1e308],
+            log=False,
+        ),
+    ),
     "dim with keys 0 and 'extra'": lambda s: _round(
         s, lambda r: _numeric(r).update({0: 1, "extra": 1})
     ),

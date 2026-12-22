@@ -5,12 +5,15 @@ from __future__ import annotations
 import contextlib
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import firing_plugin
 import optuna
 import pytest
 from optuna.distributions import CategoricalDistribution, IntDistribution
 
+from lizyml.tuning import lineage as _lineage
 from lizyml.tuning import read_study_lineage
 from tests.test_tuning._waiting_helpers import add_waiting, round_1, study_of
 from tests.test_tuning.test_h0152_waiting_refusals import (
@@ -128,3 +131,30 @@ def test_attr_name(name: Any, tmp_path: Path) -> None:
     study_of(storage).set_user_attr(name, True)
     with contextlib.suppress(AttributeError):
         read_study_lineage(storage, "s")
+
+
+@pytest.mark.parametrize("backwards", [False, True], ids=["given", "reversed"])
+def test_the_lowest_number_decides(backwards: bool, tmp_path: Path) -> None:
+    """``"bad"`` in the lower row and a long int in the higher one: ``value``."""
+    storage, cfg = _study(tmp_path)
+    _declare_stepped_in_a_no_trial_round(storage, cfg)
+    study = study_of(storage)
+    rows = [
+        SimpleNamespace(number=n, params={"feature_fraction": value}, state=None)
+        for n, value in ((2, "bad"), (3, HUGE))
+    ]
+    trials = [*study.trials, *(rows[::-1] if backwards else rows)]
+    _lineage.classify_study(study.user_attrs, trials)
+
+
+def test_memory_error_is_not_a_hit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin counts it as ``rule_error``, outside ``hit_calls``."""
+
+    def exhausted(payload: Any) -> Any:
+        raise MemoryError
+
+    storage, _ = _study(tmp_path)
+    monkeypatch.setattr(firing_plugin, "decode_study", exhausted)
+    read_study_lineage(storage, "s")

@@ -1,18 +1,19 @@
 {
  "counts": {
   "attr_name|raised:AttributeError": 1,
-  "calls": 48,
-  "hit_calls": 9,
+  "calls": 58,
+  "hit_calls": 11,
   "name|inconsistent": 1,
   "record_int|completed": 1,
   "record_raises|raised:TypeError": 1,
   "record_timeout|completed": 1,
   "round_key|inconsistent": 1,
-  "rows_read": 79,
-  "trials": 102,
+  "rows_read": 99,
+  "rule_error:MemoryError|completed": 1,
+  "trials": 126,
   "value_int|failed": 1,
   "value|completed": 1,
-  "value|failed": 1
+  "value|failed": 3
  },
  "tests": {
   "attr_name|raised:AttributeError": [
@@ -33,6 +34,9 @@
   "round_key|inconsistent": [
    "docs/audits/2026-12-i457/control_tests.py::test_round_key[641]"
   ],
+  "rule_error:MemoryError|completed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_memory_error_is_not_a_hit"
+  ],
   "value_int|failed": [
    "docs/audits/2026-12-i457/control_tests.py::test_value_int[641]"
   ],
@@ -40,6 +44,8 @@
    "docs/audits/2026-12-i457/control_tests.py::test_step[zero]"
   ],
   "value|failed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_the_lowest_number_decides[given]",
+   "docs/audits/2026-12-i457/control_tests.py::test_the_lowest_number_decides[reversed]",
    "docs/audits/2026-12-i457/control_tests.py::test_value[unreadable]"
   ]
  }
