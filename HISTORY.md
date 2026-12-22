@@ -18719,7 +18719,7 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
   - issuecomment-7279202434: Proposal の review の round 1 の後、約束を tune の系統に狭めた。
   - issuecomment-7280474475: round 2 の後、約束を組み込みの型そのものに狭め、`load_config` のファイルの parse を #465 に移した。
   - issuecomment-7281479011: round 3 の後（run の最後）、config を生の欄で読むこと、key を `repr` に任せないこと、算出した値を約束の外にすることを決め、1 round の delta check を選んだ。
-  - issuecomment-7932291039: delta check（loop round 4）の後、config の model の private 属性へ直接代入した値を約束の外にし、もう 1 round の確認を選んだ。
+  - issuecomment-7932291039: delta check（loop round 4）の後、config の model の private 属性が持つ値を約束の外にし、もう 1 round の確認を選んだ。
 - **関連**:
   - H-0124 amendment 1 policy 9: int の次元の `low`・`high`・`step` は `2**52` まで。
   - H-0150: `memory_budget_bytes` の上限と、値を文に書かない `value_text`・`int_text`。
@@ -18745,7 +18745,7 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
     - **保存した記録を読む側**（#457）。上限を外した環境や手で書いた記録には、640 桁を超える int が入りうる。tune の系統がそれを読んだときに生の例外が出ないことは、この Proposal では約束しない。
     - **`training.seed` の範囲**（#464）。`2**32` 以上の seed は、桁数によらず optuna の sampler で生の `ValueError` を出す。
     - **算出した値**（#465、issuecomment-7281479011）。計画や学習が、受け付けた値から和や積を計算することがある。その値と、それを書いた文は約束しない。例えば `group_time_series` の splitter は `n_splits + 1 + gap` を診断の文に書く（`lizyml/splitters/group_time_series.py:61`）。
-    - **config の model の private 属性**（#465、issuecomment-7932291039）。pydantic は private 属性を `__pydantic_private__` に持ち、`__dict__` には入れない。24 個の model のうち private 属性を持つのは `EarlyStoppingConfig` だけで、`_inner_valid_explicit` の 1 つである（`lizyml/config/schema.py:432`）。ふつうの config の入力からは、ここに巨大な `int` は入らない。入力の key `inner_valid_explicit` は `bool()` を通り（同 `:467`）、`_inner_valid_explicit` という key は拒否される。入るのは、`Model()` の後に private 属性へ直接代入したときだけである。
+    - **config の model の private 属性**（#465、issuecomment-7932291039）。pydantic は private 属性を `__pydantic_private__` に持ち、`__dict__` には入れない。24 個の model のうち private 属性を持つのは `EarlyStoppingConfig` だけで、`_inner_valid_explicit` の 1 つである（`lizyml/config/schema.py:432`）。private 属性の値は、どう入ったかによらず約束の外である。ファイルや、組み込みの型だけでできた dict から作った直後の config では、ここに巨大な `int` は入らない。検証が、入力の key `inner_valid_explicit` を `bool()` に通し（同 `:467`）、`_inner_valid_explicit` という key を拒否するからである。それ以外の作り方（model の instance を渡す、作った後に変えるなど）については、何も主張しない。
     - **`n_trials` の大きさ**。640 桁以下の大きな `n_trials` は今と同じく受け付け、その数だけ trial を走らせようとする。
 
 Gate-category: none
@@ -18899,7 +18899,7 @@ tune は、config や引数の中のそのような `int` を受け付ける。�
 
    `__repr__` が例外を出す object を `tuple` の key に入れ、その value に 641 桁の `int` を置く。このとき検査は value を拒否し、key の `__repr__` は呼ばれない。
 
-   `Model()` の後に private 属性 `_inner_valid_explicit` へ 641 桁の `int` を代入した config では、検査は拒否も例外もしない（約束の外。検査の後の経路は確かめない）。
+   private 属性 `_inner_valid_explicit` に 641 桁の `int` を持つ config では、代入で入れても `model_construct` で入れても、検査は拒否も例外もしない（約束の外。検査の後の経路は確かめない）。
 
    `bool` も拒否しない。循環した `list` と `dict` でも止まる。
 5. （赤）拒否の文と `context` と `repr(exc)` は、値の 10 進を含まない。上限 640 の下でも成功する。

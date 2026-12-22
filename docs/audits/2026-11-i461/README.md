@@ -98,7 +98,7 @@ Result: 2 failed (the two `test_h0150_tune_memory_resume.py` stacklevel tests), 
 - `Model.restore_tuning`: 39 calls in 39 tests; 0 hits.
 - `space` was checked 320 times (318 in `Model.tune`, 2 in `estimate_tune_memory`); 0 hits.
 - Schema models entered: 22349 (`tune`), 1057 (`estimate_tune_memory`), 466 (`restore_tuning`).
-- Opaque objects: as in v4 (storage, progress_callback, numpy and stdlib scalars), plus `Fraction`, `NotAFloat` and `generator` under `config`.
+- Opaque objects: as in v4 (storage, progress_callback, numpy and stdlib scalars), with one difference under `config`: v5 meets `Fraction`, `NotAFloat` and `generator` there and no longer meets `SerializationIterator`, which `model_dump()` had made.
 
 Controls (`control_tests_v5.py`, `firing_control_v5.json`, 21 passed, 11 of them hits): v4's 14, plus a raw `inner_valid = 10**640` set after construction (hit, no walk error), a hostile-metaclass object with raising `__hash__` and `__getattribute__` (miss, counted opaque, no walk error), a dict space with tuple key `(10**640,)` (hit), a tuple key `(ReprRaises(),)` with a 10**640 value (hit, no walk error), an opaque object whose type name is a `str` subclass with a raising `__str__`, met before a 10**640 value (hit, counted `<unnamed>`), a `bytes` key with a 10**640 value (hit), and a 10**640 assigned to the private attribute `_inner_valid_explicit` (miss, outside the promise, #465). Nine `Model.tune` controls hit in the run.
 
