@@ -5,6 +5,51 @@ release from v0.5.0 onward.
 
 ---
 
+## v0.25.0
+
+### Ints above 640 digits are refused by the tune entry points (H-0153)
+
+No action is needed for practical values (an int64 has at most 19 digits).
+
+- `Model.tune`, `Model.estimate_tune_memory` and `Model.restore_tuning` now
+  raise `CONFIG_INVALID` (`reason: "int_too_long"`) for an `int` of more than
+  640 decimal digits in the config or in an argument other than `data` and
+  `memory_budget_bytes`. Ints of 641 to 4300 digits used to be accepted and
+  could train under Python's default limit on integer string conversion. Use a
+  smaller value.
+- A model loaded with `Model.load` whose saved config holds such an int can
+  still `fit` and `predict`, but its tune calls are refused.
+- The message of a refused categorical choice writes the value as
+  `<repr> (<type>)`.
+
+### Stored studies LizyML cannot read are refused as such (H-0154)
+
+No action is needed for a study that only LizyML wrote, unless an earlier
+release was given an `int` of more than 640 digits (such as `n_trials`), or a
+`timeout` assigned on a built config as an `int` too large for a `float`.
+
+- `read_study_lineage` returns `"unreadable"` or `"inconsistent"`, and
+  `tune(resume=True)`, `estimate_tune_memory` and `restore_tuning` raise
+  `CONFIG_INVALID` with that `state` in the context, for a study whose records
+  or trials LizyML cannot read. They used to raise a bare `TypeError`,
+  `ValueError` or another exception, or `read_study_lineage` reported a usual
+  state for a study the others failed on. Code that caught those exceptions
+  should catch `LizyMLError`.
+- These studies could be used before and are refused now. Start a new study.
+  - A record holds an `int` of more than 640 digits, or a `timeout` that is an
+    `int` too large for a `float`, where it raised nothing.
+  - A trial value is an `int` of more than 640 digits (`estimate_tune_memory`
+    could succeed).
+- When the last round is `failed` and a trial cannot be read, `restore_tuning`
+  raises `CONFIG_INVALID` instead of `TUNING_FAILED`.
+- A `timeout` like that is now also refused by a new `tune`, with
+  `CONFIG_INVALID`, before the study is created or a record is written. A new
+  SQLite file can still be created, empty.
+- A study with an attribute whose name is not a `str` can now be read and
+  resumed.
+
+---
+
 ## v0.24.0
 
 ### `MetricRegistry` and `CalibratorRegistry` are removed (H-0131)

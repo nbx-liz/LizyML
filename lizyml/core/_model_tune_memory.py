@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from lizyml.core._model_factories import get_outer_n_splits, get_provider
 from lizyml.core._model_memory import require_memory_provider
+from lizyml.core._tune_budget import refuse_long_ints
 from lizyml.core._tune_memory_envelope import (
     device_may_leave_cpu,
     evaluate_envelope,
@@ -141,11 +142,27 @@ class ModelTuneMemoryMixin:
         round that runs no trial, it is ``inconsistent`` there too.
 
         Raises:
-            LizyMLError: ``CONFIG_INVALID`` (``reason:
+            LizyMLError: ``CONFIG_INVALID`` (``reason: "int_too_long"``),
+                first of all, for an ``int`` above 640 digits in the config
+                or an argument (H-0153); ``CONFIG_INVALID`` (``reason:
                 "memory_estimate_unsupported"``) when the provider lacks the
                 capability or cannot estimate the adapter its factory builds;
                 whatever ``tune``'s planning refuses.
         """
+        # H-0153: first, as in `tune`.
+        refuse_long_ints(
+            "Model.estimate_tune_memory",
+            self._cfg,
+            {
+                "resume": resume,
+                "n_trials": n_trials,
+                "expand_boundary": expand_boundary,
+                "boundary_threshold": boundary_threshold,
+                "storage": storage,
+                "study_name": study_name,
+                "space": space,
+            },
+        )
         cfg = self._cfg
         provider = require_memory_provider(get_provider(cfg.model))
         # The data step resets two per-call transients; put them back.

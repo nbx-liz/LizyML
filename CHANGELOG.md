@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-22
+
+### Changed
+
+- **The tune entry points refuse an `int` above 640 decimal digits** (H-0153, [#461](https://github.com/nbx-liz/LizyML/issues/461)). `Model.tune`, `Model.estimate_tune_memory` and `Model.restore_tuning` now check, before anything else, the config and every argument except `data` and `memory_budget_bytes`, and raise `CONFIG_INVALID` with `reason: "int_too_long"` (context `surface`, `root`, `path`, `max_digits: 640` and `value`, written by its bit length). Ints of 641 to 4300 digits that used to train under Python's default digit limit are now refused. Before, such an int could also escape as a bare `ValueError` from a later step, depending on the process's limit. The check looks into `dict`, `list`, `tuple`, `set`, `frozenset` and the config models only, by exact type; subclasses, other objects, data and other entry points (`fit`, `predict` and the rest) are unchanged. The refusal of a categorical choice of an unsupported type now writes the value so that it cannot raise; `bad_value` is the same for ordinary values.
+
+- **The lock file and CI moved to newer dependencies** (Dependabot, #440-#445): optuna 5.1.0, pydantic 2.14.4, pyyaml 6.0.4, ruff 0.17.6 and types-pyyaml, and `astral-sh/setup-uv` v10.4.0 in the workflows. The library's dependency ranges are unchanged.
+
+### Fixed
+
+- **A stored study LizyML cannot read is reported as `unreadable` or `inconsistent`; #457 is fixed** (H-0154, [#457](https://github.com/nbx-liz/LizyML/issues/457)). Records, attribute names and trial rows written outside LizyML could make `read_study_lineage`, `tune(resume=True)`, `estimate_tune_memory` and `restore_tuning` raise a bare `TypeError`, `ValueError`, `OverflowError` or other exception, and `read_study_lineage` reported a study as usual whose `tune(resume=True)` then failed. Now, for content made of plain built-in values, `read_study_lineage` returns the state and the others raise `CONFIG_INVALID` with it in the context (another refusal of the call can still come first). `unreadable` covers the `lizyml:study` record; `inconsistent` covers a round record or round end, and any trial (whatever its state) with a parameter name that is not a `str`, an `int` value of more than 640 digits, or a value its round's recorded space cannot read (such as `"bad"`, `None`, an infinity or NaN on a dimension with a `step`). A record is refused when it holds an `int` of more than 640 digits, when decoding it raises anything but `MemoryError`, or when its `timeout` is an `int` no `float` can hold. A round key whose number has more than 640 digits is a malformed key (`inconsistent`). An attribute whose name is not a `str` is skipped; a study that holds one can now be resumed. Some studies that could be read before are refused: those holding such an `int` or `timeout` where it raised nothing (for example a closed round's `n_trials`), and those with a trial value of more than 640 digits, for which `estimate_tune_memory` could succeed. A new `tune` whose `timeout` was assigned on a built config as an `int` no `float` can hold is refused with `CONFIG_INVALID` before the study is created or a record is written (a new SQLite file can still be created, empty); validation already refused it in a dict. `restore_tuning` of a study whose last round is `failed` raises `CONFIG_INVALID` instead of `TUNING_FAILED` when a row cannot be read. `tune` still refuses an unreadable WAITING row that a new round would claim with `waiting_trial_outside_round`. The states, `StudyLineage` and the stored format are unchanged.
+
+- **A resumed config space that cannot be written is refused as `CONFIG_INVALID`** ([#458](https://github.com/nbx-liz/LizyML/issues/458)). `tune(resume=True)` compared it with the study's space through JSON and let a bare `ValueError` escape for an `int` above Python's digit limit. Since H-0153 (above), the tune entry check refuses that int first.
+
 ## [0.24.0] - 2026-11-30
 
 ### Changed

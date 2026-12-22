@@ -20,9 +20,12 @@ methods belong here.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
+
+from lizyml.core.exceptions import ErrorCode, LizyMLError
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -118,3 +121,72 @@ class TuningState:
 
     cfg: LizyMLConfig
     tuning_result: TuningResult
+
+
+class _FitStateSource(Protocol):
+    _cfg: LizyMLConfig
+    _refit_result: RefitResult | None
+    _tuning_result: TuningResult | None
+    _tuning_history_available: bool
+    _tuning_fixed_params: dict[str, Any] | None
+    _applied_training_params: dict[str, Any] | None
+    _applied_sample_weight: str | None
+    _declared_categories: dict[str, list[Any]] | None
+    _provider: EstimatorProvider | None
+    _metrics: dict[str, Any] | None
+    _y: pd.Series | None
+    _X: pd.DataFrame | None
+    _run_dir: Path | None
+    _output_dir: str | Path | None
+
+    def _require_fit(self) -> FitResult: ...
+
+
+def get_fit_state(model: _FitStateSource) -> FitState:
+    """Return a frozen snapshot of post-fit state for Mixin methods (#112).
+
+    Single read path for ``ModelPlotsMixin`` / ``ModelTablesMixin`` /
+    ``ModelPersistenceMixin``. After H-0077 (Phase 2) Mixin methods read
+    state exclusively from the returned ``FitState`` — direct ``self._*``
+    access from Mixin bodies is forbidden.
+
+    Raises:
+        :class:`~lizyml.core.exceptions.LizyMLError` with
+        ``MODEL_NOT_FIT`` when called before ``fit()`` (delegated via
+        ``Model._require_fit()``).
+    """
+    fit_result = model._require_fit()
+    if model._provider is None:
+        raise LizyMLError(
+            code=ErrorCode.MODEL_NOT_FIT,
+            user_message=(
+                "Provider is not initialised. Call fit() before "
+                "diagnostic / export APIs."
+            ),
+            context={"method": "_get_fit_state"},
+        )
+    return FitState(
+        cfg=model._cfg,
+        fit_result=fit_result,
+        refit_result=model._refit_result,
+        tuning_result=model._tuning_result,
+        tuning_history_available=model._tuning_history_available,
+        tuning_fixed_params=deepcopy(model._tuning_fixed_params),
+        applied_training_params=(
+            None
+            if model._applied_training_params is None
+            else dict(model._applied_training_params)
+        ),
+        applied_sample_weight=model._applied_sample_weight,
+        declared_categories=(
+            None
+            if model._declared_categories is None
+            else {c: list(v) for c, v in model._declared_categories.items()}
+        ),
+        provider=model._provider,
+        metrics=model._metrics,
+        y=model._y,
+        X=model._X,
+        run_dir=model._run_dir,
+        output_dir=model._output_dir,
+    )

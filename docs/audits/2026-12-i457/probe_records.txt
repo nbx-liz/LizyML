@@ -1,0 +1,42 @@
+closed control | completed | TUNING_FAILED failed | ok | ok | ok
+closed effective step 0.0 | completed | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763
+closed effective step -0.1 | completed | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | ok
+closed effective grid past the float range | completed | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316 | BARE OverflowError at numbers.py:316
+closed dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
+closed lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
+closed cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53
+closed attribute named 7 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268
+closed timeout 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+closed threshold 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+closed best_before 10**400 | completed | TUNING_FAILED failed | ok | ok | ok
+open control | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+open effective step 0.0 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open effective step -0.1 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open effective grid past the float range | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | CONFIG_INVALID step_not_positive
+open dim with keys 0 and 'extra' | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268 | BARE TypeError at tuning_codec.py:268
+open lone surrogate in an element | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149 | BARE UnicodeEncodeError at lineage_records.py:149
+open cyclic fixed | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53 | BARE RecursionError at lineage_digest.py:53
+open attribute named 7 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268 | BARE AttributeError at lineage.py:268
+open timeout 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | BARE OverflowError at lineage.py:464
+open threshold 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+open best_before 10**400 | open | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open | ok
+completed round 2 with an off-grid row | completed | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74
+open round 2 with an off-grid row | open | BARE ValueError at magnitude.py:74 | CONFIG_INVALID None | CONFIG_INVALID None | CONFIG_INVALID open
+create_trial with a 641-digit value, WAITING | not built: OverflowError
+create_trial with a 641-digit value, FAIL | not built: OverflowError
+641-digit value, feature_fraction, step None | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+641-digit value, feature_fraction, step 0.01 | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+641-digit value, min_data_in_leaf_ratio, step None | failed | CONFIG_INVALID smart_value_invalid | CONFIG_INVALID smart_value_invalid | CONFIG_INVALID smart_value_invalid | TUNING_FAILED failed
+641-digit value, min_data_in_leaf_ratio, step 0.01 | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+create_trial with a 4301-digit value, WAITING | not built: OverflowError
+create_trial with a 4301-digit value, FAIL | not built: OverflowError
+4301-digit value, feature_fraction, step None | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+4301-digit value, feature_fraction, step 0.01 | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+4301-digit value, min_data_in_leaf_ratio, step None | failed | BARE ValueError at _tuning_restore.py:274 | BARE ValueError at _tuning_restore.py:274 | BARE ValueError at _tuning_restore.py:274 | TUNING_FAILED failed
+4301-digit value, min_data_in_leaf_ratio, step 0.01 | failed | TUNING_FAILED failed | TUNING_FAILED failed | ok | TUNING_FAILED failed
+step 0.0 in space_arg | completed | TUNING_FAILED failed | ok | ok | ok
+step -0.1 in space_arg | completed | TUNING_FAILED failed | ok | ok | ok
+step 0.0 in declared | completed | TUNING_FAILED failed | ok | ok | ok
+step -0.1 in declared | completed | TUNING_FAILED failed | ok | ok | ok
+step 0.0 in effective | completed | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763 | BARE ZeroDivisionError at fractions.py:763
+step -0.1 in effective | completed | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | CONFIG_INVALID step_not_positive | ok

@@ -54,7 +54,7 @@ flowchart TB
     end
 
     subgraph L4["Layer 4 — Facade"]
-        MODEL["Model<br/>+ PlotsMixin<br/>+ TablesMixin<br/>+ PersistenceMixin<br/>+ _model_factories"]
+        MODEL["Model<br/>+ PlotsMixin<br/>+ TablesMixin<br/>+ PersistenceMixin<br/>+ _model_splitters / _model_inner_valid"]
     end
 
     %% Layer 0 has no deps (foundation)
@@ -564,6 +564,8 @@ classDiagram
         +export(path) Path
         +load(path)$ Model
     }
+    class _model_splitters:::facadeClass
+    class _model_inner_valid:::facadeClass
     class _model_factories:::facadeClass {
         +build_splitter(cfg) BaseSplitter
         +build_inner_valid(cfg) InnerValidType
@@ -575,6 +577,8 @@ classDiagram
     Model --|> ModelTablesMixin : mixin
     Model --|> ModelPersistenceMixin : mixin
     Model ..> _model_factories : uses
+    _model_factories ..> _model_splitters : re-exports splitter builders
+    _model_factories ..> _model_inner_valid : re-exports inner validation builders
 
     classDef facadeClass fill:#3b1c1c,stroke:#fc8181,color:#e2e8f0,stroke-width:2px
     classDef mixinClass fill:#4a3728,stroke:#ed8936,color:#e2e8f0
@@ -600,7 +604,8 @@ Facade (Model)
   │              → (model_params, smart_params)
   │
   ├─ 3. Estimators ── resolve_smart_params(dict) → resolved params
-  │    Config ── _model_factories.build_inner_valid(cfg)
+  │    Config ── _model_inner_valid.resolve_inner_valid(cfg, training_overrides)
+  │              → uses the tuned validation ratio if set, otherwise build_inner_valid(cfg)
   │              → TrainComponents (frozen dataclass)
   │
   ├─ 4. Training ── CVTrainer.fit(X, y, groups, ...)
@@ -799,7 +804,14 @@ lizyml/
 │
 └── core/                           ── Layer 4: Facade ──
     ├── model.py                    Model (組み立てと委譲のみ)
-    ├── _model_factories.py         splitter/inner_valid/calibration 構築
+    ├── _model_factories.py          互換 import
+    ├── _model_splitters.py          outer CV / calibration splitter 構築
+    ├── _model_inner_valid.py        inner validation 構築
+    ├── _model_provider.py           estimator provider 選択
+    ├── _model_param_checks.py       パラメーター名・上書きの検査
+    ├── _model_calibration.py        calibration パラメーター準備・cross-fit
+    ├── _model_training_data.py      学習データの準備
+    ├── _model_run.py                RunMeta・出力先の準備
     ├── _model_metrics.py           metric filtering + calibrated assembly
     ├── _model_predict.py           predict/calibration/SHAP 本体 (#172)
     ├── _model_state.py             FitState / TuningState (facade snapshot, #171)

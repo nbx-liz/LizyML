@@ -16205,6 +16205,7 @@ Codex の批評（run `v021-category-critique`）の推奨により、#378〜#38
 
    生成は `docs/audits/2026-10-h0138/oracle/make_oracle.py` で、3 つとも 2 回作ってバイトが同じだった。テストは、実装したライブラリの答えを、そのレーンの pandas の版のファイルと比べるだけで、参照を計算し直さない。
    - **版の合わせ方**: レーンの pandas の版のファイルが無ければ、テストは落ちる（黙って通らない）。除外するレーンは無い。モデルの case は、numpy と lightgbm の版もファイルの `meta` と同じであることを先に確かめ、違えば落ちる。
+     - **注記（#431、2026-11-27）**: lightgbm 4.7.0 への更新で、`h0138_oracle_pandas-3.0.1.json.gz` と `h0138_oracle_pandas-2.3.3.json.gz` は lightgbm 4.7.0 で作り直した。上の表の lightgbm 4.6.0 は作った時の版で、今の環境は `docs/audits/2026-10-h0138/oracle/provenance.json` が正である（2.0.0 のファイルは lightgbm 4.4.0 のまま）。
      - **注記（H-0144）**: non-blocking の latest-deps のジョブだけは、同じ minor の一番近い古い版のファイルと比べ、numpy・lightgbm が違えばモデルの case を skip する。必須のレーンは上のとおり。
    - **エンコーダの case**（pandas 3.0.1 と 2.3.3 で 1584、2.0.0 で 1612）: 測定の列のうち、ゲートが忠実と判定し、今の transform も両方の順で同じ符号を返す全ての列と、ふつうの入力の全ての dtype（object、pandas の文字列、使われないカテゴリを持つ宣言した category、明示した int64・float64・bool、欠損を含む列、型の混ざった object の列）。カテゴリとその型、最頻値、`stand_in_columns`、2 つのバッチの順の符号が同じである。
    - **モデルの case**（3.0.1 と 2.3.3 で 74、2.0.0 で 75）: ふつうの入力、数として等しい型違いの値の組、参照のエンコーダの case の 50 本に 1 本（参照に入れた case だけで数える。生成の最後に、0・50・100…番目の全てがモデルの case を持つことを確かめる）。`Model.fit`（seed と 1 スレッドを固定）の後の refit の booster の `pandas_categorical`、`model_to_string()` の sha256、予測（`float.hex`）が同じである。
@@ -18707,3 +18708,437 @@ Firing rate: the start moves in 0/168 of the returned new-round plans that run t
   - loop 監視: round 2 の前は DELIVERABLE-FOCUSED、round 3 と loop round 4 の前は CONVERGING、loop round 5 と 6 の前は DRIFTING（範囲を絞る）、loop round 7 の前は CONVERGING だった。
   - 教訓: 保存した object の悪意のある形を 1 操作ずつ閉じると、round ごとに 1 段深い指摘が出た。最初から操作を全て表にし、型の判定で閉じる。
   - merge: PR #453 で develop に squash merge した（`b98a834`）。CI は lowest-direct を含めて緑だった。#432 は手で close した。
+
+## H-0153: tune の系統で、640 桁を超える int を受け付けの時に拒否する（#461）
+
+- **ステータス**: Accepted
+- **起票日**: 2026-11-30
+- **管理者の判断**（#461）:
+  - issuecomment-7276568795: 実行の方針。
+  - issuecomment-7277005591: 上限を 640 桁にする。データは #463、保存した記録を読む側は #457 に回す。
+  - issuecomment-7279202434: Proposal の review の round 1 の後、約束を tune の系統に狭めた。
+  - issuecomment-7280474475: round 2 の後、約束を組み込みの型そのものに狭め、`load_config` のファイルの parse を #465 に移した。
+  - issuecomment-7281479011: round 3 の後（run の最後）、config を生の欄で読むこと、key を `repr` に任せないこと、算出した値を約束の外にすることを決め、1 round の delta check を選んだ。
+  - issuecomment-7932291039: delta check（loop round 4）の後、config の model の private 属性が持つ値を約束の外にし、もう 1 round の確認を選んだ。
+- **関連**:
+  - H-0124 amendment 1 policy 9: int の次元の `low`・`high`・`step` は `2**52` まで。
+  - H-0150: `memory_budget_bytes` の上限と、値を文に書かない `value_text`・`int_text`。
+  - #458（PR #460）: resume の config space の比較。
+  - #465: この Proposal の外に残した経路。
+- **スコープ**:
+  - 新しい検査（`lizyml/core/magnitude.py`）と、それを呼ぶ 3 つの入口。`Model.tune`、`Model.estimate_tune_memory`、`Model.restore_tuning` である。
+  - categorical の選択肢の拒否の文（`lizyml/tuning/search_space.py:163`）。
+  - テスト、BLUEPRINT（§11.5 の tune の受け付けと §16.2 の例外コードの近く）、CHANGELOG、移行ガイド。
+  - #458 の回帰テスト（`tests/test_tuning/test_i458_config_space_codec.py`）の期待を、新しい拒否に合わせて直す（受け入れ 8）。テストは消さない。
+  - 範囲の外（管理者の判断）:
+    - **tune の系統の外の経路**（#465）:
+      - `fit`・`predict`・`evaluate`・`export`・`export_code`・`estimate_memory`。
+      - 公開の `Tuner`・`suggest_params`・`parse_space`・`check_config_version` を直接呼ぶ場合。
+      - `load_config` がファイルを読むときの parser の `ValueError`。
+    - **組み込みの型そのものでない object**（#465、issuecomment-7280474475）。次のものについて、この Proposal は何も約束しない。
+      - 組み込みの型の subclass。
+      - `LizyMLConfig` の subclass。
+      - `dict` でない `Mapping`（`space` を含む）。
+      - 値の中に入れた不透明な object。
+      - `progress_callback` が投げる例外。
+    - **データ**: DataFrame のセル、カテゴリの値、列名、class の label（#463）。
+    - **保存した記録を読む側**（#457）。上限を外した環境や手で書いた記録には、640 桁を超える int が入りうる。tune の系統がそれを読んだときに生の例外が出ないことは、この Proposal では約束しない。
+    - **`training.seed` の範囲**（#464）。`2**32` 以上の seed は、桁数によらず optuna の sampler で生の `ValueError` を出す。
+    - **算出した値**（#465、issuecomment-7281479011）。計画や学習が、受け付けた値から和や積を計算することがある。その値と、それを書いた文は約束しない。例えば `group_time_series` の splitter は `n_splits + 1 + gap` を診断の文に書く（`lizyml/splitters/group_time_series.py:61`）。
+    - **config の model の private 属性**（#465、issuecomment-7932291039）。pydantic は private 属性を `__pydantic_private__` に持つ。ただし 2.1 では、`model_construct` に渡した private 属性の名前が `__dict__` にも入る（実装の review の round 1 で分かった）。24 個の model のうち private 属性を持つのは `EarlyStoppingConfig` だけで、`_inner_valid_explicit` の 1 つである（`lizyml/config/schema.py:432`）。private 属性の値は、どう入ったかによらず約束の外である。ファイルや、組み込みの型だけでできた dict から作った直後の config では、ここに巨大な `int` は入らない。検証が、入力の key `inner_valid_explicit` を `bool()` に通し（同 `:467`）、`_inner_valid_explicit` という key を拒否するからである。それ以外の作り方（model の instance を渡す、作った後に変えるなど）については、何も主張しない。
+    - **`n_trials` の大きさ**。640 桁以下の大きな `n_trials` は今と同じく受け付け、その数だけ trial を走らせようとする。
+
+Gate-category: none
+
+### 目的（課題）
+
+Python は、`int` と 10 進の文字列の変換に桁数の上限を設けている。既定は 4300 桁で、`sys.set_int_max_str_digits` で変えられる。上限を超える `int` では、`str()`・`repr()`・`json.dumps`・f-string が `ValueError` を出す。上限は 0（無制限）か 640 以上に設定でき、640 未満にはできない（`sys.int_info.str_digits_check_threshold == 640`）。
+
+tune は、config や引数の中のそのような `int` を受け付ける。その結果、後の経路で `LizyMLError` ではなく生の `ValueError` が出る（#461）。その経路は、目的関数の identity の hash、study の記録の JSON、`space=` の比較、拒否の文である。#458 は 1 つの経路を直したが、その review で同じ種類の経路がほかにも見つかった。H-0150〜H-0152 でも、局所的に直すたびに次の経路が出た。管理者の判断で、tune の系統の入口で種類ごと閉じる。
+
+境界は 640 桁にした。4300 桁にすると、上限を 640 に下げた環境では、641〜4300 桁の `int` が受け付けを通って同じ経路で漏れる（実測、下の表）。640 桁以下の `int` は、合法などの上限の下でも文字列にできる。
+
+### 実測（`docs/audits/2026-11-i461/`、develop `2bc3ff2`、Python 3.12.3）
+
+`probe_entry_points.py` は、各入口に 3 つの値を渡した。上限は 4300・0・640 の 3 つで、上限ごとに新しい process で走らせた。
+
+- `10**640`（641 桁）: この Proposal が拒否する値。
+- `10**639`（640 桁）: 対照。
+- `10**4300`（4301 桁）。
+
+全ての表は `probe_summary.md` にある。tune の系統の主な結果:
+
+| 入口 | 値 | 上限 4300 | 上限 0 | 上限 640 |
+|---|---|---|---|---|
+| config の `model.params.max_depth` で `tune` | `10**640` | 受け付けて学習する | 受け付ける | 生の `ValueError`（`lineage_digest.py:65`、identity の hash） |
+| 同じ | `10**4300` | 生の `ValueError`（`lineage_digest.py:65`） | 受け付ける | 生の `ValueError` |
+| config の空間の categorical の選択肢で `tune` | `10**640` | 受け付けて学習する | 受け付ける | `CONFIG_INVALID`（study の記録の JSON） |
+| config の空間の int の `high` で `tune` | `10**640` | `CONFIG_INVALID`（policy 9） | 同じ | 生の `ValueError`（`_space_format.py:221`。policy 9 の拒否の文が値を `!r` で書く） |
+| config の空間の float の `low` で `tune` | `-(10**640)` | `CONFIG_INVALID`（有限の float の検査、`_space_format.py:258`） | 同じ | 生の `ValueError`（同じ検査の文、`_space_format.py:221`） |
+
+上の入口では、`10**639` はどの上限の下でも生の例外を出さなかった。
+
+この表から次のことが分かる:
+
+- 上限 4300 の環境でも、641〜4300 桁の値は受け付けられて学習まで進む。上限を 640 にした環境では、同じ config が生の例外で落ちる。結果が環境で変わる。
+- 数の次元の端は、拒否そのものが値を `!r` で書くので、拒否が漏れる。#461 の本文には「categorical の選択肢だけが通る」とあったが、これは不正確だった。数の次元は拒否されるが、その拒否が漏れる。
+
+`load_config` がファイルを読む場合の測定（`probe_load_config_path.py`）は #465 に回した経路の証拠で、この Proposal の約束には入らない。その結果は次のとおりである。
+
+- 上限 640 の下では、641 桁と 4301 桁の literal で JSON と YAML の parser が生の `ValueError` を出す。上限 4300 の下では、4301 桁の literal で同じになる。
+- 上限 0 の下では全ての literal を parse できる。
+- 640 桁の literal は、どの上限の下でも parse できる。
+
+### 対応方針
+
+**1. 上限（管理者の判断）。** 10 進で 640 桁を超える `int` を拒否する。上限は定数で、実行時の上限（`sys.get_int_max_str_digits()`）は読まない。判定は `|v| >= 10**640` で、`10**640` は定数として 1 度だけ作る。検査は文字列への変換を一切しない。
+
+**2. 検査の位置と根。** 次の 3 つの method の先頭で検査する。provider の解決、storage を開くこと、出力の directory を作ること、学習のどれよりも前である。
+
+| 入口 | 調べる根 |
+|---|---|
+| `tune` | config と、`data`・`memory_budget_bytes` を除く全ての引数 |
+| `estimate_tune_memory` | 同じ |
+| `restore_tuning` | 同じ（引数は `storage` と `study_name`） |
+
+- **config の根**は、`type(self._cfg) is LizyMLConfig` のときの `self._cfg` そのものである。config は `model_dump()` を通さず、方針 3 の表の config の model の行で、生の欄を読む。`model_dump()` は computed field（`validation_ratio`、`lizyml/config/schema.py:514`）を評価するので、`Model()` の後に型の違う値を代入した config では、検査より前に `AttributeError` を出しうるからである。pydantic の `exclude_computed_fields` は使わない。依存の下限が `pydantic>=2.1` で、その版には無いからである。呼び出しの時の `self._cfg` を読むので、`Model()` の後に変えた config も、`__init__` を通らずに unpickle した Model も検査する。型が `LizyMLConfig` そのものでなければ、config は調べない（約束の外）。
+- **引数の根**は、渡されたそのままの object である。写しは作らない。
+- **引数の一覧は signature から決める。** 除くのは閉じた集合 `{"self", "data", "memory_budget_bytes"}` だけである。
+  - `data` はデータなので外す（#463）。
+  - `memory_budget_bytes` は、H-0150 の上限（`2**63 - 1`）と値を書かない拒否で、すでに閉じている。
+  - テストは `inspect.signature` で 3 つの method の引数を数え、除外の集合の外の全ての引数が検査に渡ることを確かめる。後で引数が足されても、検査されないまま通ることはない。
+
+**3. 歩き方（閉じた操作の表）。** 型は `type(x) is T` で比べ、subclass は含まない。
+
+| `type(x)` | 操作 |
+|---|---|
+| `bool` | 調べない（値は 0 か 1） |
+| `int` | `int.__ge__(int.__abs__(x), BOUND)`。真なら拒否する |
+| `dict` | `dict.items(x)` の各組で、key を先に、value を後に調べる |
+| `list`・`tuple`・`set`・`frozenset` | その型の `__iter__`（`list.__iter__(x)` など） |
+| LizyML の config の model（`lizyml/config/schema.py` で定義した `BaseModel` の subclass、24 個） | `dict.items(object.__getattribute__(x, "__dict__"))` の value を調べる。computed field は評価せず、private 属性は読まない |
+| それ以外 | 入らない |
+
+- 型の比較は、固定した tuple の各要素との `is` で行う。`set` の membership も、class の属性の読み取りもしないので、metaclass の `__hash__` や `__getattribute__` は呼ばれない。
+- config の model の集合は、import の時に `lizyml/config/schema.py` の module から集める。その module で定義された `BaseModel` の subclass を全て集め、`is` で比べる。どの model も `extra="forbid"` である。`schema.py` は、どの model にも `__dict__` の記述子を定義せず、`__getattr__` も上書きしない（`object.__getattribute__` は `__dict__` を直接読むので、pydantic の `BaseModel.__getattr__` も呼ばない）。テストは、集合が module の model と一致することと、全ての model が `extra="forbid"` であることを確かめる。
+- 入るのは組み込みの型そのものと LizyML の config の model だけなので、表の操作は利用者の定義した method を 1 つも呼ばない。`set.__iter__` は要素の hash を計算し直さない。
+- 根の順は、config、次に signature の順の引数である。stack で歩き、再帰しない。同じ container（`id`）は 1 度しか調べない。循環した container でも止まる。最初の違反で止まる。
+
+**4. 拒否の形。** `LizyMLError(code=CONFIG_INVALID)` で、`context` は次のとおり。
+
+- `surface`: `"Model.tune"` などの method の名前。
+- `root`: `"config"` か引数の名前。
+- `reason`: `"int_too_long"`。
+- `path`: 根から値までの list。
+  - `str` の key は、そのまま書く。
+  - `int` の key は `int_text(k)` で書く。
+  - 型が `float`・`bool`・`NoneType`・`tuple`・`frozenset` のどれかそのものである key は、`"<key of type T>"` と書く。`T` はその型の名前で、固定の文字列である。
+  - それ以外の全ての key（`bytes`・`complex`・`range`、組み込みの型の subclass、利用者の class など）は、固定の文字列 `"<key of another type>"` と書く。型の名前は読まない。
+  - key の型は、`str` と `int` も含めて `type(k) is` で判定する。どの key でも `repr` は呼ばない。`tuple` の key の中に巨大な `int` や不透明な object があっても、文字にしない。
+  - 添字は `int` で書く。set の要素は `"<set member>"` で書く。
+  - key 自身が違反なら、path はその key を指して終わる。
+- `max_digits`: `640`。
+- `value`: `int_text(v)`（`"<int of N bits>"`）。
+
+`v` と、`int` の key `k` は、型が `int` そのものである。そのため、`int_text` は組み込みの演算だけを使う。文も context も値の 10 進を含まない。`repr(exc)` も、上限 640 の下で成功する。
+
+**5. 選択肢の拒否の文。** `lizyml/tuning/search_space.py:163` の拒否は、選択肢の型が許されないときに値を `!r` と `str()` で書く。そのため、不透明な object の中の巨大な `int` で漏れる。
+
+- 文の値は `value_text(val)` に替える。
+- `context` の `bad_value` は、`str(val)` が成功すればその値を使う。`Exception` を出せば `value_text(val)` を使う。
+
+これで、ふつうの値の `bad_value` は今と同じになる。この拒否の後ろの経路と、不透明な object そのものは約束の外である。
+
+### 互換性
+
+- **今まで動いていた tune が拒否される。** 641〜4300 桁の `int` を config か引数に持つ tune は、既定の上限の下で学習まで進んでいた。これが `CONFIG_INVALID` になる。実用の値は影響を受けない（int64 は 19 桁）。管理者の判断で、受け付けの契約の変更として v0.25.0（minor）で出す。
+- **`Model.load` した Model の tune。** 保存した config にそのような `int` があれば、その Model の tune は拒否される。`Model.load` そのもの、`fit`、`predict` は変わらない。
+- 今まで生の `ValueError` だった tune は、`CONFIG_INVALID` になる。
+- 選択肢の拒否の文は、値の書き方が `value_text` の形に変わる。`bad_value` は、ふつうの値では今と同じである。
+- 保存の形式、study の記録、公開の API の形は変わらない。`reason` に新しい値 `int_too_long` を足す。
+- LizyStudio: 受け付けの検査の影響を確かめた範囲は 2 つある。
+  - H-0151 の `docs/audits/2026-11-i434/static_spaces.py` が LizyStudio 4b171f2 の catalog から写した、2 つの training の次元の既定の範囲。
+  - その時に入っていた lizyml の provider の端（`parameter_bounds`）。
+
+  どちらも 640 桁に届かない。それ以外に LizyStudio が送る値は確かめていない。641 桁以上の `int` を送らない限り、受け付けの検査は LizyStudio に影響しない。方針 5 は、許されない選択肢の拒否の文の書き方を変える。`bad_value` は、ふつうの値では変わらない。
+
+### 代替案
+
+- **経路ごとに直す**: H-0150〜H-0152 と #458 で、直すたびに次の経路が出た。退けた。
+- **利用者が渡す値の全ての入口**: round 1 で、入口をソースから数える規則が無いことが分かった。round ごとに入口が増えるので、退けた（issuecomment-7279202434）。
+- **利用者の任意の object を歩く**: round 2 で、写しや dump を作るたびに、利用者の hash・exclude・入れ子の object という一段深い経路が出た。退けた（issuecomment-7280474475）。
+- **組み込み以外の値を拒否する**: 今受け付けている入力（`Mapping` の `space`、`LizyMLConfig` の subclass）が拒否されうる。退けた。
+- **4300 桁に固定する**: 上限を下げた環境で閉じない。退けた。
+- **実行時の上限に従う**: 同じ config の受け付けが環境で変わる。退けた。
+- **int64 などの狭い範囲**: 拒否の理由が「文字列にできない」から離れる。数の次元はすでに policy 9 が縛っている。退けた。
+
+### 受け入れ基準（テストの観点）
+
+テストは上限を固定する fixture を使い（#460 と同じ形）、上限 4300・0・640 の 3 つで走らせる。「赤」は今の code で落ちるテストで、「対照」は今も通るテストである。
+
+1. （赤）3 つの method のそれぞれで、次の位置の 641 桁の値は `CONFIG_INVALID` になる。`reason` は `int_too_long` で、`surface`・`root`・`path` はその位置を指す。provider の解決、storage を開くこと、出力の directory を作ること、学習は、どれも起こらない。spy で確かめる。
+   - config の `model.params`。`Model(dict)` と `Model(LizyMLConfig)` の両方から作る。
+   - config の空間。
+   - `Model()` の後に代入した config の値。`cfg.training.early_stopping.inner_valid = 10**640` も含む。この代入では `model_dump()` が `AttributeError` を出すが、検査は `int_too_long` を報告する。
+   - `__init__` を通らずに作った Model（`Model.__new__` と状態の代入）。
+   - 方針 2 の表の全ての引数（`boundary_threshold`・`study_name`・`n_trials`・`space` など）。
+2. （赤）signature のテスト: 3 つの method の引数のうち、除外の集合の外の全てが検査に渡る。引数を足した stub の method で、このテストが落ちることも確かめる。
+3. （赤）歩き方の位置: 次の位置の値を調べる。違反が 2 つある入力では、方針 3 の順で最初の違反の path を報告する。
+   - `dict` の value と key。
+   - `list`・`tuple`・`set`・`frozenset` の中。
+   - 入れ子の深い位置。
+   - `tuple` の key の中（`{(10**640,): 0}`）。path の key は `"<key of type tuple>"` になる。
+   - 方針 4 で名前の無い型の key を持つ `dict` の value（`{b"key": 10**640}`）。path の key は `"<key of another type>"` になる。`str` の subclass の key でも同じで、検査はその key の method を呼ばない。
+4. （対照）表の外の型には入らず、method も呼ばない。全ての dunder が例外を出す次の object を置いて、検査が拒否も例外もしないことを確かめる:
+   - `int` の subclass。
+   - `dict` の subclass。
+   - `__class__` を偽る object。
+   - `MappingProxyType`。
+   - `LizyMLConfig` の subclass。
+   - metaclass の `__hash__` と `__getattribute__` が例外を出す class の object。
+
+   `__repr__` が例外を出す object を `tuple` の key に入れ、その value に 641 桁の `int` を置く。このとき検査は value を拒否し、key の `__repr__` は呼ばれない。
+
+   private 属性 `_inner_valid_explicit` に 641 桁の `int` を持つ config では、代入で入れても `model_construct` で入れても、検査は拒否も例外もしない（約束の外。検査の後の経路は確かめない）。
+
+   `bool` も拒否しない。循環した `list` と `dict` でも止まる。
+5. （赤）拒否の文と `context` と `repr(exc)` は、値の 10 進を含まない。上限 640 の下でも成功する。
+6. （赤）方針 5: 不透明な object（中に 641 桁の `int` を持つ `MappingProxyType`）を選択肢に置く。上限 640 の下の `parse_space` は、`invalid_choice` の `CONFIG_INVALID` を出す。文の値と `context` の `bad_value` は、どちらも `value_text` の結果（`<unprintable mappingproxy>`）である。（対照）ふつうの許されない選択肢の `bad_value` は今と同じである。
+7. （対照）640 桁の値は、同じ位置で今と同じ結果になる。`n_trials` の 640 桁は、計画の後を stub にして、受け付けられることだけを確かめる。
+8. #458 のテスト: config の空間に巨大な選択肢を持つ Model の `tune(resume=True)` は、`int_too_long` で拒否される。学習と書き込みは起こらない。`dim_signature` の単体テストは今のまま残す。
+9. （対照）既存のテストが全て変わらずに通る。#458 のテストの期待を直すのは除く。
+
+Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and Model.restore_tuning while replaying the whole test suite (tune 1/1862 on root config, estimate_tune_memory 0/88, restore_tuning 0/39; no hit on any argument root, including space over 320 checks (318 in tune, 2 in estimate_tune_memory), n_trials, boundary_threshold, storage, study_name; 0 walk errors; 0 calls whose config was not exactly LizyMLConfig; 23872 config model instances entered through their raw fields), the one hit being tests/test_tuning/test_i458_config_space_codec.py::test_a_resumed_config_space_with_a_huge_int_is_config_invalid; the predicate is policy 3's walk exactly (identity type tests, the 24 config model classes read through their raw fields, no model_dump) over policy 2's roots; plus 0/1423 tracked text files with a run of 641 or more digits (static_scan.json); measured with docs/audits/2026-11-i461/firing_plugin_v5.py through replay_v5.py (firing_v5.json) on the tree of a9b7385 with the loop round 4 remedy (lizyml/ as on develop 2bc3ff2); the 21 controls in control_tests_v5.py give the expected verdicts, 11 of them hits
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 方針 2 の根から、方針 3 の表の型だけを通って届く（config は型が `LizyMLConfig` そのものの時だけ、生の欄を読む） | no（Python の object の型を読む。実行時の上限も環境も読まない） | in headline（walk errors 0、`LizyMLConfig` でない config は 0 回、config の model に 23872 回入った）。表の外の型で入らなかった object も数えた。storage の object 38、callback 14、numpy の値・`Decimal`・`Fraction`・`bytes`・`range`・`mappingproxy`・generator などである（`firing_v5.json`）。どれも約束の外である | — | — |
+| 2. `type(x) is int` | no | in headline | — | — |
+| 3. `int.__ge__(int.__abs__(x), 10**640)` | no（定数と比べる） | in headline | — | — |
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0153-proposal-review`: round 1（`c11ebfd`）は major 12 件・minor 1 件、round 2（`4a55032`）は major 5 件・minor 2 件、round 3（`14b6811`、run の最後）は major 3 件・minor 4 件。
+  - `h0153-proposal-delta`（loop round 4、`a9b7385`）: major 1 件・minor 2 件。生の欄の走査が private 属性を見落とす。
+  - `h0153-proposal-r5`（loop round 5、`1ffdb56`）: major 1 件・minor 1 件。private 属性に値が入る経路の主張が誤りだった（#461 issuecomment-7932968674）。
+  - `h0153-proposal-r6`（loop round 6、`597a428`）: APPROVE（指摘なし）。
+  - merge: PR #473 で develop に squash merge した（`fbe25f8`）。
+  - 教訓: 除外は「値がどこにあるか」で書く。「どう入るか」を列挙した主張は 2 回続けて誤りだった。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 歩く関数 `refuse_int_too_long` は `lizyml/core/magnitude.py`（Layer 0、既存の module）に置く。Layer 0 は config の schema を import できないので、config の model の一覧（`CONFIG_MODELS`）を渡す `refuse_long_ints` は `lizyml/core/_tune_budget.py` に置く。
+  - `value_text` は `lizyml/tuning/_value_text.py`、`int_text` は `magnitude.py` に移した。`_tune_budget` からは今までどおり import できる。
+  - `tuple`・`frozenset` の key の中の違反は、path がその key で終わる（中の添字は付けない）。
+  - 歩いた container の記録は、1 回の呼び出しの全ての根で共有する。違反の無かった container は歩き直さない。
+  - config の model の行では、その class の `__private_attributes__` にある名前（型が `str` そのものの key だけを比べる）を飛ばし、`__dict__` の残りの value を調べる。pydantic 2.1 では private 属性の名前が `__dict__` に入ることがあるためである。
+- **実装のレビュー**（lizy-reviewer、PR #474）:
+  - `h0153-impl-review` round 1（`d9f54c4`）: major 1 件（pydantic 2.1 で private 属性を歩く）と、対応範囲の質問 1 件。
+    - 管理者の判断（PR #474 issuecomment-7934493611）: tune の呼び出しの間に、別の thread が引数や config を書き換えることはサポートしない。
+    - 受け入れ基準 7 の選択肢のテストは、optuna 3.1.0 が 640 桁の選択肢で `OverflowError` を出す（base でも同じ）ので、その版では base と同じ `TUNING_FAILED` を確かめる。
+  - `h0153-impl-review` round 2（`b57569a`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
+  - merge: PR #474 で develop に squash merge した（`70c2ec5`）。CI は lowest-direct を含めて緑だった。#461 は手で close した。
+  - 教訓: 新しいテストは、PR の前に最低版の環境（Python 3.10、pydantic 2.1.0、optuna 3.1.0）でも走らせる。round 1 の major はそこでだけ出た。
+
+## H-0154: 保存した study に読めない名前・値・記録があれば、系譜の状態として報告する（#457）
+
+- **ステータス**: Accepted
+- **起票日**: 2026-12-22
+- **関連**: H-0122（系譜の状態の表、`read_study_lineage`）、H-0121 改訂 2（smart の値の検査）、H-0124（試行の値は round の次元で読む）、H-0152（WAITING の行の判定）、H-0153（640 桁の上限。保存した記録を読む側を #457 に回した）、#457
+- **管理者の判断**:
+  - 読めない値がある study は `"inconsistent"` とし、`read_study_lineage` を含む全ての読み手が同じ状態を報告する。新しい状態は足さない（#457 issuecomment-7935562106）。
+  - 試行の状態を問わず、全ての行を対象にする。`restore_tuning` も含む。悪意のある method を持つ object は、H-0152 の判断（#432）と同じく対象にしない（同上）。
+  - 記録の decode が例外を出せば、例外の種類を列挙せずに `"unreadable"`・`"inconsistent"` とする。囲むのは記録の decode だけで、元の例外の型は理由の文に残す。decode の中の LizyML 自身の欠陥も同じ状態になることは受け入れる（#457 issuecomment-7936643878）。
+- **スコープ**:
+  - `lizyml/tuning/lineage.py` の `classify_study` と、その中の関数。
+  - `lizyml/tuning/lineage_records.py` の `decode_round`（`timeout` の検査を 1 つ足す）。
+  - `lizyml/core/magnitude.py` の、`int` を探す関数の公開範囲（package の中だけ）。
+  - テスト、BLUEPRINT（§11.5.3、§11.5.4）、CHANGELOG、`docs/migration.md`。
+  - 対象の内容: 属性の値と、行の名前と値が、`dict`・`list`・`tuple`・`str`・`int`・`float`・`bool`・`None` そのもの（subclass を除く）だけでできたもの。`dict` の key も同じである。
+  - 範囲の外:
+    - Optuna が storage を読む時や、行を作る時に出す例外。LizyML が行や属性を受け取る前に起こる。
+    - 上の型でない object（subclass、`range`・`set`・`bytes` など、利用者の class）を含む内容。
+    - 試行の行の、名前と値（`params`）以外の欄。Optuna が決めて検査する。
+    - 刻みの無い次元と categorical の次元の、型や範囲の違う値。今も例外を出さずに読む（実測）。状態を変えない。ただし、640 桁を超える `int` の値は、次元の種類を問わず対象にする（対応方針 3 の 4）。
+    - decode できて、下の検査も通る記録の、値の妥当さ。記録の間の食い違いの検査は、今あるものだけとする。例えば、どの行も使わない 0 の `step` が残る study の境界の拡張は、今のまま生の `ZeroDivisionError` になりうる（#476）。
+    - 保存した model の `tuning_history.json`（H-0134）の読み方。
+
+Gate-category: state-machine
+
+### 目的（課題）
+
+保存した study の行や記録には、LizyML の外で書かれたものが入りうる。その中に LizyML が読めないものがあると、読み手は `LizyMLError` ではなく生の `TypeError`・`ValueError`・`OverflowError` を出す。利用者には原因が分からず、`LizyMLError` を捕まえる側（LizyStudio など）も扱えない。
+
+また、刻みの格子で読めない値がある study を `read_study_lineage` は通常の状態と報告するが、`tune(resume=True)` は同じ study で落ちる。再開できるかを先に確かめる使い方（LizyStudio の `study_continuation.py`）では、再開できない study が通る。
+
+原因は 1 つである。`classify_study` は「保存した内容を読めるか」を判定する唯一の場所だが、名前の型、値、`int` の桁数を調べずに、並べる・文字にする・後の処理に渡す。
+
+### 実測（`docs/audits/2026-12-i457/`、develop `70c2ec5`、Python 3.12.3、optuna 5.1.0、in-memory の storage）
+
+`probe_readers.py` は、閉じた round の後に内容を 1 つだけ変え、5 つの読み手を走らせた。上限 4300 と 640 で結果は同じだった（`probe_readers.4300.md`、`probe_readers.640.md`）。
+
+| 変えた内容 | `read_study_lineage` | `tune(resume=True, n_trials=0)` | `tune(resume=True, n_trials=1)` | `estimate_tune_memory` | `restore_tuning` |
+|---|---|---|---|---|---|
+| 名前が `int` と `str` の混在（5 つの試行の状態） | 生の `TypeError`（`lineage.py:332`） | 同じ | WAITING は `waiting_trial_outside_round`、ほかは同じ `TypeError` | 同じ | 同じ |
+| 上限を超える `int` の名前（同） | 生の `ValueError`（`lineage.py:334`） | 同じ | WAITING は上と同じ、ほかは `ValueError` | 同じ | 同じ |
+| 刻みのある次元に `"bad"`（同） | `failed` と報告する | 生の `ValueError`（`magnitude.py:74`） | WAITING は上と同じ、ほかは `ValueError` | 生の `ValueError` | `TUNING_FAILED`（最後の round が `failed`） |
+| `lizyml:study` の `schema`・`created_at`、round の `round`・`start_trial`、`:end` の `status` が、上限を超える `int` | 生の `ValueError` | 同じ | 同じ | 同じ | 同じ |
+| round の予算の `n_trials` が、上限を超える `int` | `completed` | `TUNING_FAILED`（対照と同じ） | 成功 | 成功 | 成功 |
+| 対照: 名前が 2 つとも `int` | `inconsistent` | `CONFIG_INVALID` | WAITING は上と同じ、ほかは `CONFIG_INVALID` | `CONFIG_INVALID` | `CONFIG_INVALID` |
+
+`probe_values.py`（`probe_values.txt`）は、次元の種類ごとに値を変えた。
+
+- 刻みのある次元: `"bad"`・`None`・`inf`・NaN が、`tune` と `estimate_tune_memory` で生の例外になる。`"0.6"`・`True`・範囲の外の `7.0` は読める。
+- 刻みの無い次元と categorical の次元: 7 つの値のどれも例外にならない。
+- 5000 桁の round 番号を持つ key（`lizyml:round:<5000 桁>`）は、上限 4300 で全ての読み手が生の `ValueError` を出す（`lineage.py:193`）。4000 桁なら `inconsistent` になる。
+
+`probe_records.py`（`probe_records.txt`）は、名前と値と巨大な `int` のほかに、読み手が例外を出す内容を調べた。レビュー round 1 が示した例である。
+
+| 変えた内容 | 今の結果 |
+|---|---|
+| `effective` の次元の `step` が `0.0` | `read_study_lineage` は `completed`。ほかの 4 つは生の `ZeroDivisionError` |
+| `effective` の次元の `step` が `-0.1` | `read_study_lineage` は `completed`、`restore_tuning` は成功。ほかは `CONFIG_INVALID`（`step_not_positive`） |
+| `effective` の下限 `-1.7e308`・上限 `-1e308`・`step` `-1e308`（読んだ値が `float` の範囲を超える） | `read_study_lineage` は `completed`。ほかの 4 つは生の `OverflowError` |
+| `space_arg` か `declared` の次元の `step` が `0.0` か `-0.1` | 対照と同じ。`tune(resume=True, n_trials=1)` も成功する |
+| 次元の余分な key が `0` と `"extra"` | 全て生の `TypeError`（`tuning_codec.py:268`） |
+| objective の要素の値が、対のない surrogate | 全て生の `UnicodeEncodeError`（`lineage_records.py:149`） |
+| `fixed` の中に循環した list | 全て生の `RecursionError`（`lineage_digest.py:53`） |
+| study の属性の名前が `7` | 全て生の `AttributeError`（`lineage.py:268`） |
+| round の `timeout` が `["int", 10**400]` | 閉じた round なら成功。開いた round を同じ引数で続けると生の `OverflowError`（`lineage.py:464`） |
+
+- 最後の round の記録を `completed` に書き換えた study では、`"bad"` の行は `restore_tuning` でも生の `ValueError` になる。
+- 640 桁を超える `int` を値に持つ行は、`create_trial` では作れない（`OverflowError`）が、storage の `set_trial_param` に categorical の選択肢の番号を渡せば作れる。
+  - 刻みの無い smart の次元（`min_data_in_leaf_ratio`）では、4301 桁の値で、`tune` と `estimate_tune_memory` が生の `ValueError` を出す（`_tuning_restore.py:274`、上限 4300）。拒否の文を作る所で値を文字にするためである。641 桁なら `CONFIG_INVALID`（`smart_value_invalid`）になる。
+  - model の次元と、刻みのある次元では、`estimate_tune_memory` は成功する。
+
+### 対応方針
+
+原則: 読めるかどうかは、実際に読む関数を呼んで決める。例外の種類や悪い値の一覧は作らない。
+
+**1. 記録。** `classify_study` は、記録を 1 つずつ次の順に読む。どれかに当たれば、`lizyml:study` なら `"unreadable"`、round の記録か `:end` なら `"inconsistent"` とする。
+
+1. 記録の中の `int` を H-0153 の規則（型が `int` そのもの、`|v| >= 10**640`、入るのは組み込みの container そのものだけ）で調べる。
+2. `decode_study`・`decode_round`・`decode_round_end` で decode する。
+   - `LineageCodecError` は、今と同じく文をそのまま理由にする。
+   - ほかの `Exception` は、記録の key と例外の型の名前を理由にする。例外の文は使わない。
+   - `MemoryError` は変換せずに通す。内容でなく環境の失敗だからである。
+   - 1 の検査も同じ囲みの中で行う。1 の検査は自前の stack で歩くので、深い入れ子では止まらない。decode が深い入れ子で出す `RecursionError` は、ほかの `Exception` と同じ扱いになる。
+3. `decode_round` に検査を 1 つ足す。`timeout` が `float` に変換できない `int` なら `LineageCodecError` にする。LizyML は `timeout` を `float` で持つので、LizyML が書く記録には無い。
+
+次元の `step` が 0 以下かどうかは、記録の検査に入れない。`space_arg` と `declared` の値は、次の round の計画に使わなければ害が無く、今は再開できる。`effective` の次元で行を読めない study は、対応方針 3 の行の検査が拒否する。読めるかどうかは `step` の符号ではなく、行の値と次元の組で決まる。`step` が 0 でもその次元の値を持つ行が無ければ、また負の `step` でも行を読めれば、状態は今と同じである。
+
+**2. key の名前。**
+
+- 型が `str` でない属性の名前は、LizyML の key ではないので読み飛ばす。ほかの library の属性と同じ扱いで、状態は変わらない。
+- `lizyml:round:<k>` の `k` が 640 桁を超えれば、`int` に変換せず、形の崩れた round の key として扱う（今の `malformed round keys` の `"inconsistent"`）。`:end` の付く key も同じである。
+
+**3. 試行の行。** `_trial_problem` は、次の順に調べる。当たれば `"inconsistent"` とする。
+
+| 順 | 条件 | 理由の文が持つもの |
+|---|---|---|
+| 1 | round の開始の番号の検査（今と同じ） | 今と同じ |
+| 2 | どれかの行の名前が `str` でない（`isinstance`） | 試行の番号。名前は書かない |
+| 3 | 経路の無い名前、round の空間に無い名前（今と同じ） | 今と同じ |
+| 4 | 値の型が `int` そのもので、`abs(v) >= 10**640` | 試行の番号、名前、`int_text` の表記 |
+| 5 | `recorded_params` が、その行と、その行の round の `effective` を読めない（`MemoryError` を除く `Exception` を出す） | 試行の番号、round の番号、例外の型の名前 |
+
+4 と 5 は、行ごとに番号の順に調べる。4 は記録の `int` と同じ規則を値に当てる。5 は、読み手が使う `recorded_trial_params` の中身と同じ関数を、同じ次元で呼ぶ。判定と実際の読みはずれない。
+
+**4. 状態の表。** 行と順序（legacy、uninitialized、unreadable、no_round、inconsistent、open、completed / failed）は変えない。`"unreadable"` と `"inconsistent"` に入る条件が増えるだけである。理由の文は、上限を超える `int` を 10 進に変換しない（key の名前は文字列なので、そのまま書く）。
+
+**5. 読み手。** 読み手の側は変えない。`tune`・`estimate_tune_memory`・`restore_tuning` は、今の `refuse_state` と `refuse_unrestorable` で `CONFIG_INVALID`（context の `state`）を出す。`read_study_lineage` は状態を返す。`tune` では、WAITING の行の扱いが次のようになる。
+
+- `tune` は、WAITING の行の `params` を読まない系譜（`as_run`）で計画する（H-0152 のまま）。
+- 計画が WAITING の行を全て判定する場合は、今のとおり `waiting_trial_outside_round` か `waiting_trial_unattributable` で拒否する。
+- それ以外（開いた round、試行を走らせない round）は、計画の後に、保存した行をそのまま読む系譜で状態を判定する。WAITING の行だけが読めない study は、ここで `"inconsistent"` として拒否される。
+- 計画そのものの拒否（開いた round を記録と違う `n_trials` で続ける場合など）は、今と同じで、この判定より先に出る。どちらも書く前である。
+- 対応方針 1 と 2 で拒否する記録は、最初の系譜の判定で拒否される。計画には届かない。
+
+**不変条件**
+
+- INV-1: スコープの「対象の内容」だけを持つ属性と行に対して、`classify_study` は必ず `Lineage` を返す（`MemoryError` を除く）。ほかの例外が出れば違反である。
+- INV-2: 状態が `"open"`・`"completed"`・`"failed"` なら、全ての行を `recorded_trial_params` で読める。例外が出れば違反である。
+
+### 発火率
+
+Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -m ""`), by replaying the complete condition of policies 1 to 3 on each call's arguments
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 記録の `int` が 640 桁を超える | no（保存した値の桁数。定数と比べる） | in headline | — | — |
+| 2. 記録の decode が `LineageCodecError` 以外の例外を出す | yes（深い入れ子は、Python の版で結果が変わる。V では、`declaration` が 2,000 段の入れ子の list の時、3.10 は `RecursionError`、3.12 は `LineageCodecError`。`probe_nesting.txt`） | in headline | V measured; W deferred: no session on W is scheduled in this run; acceptance item 14 | 記録を読めないとして拒否する; `safe`: 読めない時も拒否し、study に書かない |
+| 3. `timeout` が `float` に変換できない | no | in headline | — | — |
+| 4. 属性の名前が `str` でない、round の番号が 640 桁を超える | no | in headline | — | — |
+| 5. 試行の名前が `str` でない | no | in headline | — | — |
+| 6. 試行の値の `int` が 640 桁を超える | no | in headline | — | — |
+| 7. `recorded_params` が行を読めない | no | in headline | — | — |
+
+再生（`firing_plugin.py`、`replay.py`、`firing.json`）は、規則を `classify_study` と同じ順に当て、先に決まった状態の後の内容は調べない。受け取った行は 5505 行で、そのうち 5242 行を `recorded_trial_params` で読んだ。24936 passed、266 skipped、失敗 0。当たったものの内訳は `firing.json` にある。対照は `control_tests.py` にある 25 件で、当たるべき 12 件だけが当たる（`firing_control.json`）。残りの 13 件のうち 2 件は、先に決まった状態の後の内容を数えないことを、1 件は `MemoryError` を当たりに数えないことを確かめる。
+
+再生の母集団はテストの study で、実際の利用者の study ではない。この条件は、外から書かれた読めない内容を拒否するもので、通常の study で当たらないことが望ましい結果である。
+
+### 互換性
+
+- **状態の報告が変わる study**（`"open"`・`"completed"`・`"failed"` から `"inconsistent"`）:
+  - 刻みのある次元に読めない値を持つ study。`tune(resume=True)` は今も失敗する。最後の round が `failed` の study の `restore_tuning` は、`TUNING_FAILED` から `CONFIG_INVALID` に変わる。
+  - `effective` の次元の `step` が 0 や負で、行の値を読めない study（`step` が 0 の次元の値を持つ行、読んだ値が `float` の範囲を超える行など）。`tune(resume=True)`・`estimate_tune_memory`・`restore_tuning` は、全ての行か最良の行を読むので、今も失敗する。最後の round が `failed` の study の `restore_tuning` は、`TUNING_FAILED` から `CONFIG_INVALID` に変わる。
+- **今は動き、今後は拒否される study**: 次の内容を、今は例外にならない位置に持つもの。どれも LizyML の外で書かれた記録である。
+  - 640 桁を超える `int`（round の予算の `n_trials` など）。H-0153 により、v0.25.0 の `tune` はこのような `int` を受け付けない。0.24 までの LizyML で `n_trials` などに渡した場合だけは、LizyML が書いた記録にも残りうる。
+  - `float` に変換できない `timeout`（桁数が 640 以下でも、約 `1.8 * 10**308` を超える `int`）。閉じた round なら今は再開できる。
+  - 640 桁を超える `int` の値を持つ行。model の次元と刻みのある次元なら、今は `estimate_tune_memory` が成功する。最後の round が `failed` の study の `restore_tuning` は、`TUNING_FAILED` から `CONFIG_INVALID` に変わる。
+- **今は失敗し、今後は動く study**: 型が `str` でない名前の属性を持つ study。
+- 生の例外だったものは、`CONFIG_INVALID` か状態の報告になる。
+- `StudyLineage` の形、状態の値の集合、保存の形式は変わらない。
+- **期待が変わる既存のテスト**: `tests/test_tuning/test_h0152_waiting_refusals.py` の `test_a_claimed_template_off_the_recorded_grid_is_a` だけである（再生で当たった、状態が変わる唯一の呼び出し）。620 行の assert を 2 つに分ける。保存した行をそのまま読む系譜は `"inconsistent"` を期待する。round の持ち主（`owner(lineage, 2) == 2`）と `"failed"` は、WAITING の行の `params` を読まない系譜（`as_run`）で確かめる。`"inconsistent"` の系譜は round を持たないためである。`tune` が `waiting_trial_outside_round` で拒否する期待は変わらない。
+- LizyStudio: 再開の前の確認は `{"legacy", "unreadable", "inconsistent"}` を拒否する（`src/lizystudio/backends/lizyml/study_continuation.py:32`、origin/develop）。新しい状態が無いので、変更は要らない。
+- v0.25.0（minor）で、H-0153 と一緒に出す。
+
+### 代替案
+
+- **`tune` の側だけで例外を変換する**: `read_study_lineage` は再開できない study を通常の状態と報告し続ける。管理者の判断で退けた。
+- **悪い内容を種類ごとに列挙して拒否する**: この Proposal の最初の版（`d854834`）の形。レビュー round 1 で、一覧に無い例外が 4 種類見つかった。管理者の判断で、decode を囲む形に変えた。
+- **`classify_study` の全体を `except Exception` で囲む**: 構造の検査や経路の統合など、内容を decode しない部分の欠陥まで `"inconsistent"` と報告する。囲むのは、記録の decode と 1 行の読みだけにする。
+- **並べ替えの key だけを直す**（`sorted(..., key=repr)` など）: 混在した名前は閉じるが、値と記録の経路が残る。
+- **全ての次元で値の型と範囲を調べる**: 今は再開できる study を拒否する。生の例外を閉じる目的を超えるので、退けた。
+- **次元の `step` が 0 以下の記録を全て拒否する**: `661ce67` の形。`space_arg` や `declared` にだけある study は今は再開でき、それまで拒否する（レビュー round 2）。
+- **新しい状態を足す**: 状態を読む側（LizyStudio）の変更が要る。`"inconsistent"` の意味（記録と試行が食い違う）で足りる。
+
+### 受け入れ基準（テスト観点）
+
+基準の study は、断らない限り、全ての round が閉じている。呼び出しの引数は、study を読む前の検査を通るものとする。「拒否される」は、`read_study_lineage` が決めた状態を返し、`tune(resume=True, n_trials=0)`・`estimate_tune_memory`・`restore_tuning` がその状態を context の `state` に持つ `CONFIG_INVALID` を出すことを指す。`tune(resume=True, n_trials=1)` は、WAITING の行の場合を除いて同じである。
+
+1. 名前が `int` と `str` の混在した行と、上限を超える `int` の名前の行を、WAITING・RUNNING・FAIL・PRUNED・COMPLETE のそれぞれで足すと、`"inconsistent"` で拒否される。
+2. 刻みのある次元に `"bad"`・`None`・`inf`・NaN を持つ行を、5 つの状態のそれぞれで足すと、`"inconsistent"` で拒否される。最後の round が `failed` の study に加えて、最後の `:end` を `completed` に書き換えた study でも、`"bad"` の COMPLETE の行で確かめる（今の `restore_tuning` が値を読んで落ちる経路）。
+3. 1 と 2 の WAITING の行で、`tune(resume=True, n_trials=1)` は今のとおり `waiting_trial_outside_round` を出す。既存の H-0152 のテストは、互換性の節に挙げた 1 つの assert のほかは変えずに通る。
+4. 開いた round の範囲に、刻みのある次元の `"bad"` を持つ WAITING の行がある study では、記録と同じ引数の `tune(resume=True)` は `"inconsistent"` で拒否される。`space=` を渡さず、記録と違う `n_trials` で同じ round を続ける `tune` では、今と同じ引数の拒否が先に出る。
+5. 640 桁を超える `int` を、`lizyml:study` の欄に置けば `"unreadable"`、round の記録と `:end` の欄に置けば `"inconsistent"` で拒否される。今は例外にならない位置（round の予算の `n_trials`）も同じである。`n_trials` に置いた 640 桁の `int` は、今と同じ結果になる（`timeout` には 6 の規則が別に当たる）。
+6. 次の記録は、study の記録なら `"unreadable"`、round の記録なら `"inconsistent"` で拒否される: 型の混ざった余分な key を持つ次元、対のない surrogate を持つ要素、循環した `fixed`、`timeout` が `["int", 10**400]` の round。`timeout` は、記録と同じ引数で続ける開いた round でも確かめる。`timeout` が `["int", 10**300]` の round では、状態が今と同じである。`step` については、その次元の値を持つ行がある study の `effective` で `0.0` なら、`"inconsistent"` で拒否される。`effective` の下限 `-1.7e308`・上限 `-1e308`・`step` `-1e308` と、行の値 `-1e308` の組（読むと `OverflowError`）も同じである。その次元の値を持つ行が無い `0.0` と、行を読める `-0.1` と、`space_arg`・`declared` の `0.0`・`-0.1` では、状態と再開の結果が今と同じである。
+7. 6 の例のほかに、decoder を任意の例外（`Exception` の独自の subclass）を出すものに差し替えても、同じ状態になり、理由の文が例外の型の名前を持つ。`declaration` が 10 万段の入れ子の list である round の記録を `classify_study` に直接渡すと、decode の `RecursionError` が同じ状態になる（`study.user_attrs` は複製を返すので、直接渡す）。`MemoryError` に差し替えると、そのまま出る。
+8. round の番号が 5000 桁の key と、それに `:end` を付けた key は、上限 4300 で `"inconsistent"` になる（今は生の `ValueError`）。641 桁なら、どちらの key も理由は `malformed round keys` である。640 桁なら理由は今と同じで、`:end` の無い key は番号の抜け、`:end` の付く key は round の無い end である。
+9. 属性の名前が `7` の study は、その属性が無い study と同じ状態になり、再開できる。
+10. 1・2・5・6・15 の拒否の文・context・`repr(exc)` と `Lineage.reason` は、上限 4300・0・640 のどれでも例外を出さず、640 桁を超える `int` の 10 進の表記を含まない（key の名前にある数字は除く）。
+11. 拒否した呼び出しは、study の属性と試行を変えない。
+12. 対照: 刻みのある次元の `"0.6"`・`True`・範囲の外の数、刻みの無い次元と categorical の次元の型の違う値では、状態と再開の結果が今と同じである。INV-2 は、この対照と 1〜9・15 の全ての study で確かめる。
+13. SQLite の storage でも、2 の `"bad"` の行（WAITING と FAIL）で同じ結果になる。
+14. 品質ゲートと、最低版の依存（Python 3.10、optuna 3.1.0）を含む全てのテストが通る。6 と 7 のテストは、W でも 1 度走らせて結果を #457 に記録する。それまで #457 は閉じない。
+15. storage の `set_trial_param` で作った、4301 桁と 641 桁の `int` の値を持つ行（WAITING と FAIL）は、刻みの無い model の次元、刻みの無い smart の次元、刻みのある次元、categorical の次元のどれでも `"inconsistent"` で拒否される。640 桁の値では、状態が今と同じである。WAITING の行での `tune(resume=True, n_trials=1)` は、3 と同じである。
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0154-proposal-review`: round 1（`d854834`）は major 6 件・minor 2 件、round 2（`661ce67`）は major 4 件・minor 2 件、round 3（`8f2d218`、run の最後）は major 4 件・minor 1 件。
+  - `h0154-proposal-confirm`（loop round 4、`f822233`）: major 2 件・minor 1 件。
+  - `h0154-proposal-confirm2`（loop round 5、`e3b0f60`）: major 2 件・minor 1 件。どちらの major も、前の修正で足した説明の言い過ぎだった。
+  - `h0154-proposal-confirm3`（loop round 6、`dd9bf53`）: APPROVE（minor 1 件。測定用の plugin の docstring）。
+  - merge: PR #477 で develop に squash merge した（`b688ee0`）。
+  - 教訓: 言い過ぎは、説明を足さずに文を削って直す。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - `lizyml/core/magnitude.py` に、値が上限を超える `int` かを答える `int_too_long` と、組み込みの container の中の最初の 1 つを返す `long_int_in` を足した。歩き方は H-0153 の `refuse_int_too_long` と同じ関数を使う。どちらも `lizyml` の公開の名前には入れない。
+  - 記録の囲みは `lizyml/tuning/lineage.py` の `_read_record` だけに置く。`lizyml:study` の decode の拒否の文は今までどおり key を付けず、ほかの理由は全て記録の key で始まる。
+  - `_trial_problem` は、開始・名前・値の 3 つの関数に分けた。方針 3 の表の 1、2 と 3、4 と 5 に当たる。2 も番号の順に見て、最小の番号の行を報告する。
+  - `timeout` の検査は `decode_round` にあるので、書く前の確認（`encode_round`）でも働く。config の検証は `timeout` を `float` にするが、`Model()` に渡す config への代入は検証されず、`int` のまま記録に届く。そのため、対応方針 1 の 3 の「LizyML が書く記録には無い」は、代入した `timeout` では成り立たない。実測では、代入した `10**400` で、base の新しい `tune` は記録を書いて成功し、実装の後は書く前に `CONFIG_INVALID` で拒否する（管理者の判断、#457 issuecomment-7941896772）。`boundary_threshold`・`best_before`・`best_after` は検査しない。
+- **テスト**: `tests/test_tuning/test_h0154_rows.py`（受け入れ基準 1〜4・12・13・15）、`test_h0154_records.py`（5・6・8・9）、`test_h0154_classify.py`（7、判定の順序、INV-1・INV-2）。10 と 11 は、拒否を確かめる共通の関数 `assert_refused`（`_unreadable_helpers.py`）が、閉じた study の拒否と、開いた round の `timeout`（6）で確かめる（読み手は 4 つ、上限は 3 つ）。4 の開いた round の拒否は、既定の上限で、状態と、study が変わらないことを確かめる。
+- **実装のレビュー**（lizy-reviewer、PR #478）:
+  - `h0154-impl-review` round 1（`539c2e2`）: major 1 件（開いた round の `timeout` の拒否を、基準 10 の 3 つの上限で確かめるテストが無い）、minor 1 件（`docs/api.md` の状態の表で `unreadable` と `inconsistent` が重なる）、未確認の観点 1 つ（最低版の全てのテスト。CI の結果が要る）。
+  - `h0154-impl-review` round 2（`12e20a1`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
+  - merge: PR #478 で develop に squash merge した（`b065e55`）。CI は lowest-direct を含めて緑だった。
+- **残り**: 受け入れ基準 14 のうち、6 と 7 のテストを W で走らせた記録は、まだ無い。#457 はその記録まで閉じない。

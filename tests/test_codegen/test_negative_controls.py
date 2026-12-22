@@ -348,7 +348,7 @@ def test_amendment_1_record_ignored(
 
 
 def test_amendment_2_check_removed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from lizyml.core import _model_factories
+    from lizyml.core import _model_splitters as _model_factories
 
     monkeypatch.setattr(
         _model_factories, "check_regression_stratification", lambda cfg: None

@@ -21,7 +21,7 @@ Mixin decomposition (H-0042):
 - Table/accessors   → _model_tables.py (ModelTablesMixin)      [read-only]
 - Export/load       → _model_persistence.py (ModelPersistenceMixin) [read-only]
 - Tuning orchestr.  → _model_tuning.py (ModelTuningMixin)      [writer; H-0091]
-- Splitter/IV build → _model_factories.py (module-level functions)
+- Splitter/IV build → _model_splitters.py / _model_inner_valid.py
 
 Diagnostic mixins (the three read-only ones) read state exclusively through
 ``_get_fit_state()`` / ``_get_tuning_state()`` (H-0077). ``ModelTuningMixin`` is
@@ -31,10 +31,7 @@ the writer-exempt orchestrator (runs during the mutating ``tune()`` lifecycle).
 from __future__ import annotations
 
 import dataclasses
-import sys
 from copy import deepcopy
-from datetime import datetime, timezone
-from importlib.metadata import version as pkg_version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -45,18 +42,12 @@ import pandas as pd
 if TYPE_CHECKING:
     from optuna.storages import BaseStorage
 
-from lizyml._version import __version__
+from lizyml._version import __version__ as __version__
 from lizyml.config.loader import load_config
-from lizyml.config.schema import (
-    BlockedGroupKFoldConfig,
-    LizyMLConfig,
-)
+from lizyml.config.schema import LizyMLConfig
 from lizyml.config.version import check_config_version
-from lizyml.core._codegen_inputs import input_categories
-from lizyml.core._feature_name_check import (
-    check_feature_names_for_training,
-    config_roles,
-)
+from lizyml.core._feature_name_check import check_feature_names_for_training
+from lizyml.core._model_calibration import run_calibration
 from lizyml.core._model_factories import (
     applied_training_overlay,
     build_splitter,
@@ -69,7 +60,6 @@ from lizyml.core._model_factories import (
     get_provider,
     normalise_and_check,
     overlay_params,
-    prepare_calibration_params,
     resolve_inner_valid,
 )
 from lizyml.core._model_memory import ModelMemoryMixin
@@ -81,16 +71,16 @@ from lizyml.core._model_metrics import (
 from lizyml.core._model_persistence import ModelPersistenceMixin
 from lizyml.core._model_plots import ModelPlotsMixin
 from lizyml.core._model_predict import run_predict
-from lizyml.core._model_state import FitState
+from lizyml.core._model_run import build_run_meta, ensure_run_dir, resolve_export_path
+from lizyml.core._model_state import FitState, get_fit_state
 from lizyml.core._model_tables import ModelTablesMixin
+from lizyml.core._model_training_data import load_data, prepare_training_data
 from lizyml.core._model_tune_memory import ModelTuneMemoryMixin
 from lizyml.core._model_tuning import ModelTuningMixin
 from lizyml.core._resource_warning import check_resources
 from lizyml.core._tune_planning import TunePlanningMixin
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.logging import generate_run_id, get_logger
-from lizyml.core.specs.feature_spec import FeatureSpec
-from lizyml.core.specs.problem_spec import ProblemSpec
 from lizyml.core.train_components import TrainComponents
 from lizyml.core.types.artifacts import RunMeta
 from lizyml.core.types.fit_result import FitResult
@@ -99,7 +89,6 @@ from lizyml.core.types.tuning_result import (
     RoundSummary,
     TuningResult,
 )
-from lizyml.data import dataframe_builder, datasource
 from lizyml.data.dataframe_builder import DataFrameComponents
 from lizyml.data.fingerprint import compute as fp_compute
 from lizyml.estimators.provider import EstimatorProvider
@@ -121,9 +110,6 @@ _log = get_logger("model")
 
 #: How a refusal names the provider's default fixed parameters (H-0121).
 _FIXED_LAYER = "provider default fixed params"
-
-_TS_METHODS = frozenset({"time_series", "purged_time_series", "group_time_series"})
-_BLOCK_METHODS = frozenset({"blocked_group_kfold"})
 
 
 class Model(
@@ -760,123 +746,18 @@ class Model(
     # ------------------------------------------------------------------
 
     def _load_data(self, data: pd.DataFrame | None) -> pd.DataFrame:
-        """Resolve data from argument, constructor, or config path."""
-        if data is not None:
-            return data
-        if self._data is not None:
-            return self._data
-        if self._cfg.data.path:
-            return datasource.read(self._cfg.data.path)
-        raise LizyMLError(
-            code=ErrorCode.DATA_SCHEMA_INVALID,
-            user_message=(
-                "No data provided. Pass a DataFrame to fit(data=df) or "
-                "set data.path in the config."
-            ),
-            context={
-                # Defensive: only the boolean is logged so that user file
-                # paths never leak through error logs / repr (cf. #118 audit).
-                "cfg_data_path_set": bool(self._cfg.data.path),
-                "constructor_data": self._data is not None,
-            },
-        )
+        return load_data(self, data)
 
     def _prepare_training_data(
         self, data: pd.DataFrame | None
     ) -> tuple[pd.DataFrame, pd.Series, npt.NDArray[Any] | None, DataFrameComponents]:
-        """Load data, build specs, and prepare X/y/groups for training.
-
-        Handles time-series sorting when the split method requires it.
-        """
-        cfg = self._cfg
-        self._block_values = None  # reset per-call transient state
-        df = self._load_data(data)
-        # H-0148: a repeated role or feature label is refused before the split.
-        dataframe_builder.check_duplicate_columns(
-            df, config_roles(cfg), cfg.features.exclude
-        )
-
-        problem_spec = ProblemSpec(
-            task=cfg.task,
-            target=cfg.data.target,
-            time_col=cfg.data.time_col,
-            group_col=cfg.data.group_col,
-            data_path=cfg.data.path,
-        )
-        feature_spec = FeatureSpec(
-            exclude=tuple(cfg.features.exclude),
-            auto_categorical=cfg.features.auto_categorical,
-            categorical=tuple(cfg.features.categorical),
-        )
-
-        components = dataframe_builder.build(df, problem_spec, feature_spec)
-        # H-0120 amendment 4: the builder casts every categorical column to
-        # `category`, so which features the input itself declared `category`
-        # is visible only here. `fit` commits it with the rest of its record.
-        self._input_categories = input_categories(df, list(components.X.columns))
-        groups: npt.NDArray[Any] | None = (
-            components.group_col.to_numpy()
-            if components.group_col is not None
-            else None
-        )
-
-        # Determine split-driven ordering/extraction (config concerns stay
-        # here; the pure data transforms live in dataframe_builder — #209).
-        blocked: tuple[str, str] | None = None
-        if cfg.split.method in _BLOCK_METHODS:
-            if not isinstance(cfg.split, BlockedGroupKFoldConfig):
-                raise LizyMLError(
-                    code=ErrorCode.CONFIG_INVALID,
-                    user_message=(
-                        "Internal error: expected BlockedGroupKFoldConfig "
-                        f"for method '{cfg.split.method}'."
-                    ),
-                    context={"split_method": cfg.split.method},
-                )
-            blocked = (cfg.split.blocks.col, cfg.split.groups.col)
-
-        components, groups, self._block_values = dataframe_builder.prepare_for_split(
-            df,
-            components,
-            groups,
-            time_series=cfg.split.method in _TS_METHODS,
-            method_name=cfg.split.method,
-            blocked=blocked,
-        )
-        return components.X, components.y, groups, components
+        return prepare_training_data(self, data)
 
     def _build_run_meta(self, run_id: str) -> RunMeta:
-        def _ver(pkg: str) -> str:
-            try:
-                return pkg_version(pkg)
-            except Exception:
-                return "unknown"
-
-        # Common deps + estimator-specific deps via provider (H-0054)
-        deps: dict[str, str] = {
-            "pandas": _ver("pandas"),
-            "numpy": _ver("numpy"),
-            "scikit-learn": _ver("scikit-learn"),
-        }
-        if self._provider is not None:
-            deps.update(self._provider.runtime_deps())
-
-        return RunMeta(
-            lizyml_version=__version__,
-            python_version=sys.version,
-            deps_versions=deps,
-            config_normalized=self._cfg.model_dump(),
-            config_version=self._cfg.config_version,
-            run_id=run_id,
-            timestamp=datetime.now(tz=timezone.utc).isoformat(),
-        )
+        return build_run_meta(self, run_id)
 
     def _ensure_run_dir(self, run_id: str) -> None:
-        """Set up the output directory for a run if configured."""
-        if self._output_dir is not None:
-            from lizyml.core.logging import setup_output_dir
-
-            self._run_dir = setup_output_dir(self._output_dir, run_id)
+        ensure_run_dir(self, run_id)
 
     def _run_calibration(
         self,
@@ -885,57 +766,7 @@ class Model(
         y: pd.Series,
         groups: npt.NDArray[Any] | None,
     ) -> FitResult:
-        """Apply cross-fit calibration if configured. Returns updated FitResult."""
-        if cfg.calibration is None:
-            return fit_result
-
-        if cfg.task != "binary":
-            raise LizyMLError(
-                code=ErrorCode.CALIBRATION_NOT_SUPPORTED,
-                user_message=(
-                    f"Calibration is only supported for binary classification. "
-                    f"Got task='{cfg.task}'."
-                ),
-                context={"task": cfg.task},
-            )
-
-        from lizyml.calibration.cross_fit import cross_fit_calibrate
-        from lizyml.calibration.registry import get_calibrator
-
-        method = cfg.calibration.method
-        # Prepared per method (H-0100): values normalised for every calibrator,
-        # LightGBM aliases canonicalised only for the LightGBM-backed one, and
-        # isotonic's seed inherited from training.seed (H-0080). export_code
-        # prepares the generated config.json with the same function.
-        cal_params = (
-            prepare_calibration_params(cfg.calibration, seed=cfg.training.seed) or None
-        )
-        # Use raw scores (logits) for calibration (H-0030)
-        cal_scores = (
-            fit_result.oof_raw_scores
-            if fit_result.oof_raw_scores is not None
-            else fit_result.oof_pred
-        )
-        y_arr = y.to_numpy()
-        # Reuse outer CV splits for calibration cross-fit (H-0058).
-        # Calibration input is (oof_scores, y) only — no X leakage.
-        cal_split_indices = fit_result.splits.outer
-        calibration_result = cross_fit_calibrate(
-            oof_scores=cal_scores,
-            y=y_arr,
-            calibrator_factory=lambda: get_calibrator(method, params=cal_params),
-            split_indices=cal_split_indices,
-            oof_pred=fit_result.oof_pred,
-        )
-        new_splits = dataclasses.replace(
-            fit_result.splits,
-            calibration=cal_split_indices,
-        )
-        return dataclasses.replace(
-            fit_result,
-            calibrator=calibration_result,
-            splits=new_splits,
-        )
+        return run_calibration(cfg, fit_result, y)
 
     def _require_fit(self) -> FitResult:
         if self._fit_result is None:
@@ -960,87 +791,8 @@ class Model(
         return self._refit_result
 
     def _get_fit_state(self) -> FitState:
-        """Return a frozen snapshot of post-fit state for Mixin methods (#112).
-
-        Single read path for ``ModelPlotsMixin`` / ``ModelTablesMixin`` /
-        ``ModelPersistenceMixin``. After H-0077 (Phase 2) Mixin methods read
-        state exclusively from the returned ``FitState`` — direct ``self._*``
-        access from Mixin bodies is forbidden.
-
-        Raises:
-            :class:`~lizyml.core.exceptions.LizyMLError` with
-            ``MODEL_NOT_FIT`` when called before ``fit()`` (delegated via
-            :meth:`_require_fit`).
-        """
-        fit_result = self._require_fit()
-        if self._provider is None:
-            raise LizyMLError(
-                code=ErrorCode.MODEL_NOT_FIT,
-                user_message=(
-                    "Provider is not initialised. Call fit() before "
-                    "diagnostic / export APIs."
-                ),
-                context={"method": "_get_fit_state"},
-            )
-        return FitState(
-            cfg=self._cfg,
-            fit_result=fit_result,
-            refit_result=self._refit_result,
-            tuning_result=self._tuning_result,
-            tuning_history_available=self._tuning_history_available,
-            tuning_fixed_params=deepcopy(self._tuning_fixed_params),
-            applied_training_params=(
-                None
-                if self._applied_training_params is None
-                else dict(self._applied_training_params)
-            ),
-            applied_sample_weight=self._applied_sample_weight,
-            declared_categories=(
-                None
-                if self._declared_categories is None
-                else {c: list(v) for c, v in self._declared_categories.items()}
-            ),
-            provider=self._provider,
-            metrics=self._metrics,
-            y=self._y,
-            X=self._X,
-            run_dir=self._run_dir,
-            output_dir=self._output_dir,
-        )
+        """Return the frozen post-fit snapshot used by diagnostic mixins."""
+        return get_fit_state(self)
 
     def _resolve_export_path(self, path: str | Path | None) -> Path:
-        """Resolve the export destination directory (H-0077: moved from Mixin).
-
-        Path resolution (first match wins):
-
-        1. Explicit *path* argument.
-        2. ``{run_dir}/export`` when a run directory exists from
-           ``fit()`` / ``tune()``.
-        3. New run directory under ``output_dir`` if configured.
-        4. Error — no destination available.
-
-        This method writes to ``self._run_dir`` when allocating a new run
-        directory in case 3, which is why it lives on the Model facade rather
-        than on the (frozen-state) Mixin.
-
-        Raises:
-            :class:`~lizyml.core.exceptions.LizyMLError` with
-            ``SERIALIZATION_FAILED`` when no destination can be resolved.
-        """
-        if path is not None:
-            return Path(path)
-        if self._run_dir is not None:
-            return Path(self._run_dir) / "export"
-        if self._output_dir is not None:
-            from lizyml.core.logging import setup_output_dir
-
-            export_run_id = generate_run_id()
-            self._run_dir = setup_output_dir(self._output_dir, export_run_id)
-            return Path(self._run_dir) / "export"
-        raise LizyMLError(
-            ErrorCode.SERIALIZATION_FAILED,
-            user_message=(
-                "No export path provided and no output_dir configured. "
-                "Pass an explicit path or set output_dir in Config / constructor."
-            ),
-        )
+        return resolve_export_path(self, path)
