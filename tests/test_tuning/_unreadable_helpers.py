@@ -50,7 +50,7 @@ ALL_STATES = ("WAITING", "RUNNING", "FAIL", "PRUNED", "COMPLETE")
 STEPPED: dict[str, Any] = {"type": "float", "low": 0.5, "high": 1.0, "step": 0.1}
 OUTSIDE = "waiting_trial_outside_round"
 
-_LIMITS = (4300, 0, 640)
+DIGIT_LIMITS = (4300, 0, 640)
 _LONG_RUN = re.compile(r"[0-9]{641,}")
 
 
@@ -204,7 +204,7 @@ def canonical(value: Any, above: tuple[int, ...] = ()) -> Any:
     return f"{type(value).__name__}:{value!r}"
 
 
-def _assert_printable(exc: LizyMLError, *, key_digits: bool) -> None:
+def assert_printable(exc: LizyMLError, *, key_digits: bool = False) -> None:
     """The text, the context and the ``repr`` print, with no long expansion."""
     texts = (str(exc), exc.user_message, repr(exc), repr(exc.context))
     if not key_digits:
@@ -234,7 +234,7 @@ def assert_refused(
     """
     before = canonical(full_snapshot(storage))
     reason = ""
-    for limit in _LIMITS:
+    for limit in DIGIT_LIMITS:
         with digit_limit(limit):
             assert read_study_lineage(storage, "s").state == state
             lineage, _ = lineage_of(storage)
@@ -245,13 +245,13 @@ def assert_refused(
                 exc = _refusal(lambda call=call: call(storage, cfg))
                 assert exc.context["state"] == state, name
                 assert reason in exc.user_message, name
-                _assert_printable(exc, key_digits=key_digits)
+                assert_printable(exc, key_digits=key_digits)
             exc = _refusal(lambda: resume(storage, cfg, n_trials=1))
             if waiting:
                 assert exc.context["reason"] == OUTSIDE
             else:
                 assert exc.context["state"] == state
-            _assert_printable(exc, key_digits=key_digits)
+            assert_printable(exc, key_digits=key_digits)
     assert canonical(full_snapshot(storage)) == before
     return reason
 

@@ -19,10 +19,12 @@ from lizyml.config.loader import load_config
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from tests.test_tuning._resume_helpers import fast_config, frame, space_of
 from tests.test_tuning._unreadable_helpers import (
+    DIGIT_LIMITS,
     EDGE,
     LONG,
     OVER_DEFAULT,
     add_row,
+    assert_printable,
     assert_refused,
     assert_rows_readable,
     canonical,
@@ -175,10 +177,16 @@ def test_an_open_rounds_timeout_no_float_holds_is_refused(
     edit_attr(storage, ROUND, _timeout(10**400))
     reopen(storage, 1)
     before = canonical(full_snapshot(storage))
-    with pytest.raises(LizyMLError) as info:
-        resume(storage, cfg, n_trials=n_trials)
-    assert info.value.code is ErrorCode.CONFIG_INVALID
-    assert info.value.context["state"] == "inconsistent"
+    reason = assert_refused(storage, cfg)
+    assert reason.startswith(f"{ROUND}: ") and "timeout" in reason
+    for limit in DIGIT_LIMITS:  # the same arguments as the record's
+        with digit_limit(limit):
+            with pytest.raises(LizyMLError) as info:
+                resume(storage, cfg, n_trials=n_trials)
+            assert info.value.code is ErrorCode.CONFIG_INVALID
+            assert info.value.context["state"] == "inconsistent"
+            assert reason in info.value.user_message
+            assert_printable(info.value)
     assert canonical(full_snapshot(storage)) == before
 
 
