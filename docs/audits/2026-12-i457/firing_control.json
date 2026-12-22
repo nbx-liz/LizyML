@@ -1,0 +1,26 @@
+{
+ "counts": {
+  "calls": 20,
+  "decoded_values": 2,
+  "decode|failed": 1,
+  "hit_calls": 4,
+  "name|inconsistent": 1,
+  "record|completed": 1,
+  "round_key|inconsistent": 1,
+  "trials": 44
+ },
+ "tests": {
+  "decode|failed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_decode[unreadable]"
+  ],
+  "name|inconsistent": [
+   "docs/audits/2026-12-i457/control_tests.py::test_name[int]"
+  ],
+  "record|completed": [
+   "docs/audits/2026-12-i457/control_tests.py::test_record[641]"
+  ],
+  "round_key|inconsistent": [
+   "docs/audits/2026-12-i457/control_tests.py::test_round_key[641]"
+  ]
+ }
+}

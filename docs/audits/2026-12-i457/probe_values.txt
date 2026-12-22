@@ -1,0 +1,44 @@
+plain str FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain str COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain numstr FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain numstr COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain none FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain none COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain bool FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain bool COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain inf FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain inf COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain nan FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain nan COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain outside FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+plain outside COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step str FAIL | failed | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | TUNING_FAILED failed
+step str COMPLETE | failed | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | BARE ValueError at magnitude.py:74 | TUNING_FAILED failed
+step numstr FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step numstr COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step none FAIL | failed | BARE TypeError at magnitude.py:74 | BARE TypeError at magnitude.py:74 | BARE TypeError at magnitude.py:74 | TUNING_FAILED failed
+step none COMPLETE | failed | BARE TypeError at magnitude.py:74 | BARE TypeError at magnitude.py:74 | BARE TypeError at magnitude.py:74 | TUNING_FAILED failed
+step bool FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step bool COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step inf FAIL | failed | BARE OverflowError at fractions.py:232 | BARE OverflowError at fractions.py:232 | BARE OverflowError at fractions.py:232 | TUNING_FAILED failed
+step inf COMPLETE | failed | BARE OverflowError at fractions.py:232 | BARE OverflowError at fractions.py:232 | BARE OverflowError at fractions.py:232 | TUNING_FAILED failed
+step nan FAIL | failed | BARE ValueError at fractions.py:232 | BARE ValueError at fractions.py:232 | BARE ValueError at fractions.py:232 | TUNING_FAILED failed
+step nan COMPLETE | failed | BARE ValueError at fractions.py:232 | BARE ValueError at fractions.py:232 | BARE ValueError at fractions.py:232 | TUNING_FAILED failed
+step outside FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+step outside COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat str FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat str COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat numstr FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat numstr COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat none FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat none COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat bool FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat bool COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat inf FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat inf COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat nan FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat nan COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat outside FAIL | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+cat outside COMPLETE | failed | TUNING_FAILED failed | ok | ok | TUNING_FAILED failed
+key 4000 | inconsistent | CONFIG_INVALID inconsistent | CONFIG_INVALID inconsistent | CONFIG_INVALID inconsistent | CONFIG_INVALID inconsistent
+key 5000 | BARE ValueError at lineage.py:193 | BARE ValueError at lineage.py:193 | BARE ValueError at lineage.py:193 | BARE ValueError at lineage.py:193 | BARE ValueError at lineage.py:193

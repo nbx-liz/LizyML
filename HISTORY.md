@@ -18935,3 +18935,132 @@ Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and
   - `h0153-impl-review` round 1（`d9f54c4`）: major 1 件（pydantic 2.1 で private 属性を歩く）と、対応範囲の質問 1 件。
     - 管理者の判断（PR #474 issuecomment-7934493611）: tune の呼び出しの間に、別の thread が引数や config を書き換えることはサポートしない。
     - 受け入れ基準 7 の選択肢のテストは、optuna 3.1.0 が 640 桁の選択肢で `OverflowError` を出す（base でも同じ）ので、その版では base と同じ `TUNING_FAILED` を確かめる。
+  - `h0153-impl-review` round 2（`b57569a`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
+  - merge: PR #474 で develop に squash merge した（`70c2ec5`）。CI は lowest-direct を含めて緑だった。#461 は手で close した。
+  - 教訓: 新しいテストは、PR の前に最低版の環境（Python 3.10、pydantic 2.1.0、optuna 3.1.0）でも走らせる。round 1 の major はそこでだけ出た。
+
+## H-0154: 保存した study に読めない名前・値・記録があれば、系譜の状態として報告する（#457）
+
+- **ステータス**: Proposed
+- **起票日**: 2026-12-22
+- **関連**: H-0122（系譜の状態の表、`read_study_lineage`）、H-0121 改訂 2（smart の値の検査）、H-0124（試行の値は round の次元で読む）、H-0152（WAITING の行の判定）、H-0153（640 桁の上限。保存した記録を読む側を #457 に回した）、#457
+- **管理者の判断**（#457 issuecomment-7935562106）:
+  - 読めない値がある study は `"inconsistent"` とし、`read_study_lineage` を含む全ての読み手が同じ状態を報告する。新しい状態は足さない。
+  - 試行の状態を問わず、全ての行を対象にする。`restore_tuning` も含む。悪意のある method を持つ object は、H-0152 の判断（#432）と同じく対象にしない。
+- **スコープ**:
+  - `lizyml/tuning/lineage.py` の `classify_study` と `parse_round_key`。
+  - `lizyml/core/magnitude.py` の、`int` を探す関数の公開範囲（package の中だけ）。
+  - テスト、BLUEPRINT（§11.5.3、§11.5.4）、CHANGELOG、`docs/migration.md`。
+  - 範囲の外:
+    - Optuna が storage を読む時に出す例外（JSON の storage の、上限を超える `int` など）。LizyML が行や属性を受け取る前に起こる。
+    - `dict` や `str` などの組み込みの型の subclass と、利用者の class の object。
+    - 刻みの無い次元と categorical の次元の、型や範囲の違う値。今も例外を出さずに読む（実測）。状態を変えない。
+
+Gate-category: state-machine
+
+### 目的（課題）
+
+保存した study の行や記録には、LizyML の外で書かれたものが入りうる。その中に LizyML が読めないものがあると、読み手は `LizyMLError` ではなく生の `TypeError`・`ValueError`・`OverflowError` を出す。利用者には原因が分からず、`LizyMLError` を捕まえる側（LizyStudio など）も扱えない。
+
+また、刻みの格子で読めない値がある study を `read_study_lineage` は通常の状態と報告するが、`tune(resume=True)` は同じ study で落ちる。再開できるかを先に確かめる使い方（LizyStudio の `study_continuation.py`）では、再開できない study が通る。
+
+原因は 1 つである。`classify_study` は「保存した内容を読めるか」を判定する唯一の場所だが、名前の型、値、`int` の桁数を調べずに、並べる・文字にする・後の処理に渡す。
+
+### 実測（`docs/audits/2026-12-i457/`、develop `70c2ec5`、Python 3.12.3、optuna 5.1.0、in-memory の storage）
+
+`probe_readers.py` は、閉じた round の後に内容を 1 つだけ変え、5 つの読み手を走らせた。上限 4300 と 640 で結果は同じだった（`probe_readers.4300.md`、`probe_readers.640.md`）。
+
+| 変えた内容 | `read_study_lineage` | `tune(resume=True, n_trials=0)` | `tune(resume=True, n_trials=1)` | `estimate_tune_memory` | `restore_tuning` |
+|---|---|---|---|---|---|
+| 名前が `int` と `str` の混在（5 つの試行の状態） | 生の `TypeError`（`lineage.py:332`） | 同じ | WAITING は `waiting_trial_outside_round`、ほかは同じ `TypeError` | 同じ | 同じ |
+| 上限を超える `int` の名前（同） | 生の `ValueError`（`lineage.py:334`） | 同じ | WAITING は上と同じ、ほかは `ValueError` | 同じ | 同じ |
+| 刻みのある次元に `"bad"`（同） | `failed` と報告する | 生の `ValueError`（`magnitude.py:74`） | WAITING は上と同じ、ほかは `ValueError` | 生の `ValueError` | `TUNING_FAILED`（最後の round が `failed`） |
+| `lizyml:study` の `schema`・`created_at`、round の `round`・`start_trial`、`:end` の `status` が、上限を超える `int` | 生の `ValueError` | 同じ | 同じ | 同じ | 同じ |
+| round の予算の `n_trials` が、上限を超える `int` | `completed` | `TUNING_FAILED`（対照と同じ） | 成功 | 成功 | 成功 |
+| 対照: 名前が 2 つとも `int` | `inconsistent` | `CONFIG_INVALID` | WAITING は上と同じ、ほかは `CONFIG_INVALID` | `CONFIG_INVALID` | `CONFIG_INVALID` |
+
+`probe_values.py`（`probe_values.txt`）は、次元の種類ごとに値を変えた。
+
+- 刻みのある次元: `"bad"`・`None`・`inf`・NaN が、`tune` と `estimate_tune_memory` で生の例外になる。`"0.6"`・`True`・範囲の外の `7.0` は読める。
+- 刻みの無い次元と categorical の次元: 7 つの値のどれも例外にならない。
+- 5000 桁の round 番号を持つ key（`lizyml:round:<5000 桁>`）は、上限 4300 で全ての読み手が生の `ValueError` を出す（`lineage.py:193`）。4000 桁なら `inconsistent` になる。
+
+刻みのある次元を持つ round が完了した study では、`"bad"` の行を足せなかった（Optuna が、前の試行と種類の違う分布を拒否する）。そのため、`restore_tuning` がこの値で落ちる例は作れていない。
+
+### 対応方針
+
+**1. 記録の `int`。** `classify_study` は、記録を decode する前に、記録の中の `int` を H-0153 の規則（型が `int` そのもの、`|v| >= 10**640`、入るのは組み込みの container そのものだけ）で調べる。
+
+- `lizyml:study` にあれば `"unreadable"`。
+- round の記録か `:end` にあれば `"inconsistent"`。
+- key の名前の round 番号が 640 桁を超えれば、`int` に変換せず、形の崩れた round の key として扱う（今の `malformed round keys` の `"inconsistent"`）。
+
+**2. 試行の行。** `_trial_problem` は、名前を集めて並べる前に、全ての行の名前を調べる。次に、行ごとに名前と値を調べる。どれかに当たれば `"inconsistent"` とする。
+
+| 順 | 条件 | 理由の文が持つもの |
+|---|---|---|
+| 1 | 名前が `str` でない（`isinstance`） | 試行の番号。名前は書かない |
+| 2 | 経路の無い名前、round の空間に無い名前（今の検査） | 今と同じ |
+| 3 | 値の型が `int` そのもので 640 桁を超える | 試行の番号、名前、`int_text` の表記 |
+| 4 | 刻みのある次元の値を `grid_value` が読めない（`TypeError`・`ValueError`・`OverflowError` を出す） | 試行の番号、名前、round の番号、`value_text` の表記 |
+
+- 4 は別の述語を作らず、`recorded_trial_params` が使う `grid_value` を同じ次元で呼ぶ。読めるかの判定と実際の読みがずれないためである。
+- 判定の表の行と順序（legacy、uninitialized、unreadable、no_round、inconsistent、open、completed / failed）は変えない。`"unreadable"` と `"inconsistent"` に入る条件が増えるだけである。
+- どの文も、上限を超える `int` を 10 進で書かない。
+
+**3. 読み手。** 読み手の側は変えない。`tune`・`estimate_tune_memory`・`restore_tuning` は、今の `refuse_state` と `refuse_unrestorable` で `CONFIG_INVALID` を出す（context の `state`）。`read_study_lineage` は状態を返す。
+
+- WAITING の行: 試行を走らせる新しい round の計画では、`tune` は今のとおり WAITING の行の `params` を読まない系譜で計画し、`waiting_trial_outside_round` か `waiting_trial_unattributable` で拒否する（H-0152 のまま）。
+- 刻みのある次元の値で最後の round が `failed` の study では、`restore_tuning` は `TUNING_FAILED` でなく `CONFIG_INVALID` になる（状態の検査が先のため）。
+
+**不変条件**
+
+- INV-1: `classify_study` は、組み込みの型だけでできた属性と行に対して、必ず `Lineage` を返す。例外が出れば違反である。
+- INV-2: 状態が `"no_round"`・`"open"`・`"completed"`・`"failed"` のどれかなら、全ての行を `recorded_trial_params` で読める。例外が出れば違反である。
+
+### 発火率
+
+Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -m ""`), by replaying the complete condition of policies 1 and 2 on each call's arguments
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 記録か round の key の `int` が 640 桁を超える | no（保存した値の桁数。定数と比べる） | in headline | — | — |
+| 2. 名前が `str` でない | no | in headline | — | — |
+| 3. 値の `int` が 640 桁を超える | no | in headline | — | — |
+| 4. 刻みのある次元の値を `grid_value` が読めない | no | in headline | — | — |
+
+再生（`firing_plugin.py`、`replay.py`、`firing.json`）は 5118 行を読み、刻みのある次元の値を 160 個復号した。24935 passed、266 skipped、失敗 0。当たったものの内訳は `firing.json` にある。陽性と陰性の対照 8 件は `control_tests.py` にある（`firing_control.json`）。陽性の 4 件だけが当たる。
+
+再生の母集団はテストの study で、実際の利用者の study ではない。この条件は、外から書かれた読めない内容を拒否するもので、通常の study で当たらないことが望ましい結果である。
+
+### 互換性
+
+- **状態が変わる study**: 刻みのある次元に読めない値を持つ study は、`read_study_lineage` の結果が `"open"`・`"completed"`・`"failed"` から `"inconsistent"` に変わる。実測の読み手では、このような study の再開はすでに全て失敗している。
+- **今は動き、今後は拒否されるもの**: 640 桁を超える `int` を、例外にならない位置に持つ study（round の予算の `n_trials`、刻みの無い次元の値など）。H-0153 により、v0.25.0 の `tune` は config と引数からこのような `int` を受け付けない。
+- 生の例外だったものは、`CONFIG_INVALID` か状態の報告になる。
+- `StudyLineage` の形、状態の値の集合、保存の形式は変わらない。
+- LizyStudio: 再開の前の確認は `{"legacy", "unreadable", "inconsistent"}` を拒否する（`src/lizystudio/backends/lizyml/study_continuation.py:32`、origin/develop）。新しい状態が無いので、変更は要らない。
+- v0.25.0（minor）で、H-0153 と一緒に出す。
+
+### 代替案
+
+- **`tune` の側だけで例外を変換する**: `read_study_lineage` は再開できない study を通常の状態と報告し続ける。管理者の判断で退けた。
+- **並べ替えの key だけを直す**（`sorted(..., key=repr)` など）: 混在した名前は閉じるが、値と記録の経路が残る。`repr` は上限を超える `int` で落ちる。
+- **`classify_study` の全体を `except Exception` で囲む**: LizyML 自身の欠陥まで `"inconsistent"` と報告する。退けた。
+- **全ての次元で値の型と範囲を調べる**: 今は再開できる study を拒否する。生の例外を閉じる目的を超えるので、退けた。
+- **新しい状態を足す**: 状態を読む側（LizyStudio）の変更が要る。`"inconsistent"` の意味（記録と試行が食い違う）で足りる。
+
+### 受け入れ基準（テスト観点）
+
+1. 名前が `int` と `str` の混在した行と、上限を超える `int` の名前の行を、WAITING・RUNNING・FAIL・PRUNED・COMPLETE のそれぞれで足す。`read_study_lineage` は `"inconsistent"` を返し、`tune(resume=True, n_trials=0)`・`estimate_tune_memory`・`restore_tuning` は `CONFIG_INVALID`（`state: "inconsistent"`）を出す。`tune(resume=True, n_trials=1)` は、WAITING 以外で同じ `CONFIG_INVALID` を出す。
+2. 刻みのある次元に `"bad"`・`None`・`inf`・NaN を持つ行を、5 つの状態のそれぞれで足す。結果は 1 と同じである。
+3. 1 と 2 の WAITING の行で、`tune(resume=True, n_trials=1)` は今のとおり `waiting_trial_outside_round` を出す。H-0152 のテストは、期待を変えずに通る。
+4. 640 桁を超える `int` を、`lizyml:study` の欄に置けば `"unreadable"`、round の記録と `:end` の欄に置けば `"inconsistent"` になる。例外にならない位置（round の予算）も同じである。640 桁の `int` は、今と同じ結果になる。
+5. 640 桁を超える round 番号の key は `"inconsistent"` になる。
+6. 刻みの無い次元に 640 桁を超える `int` の値を持つ行は `"inconsistent"` になる。640 桁の値は、今と同じ結果になる。
+7. 上の拒否の文・context・`repr(exc)` と `Lineage.reason` は、上限 4300・0・640 のどれでも例外を出さず、該当する `int` を 10 進で書かない。
+8. 拒否した呼び出しは、study の属性と試行を変えない。
+9. 対照: 刻みのある次元の `"0.6"`・`True`・範囲の外の数、刻みの無い次元と categorical の次元の型の違う値では、状態と再開の結果が今と同じである。
+10. INV-2: 1・2・4・6・9 の全ての study で、状態が `"no_round"`・`"open"`・`"completed"`・`"failed"` なら、全ての行の `recorded_trial_params` が値を返す。
+11. SQLite の storage でも、2 の `"bad"` の行（WAITING と FAIL）で同じ結果になる。
+12. 品質ゲートと、最低版の依存（Python 3.10、optuna 3.1.0）を含む全てのテストが通る。
