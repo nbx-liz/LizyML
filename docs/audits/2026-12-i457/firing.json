@@ -1,0 +1,19 @@
+{
+ "pytest": [
+  "2968 passed, 17 skipped, 461 warnings in 234.82s (0:03:54)",
+  "17190 passed, 236 skipped, 193 warnings in 167.09s (0:02:47)",
+  "4778 passed, 13 skipped, 364 warnings in 300.22s (0:05:00)"
+ ],
+ "counts": {
+  "calls": 1878,
+  "hit_calls": 1,
+  "rows_read": 5242,
+  "trials": 5505,
+  "value|failed": 1
+ },
+ "tests": {
+  "value|failed": [
+   "tests/test_tuning/test_h0152_waiting_refusals.py::test_a_claimed_template_off_the_recorded_grid_is_a"
+  ]
+ }
+}
