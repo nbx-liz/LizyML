@@ -22,6 +22,31 @@ No action is needed for practical values (an int64 has at most 19 digits).
 - The message of a refused categorical choice writes the value as
   `<repr> (<type>)`.
 
+### Stored studies LizyML cannot read are refused as such (H-0154)
+
+No action is needed for a study that only LizyML wrote, unless an earlier
+release was given an `int` of more than 640 digits (such as `n_trials`), or a
+`timeout` assigned on a built config as an `int` too large for a `float`.
+
+- `read_study_lineage` returns `"unreadable"` or `"inconsistent"`, and
+  `tune(resume=True)`, `estimate_tune_memory` and `restore_tuning` raise
+  `CONFIG_INVALID` with that `state` in the context, for a study whose records
+  or trials LizyML cannot read. They used to raise a bare `TypeError`,
+  `ValueError` or another exception, or `read_study_lineage` reported a usual
+  state for a study the others failed on. Code that caught those exceptions
+  should catch `LizyMLError`.
+- These studies could be used before and are refused now. Start a new study.
+  - A record holds an `int` of more than 640 digits, or a `timeout` that is an
+    `int` too large for a `float`, where it raised nothing.
+  - A trial value is an `int` of more than 640 digits (`estimate_tune_memory`
+    could succeed).
+- When the last round is `failed` and a trial cannot be read, `restore_tuning`
+  raises `CONFIG_INVALID` instead of `TUNING_FAILED`.
+- A `timeout` like that is now also refused by a new `tune`, with
+  `CONFIG_INVALID`, before anything is written.
+- A study with an attribute whose name is not a `str` can now be read and
+  resumed.
+
 ---
 
 ## v0.24.0

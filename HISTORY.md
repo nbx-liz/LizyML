@@ -18941,7 +18941,7 @@ Firing rate: 1/1989 of the calls into Model.tune, Model.estimate_tune_memory and
 
 ## H-0154: 保存した study に読めない名前・値・記録があれば、系譜の状態として報告する（#457）
 
-- **ステータス**: Proposed
+- **ステータス**: Accepted
 - **起票日**: 2026-12-22
 - **関連**: H-0122（系譜の状態の表、`read_study_lineage`）、H-0121 改訂 2（smart の値の検査）、H-0124（試行の値は round の次元で読む）、H-0152（WAITING の行の判定）、H-0153（640 桁の上限。保存した記録を読む側を #457 に回した）、#457
 - **管理者の判断**:
@@ -19121,3 +19121,22 @@ Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -
 13. SQLite の storage でも、2 の `"bad"` の行（WAITING と FAIL）で同じ結果になる。
 14. 品質ゲートと、最低版の依存（Python 3.10、optuna 3.1.0）を含む全てのテストが通る。6 と 7 のテストは、W でも 1 度走らせて結果を #457 に記録する。それまで #457 は閉じない。
 15. storage の `set_trial_param` で作った、4301 桁と 641 桁の `int` の値を持つ行（WAITING と FAIL）は、刻みの無い model の次元、刻みの無い smart の次元、刻みのある次元、categorical の次元のどれでも `"inconsistent"` で拒否される。640 桁の値では、状態が今と同じである。WAITING の行での `tune(resume=True, n_trials=1)` は、3 と同じである。
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0154-proposal-review`: round 1（`d854834`）は major 6 件・minor 2 件、round 2（`661ce67`）は major 4 件・minor 2 件、round 3（`8f2d218`、run の最後）は major 4 件・minor 1 件。
+  - `h0154-proposal-confirm`（loop round 4、`f822233`）: major 2 件・minor 1 件。
+  - `h0154-proposal-confirm2`（loop round 5、`e3b0f60`）: major 2 件・minor 1 件。どちらの major も、前の修正で足した説明の言い過ぎだった。
+  - `h0154-proposal-confirm3`（loop round 6、`dd9bf53`）: APPROVE（minor 1 件。測定用の plugin の docstring）。
+  - merge: PR #477 で develop に squash merge した（`b688ee0`）。
+  - 教訓: 言い過ぎは、説明を足さずに文を削って直す。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - `lizyml/core/magnitude.py` に、値が上限を超える `int` かを答える `int_too_long` と、組み込みの container の中の最初の 1 つを返す `long_int_in` を足した。歩き方は H-0153 の `refuse_int_too_long` と同じ関数を使う。どちらも `lizyml` の公開の名前には入れない。
+  - 記録の囲みは `lizyml/tuning/lineage.py` の `_read_record` だけに置く。`lizyml:study` の decode の拒否の文は今までどおり key を付けず、ほかの理由は全て記録の key で始まる。
+  - `_trial_problem` は、開始・名前・値の 3 つの関数に分けた。方針 3 の表の 1、2 と 3、4 と 5 に当たる。2 も番号の順に見て、最小の番号の行を報告する。
+  - `timeout` の検査は `decode_round` にあるので、書く前の確認（`encode_round`）でも働く。config の検証は `timeout` を `float` にするが、`Model()` に渡す config への代入は検証されず、`int` のまま記録に届く。そのため、対応方針 1 の 3 の「LizyML が書く記録には無い」は、代入した `timeout` では成り立たない。実測では、代入した `10**400` で、base の新しい `tune` は記録を書いて成功し、実装の後は書く前に `CONFIG_INVALID` で拒否する（管理者の判断、#457 issuecomment-7941896772）。`boundary_threshold`・`best_before`・`best_after` は検査しない。
+- **テスト**: `tests/test_tuning/test_h0154_rows.py`（受け入れ基準 1〜4・12・13・15）、`test_h0154_records.py`（5・6・8・9）、`test_h0154_classify.py`（7、判定の順序、INV-1・INV-2）。10 と 11 は、拒否を確かめる共通の関数 `assert_refused`（`_unreadable_helpers.py`）が、閉じた study の拒否と、開いた round の `timeout`（6）で確かめる（読み手は 4 つ、上限は 3 つ）。4 の開いた round の拒否は、既定の上限で、状態と、study が変わらないことを確かめる。
+- **実装のレビュー**（lizy-reviewer、PR #478）:
+  - `h0154-impl-review` round 1（`539c2e2`）: major 1 件（開いた round の `timeout` の拒否を、基準 10 の 3 つの上限で確かめるテストが無い）、minor 1 件（`docs/api.md` の状態の表で `unreadable` と `inconsistent` が重なる）、未確認の観点 1 つ（最低版の全てのテスト。CI の結果が要る）。
+- **残り**: 受け入れ基準 14 のうち、6 と 7 のテストを W で走らせた記録は、まだ無い。#457 はその記録まで閉じない。

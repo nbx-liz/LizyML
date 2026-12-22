@@ -221,7 +221,7 @@ no trial, and a trial left RUNNING stays RUNNING.
 
 **Raises:**
 - `LizyMLError(TUNING_FAILED)` — the storage has no study of that name, or the study has no round that closed `completed`: its creation was interrupted, it has no round yet, or its last round closed `failed`. Checked before the objective, so changed data does not change this error.
-- `LizyMLError(CONFIG_INVALID)` — no `tuning` section in config; `storage` or `study_name` missing; the study has no LizyML record, an unreadable one, or one that disagrees with its trials; the last round is open (interrupted: finish it with `tune(resume=True)`, a part-finished round's result is not restored); the study's direction, objective or config space differs from this Model's.
+- `LizyMLError(CONFIG_INVALID)` — no `tuning` section in config; `storage` or `study_name` missing; the study has no LizyML record, an unreadable one, or one that disagrees with its trials, or a trial LizyML cannot read; the last round is open (interrupted: finish it with `tune(resume=True)`, a part-finished round's result is not restored); the study's direction, objective or config space differs from this Model's.
 - `LizyMLError(OPTIONAL_DEP_MISSING)` — `optuna` not installed; raised before data is loaded or the storage is contacted.
 - `UserWarning` — the study was created with other library versions.
 
@@ -689,9 +689,9 @@ A study is classified by the first row that applies, from `"legacy"` down.
 | `"absent"` | The storage has no study of that name. | Creates it and starts round 1. | `TUNING_FAILED` |
 | `"legacy"` | Trials but no LizyML record: created before v0.19.0 or outside LizyML. | `CONFIG_INVALID` | `CONFIG_INVALID` |
 | `"uninitialized"` | No LizyML record and no trial: its creation was interrupted. | Initialises it and starts round 1. | `TUNING_FAILED` |
-| `"unreadable"` | A LizyML record this LizyML cannot read (from a newer LizyML, or edited). | `CONFIG_INVALID` | `CONFIG_INVALID` |
+| `"unreadable"` | The study's own LizyML record (`lizyml:study`) cannot be read (from a newer LizyML, or edited). | `CONFIG_INVALID` | `CONFIG_INVALID` |
 | `"no_round"` | A LizyML record, but no round and no trial. | Starts round 1. | `TUNING_FAILED` |
-| `"inconsistent"` | LizyML's records and the trials disagree. | `CONFIG_INVALID` | `CONFIG_INVALID` |
+| `"inconsistent"` | LizyML's records and the trials disagree, or a round record, a round's end record or a trial cannot be read. | `CONFIG_INVALID` | `CONFIG_INVALID` |
 | `"open"` | The last round has no end record: it was interrupted. | Finishes that round with its recorded space and remaining budget. | `CONFIG_INVALID` |
 | `"completed"` | The last round closed `completed`. | Starts the next round. | Restores the result. |
 | `"failed"` | The last round closed `failed`: none of its trials completed (earlier rounds may have). | Starts the next round; boundary expansion uses the study's best when there is one. | `TUNING_FAILED`, naming the round and saying that earlier rounds' results are not restored |

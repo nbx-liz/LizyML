@@ -19,18 +19,26 @@ Layer 2 and must not import ``config`` or a concrete provider.
 Round keys follow an exact grammar, ``lizyml:round:<k>`` and
 ``lizyml:round:<k>:end`` with *k* a positive integer written without leading
 zeros. A key that starts with ``lizyml:round:`` and does not match it makes the
-study ``inconsistent``; it is never skipped.
+study ``inconsistent``; it is never skipped, and neither is one whose *k* has
+more than 640 digits. A name that is not a ``str`` is not a LizyML key.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypeVar
 
+from lizyml.core.magnitude import (
+    INT_DIGIT_LIMIT,
+    int_text,
+    int_too_long,
+    long_int_in,
+)
 from lizyml.core.tuning_codec import LineageCodecError
+from lizyml.tuning._step_grid import recorded_params
 from lizyml.tuning.lineage_codec import SCHEMA_VERSION, STUDY_KEY
 from lizyml.tuning.lineage_records import (
     Provenance,
@@ -104,9 +112,15 @@ LineageState = Literal[
 _FINISHED_STATES = frozenset({"COMPLETE", "FAIL", "PRUNED", "RUNNING"})
 _TIMED_STATES = frozenset({"COMPLETE", "PRUNED"})
 
+_Record = TypeVar("_Record")
+
 
 class LineageError(ValueError):
     """Base class for lineage errors that are not codec errors."""
+
+
+class _UnreadableRecord(LineageCodecError):
+    """A stored record cannot be read; the text starts with its key."""
 
 
 class RouteConflict(LineageError):
@@ -186,9 +200,13 @@ def end_key(k: int) -> str:
 
 
 def parse_round_key(key: str) -> tuple[int, bool] | None:
-    """Return ``(k, is_end)`` for a well-formed round key, else ``None``."""
+    """Return ``(k, is_end)`` for a well-formed round key, else ``None``.
+
+    A *k* of more than ``INT_DIGIT_LIMIT`` digits is not well-formed: ``int()``
+    of it can raise, depending on the process's digit limit (H-0154).
+    """
     match = _ROUND_KEY_RE.fullmatch(key)
-    if match is None:
+    if match is None or len(match.group(1)) > INT_DIGIT_LIMIT:
         return None
     return int(match.group(1)), match.group(2) is not None
 
@@ -265,7 +283,7 @@ def _collect_round_keys(user_attrs: Mapping[str, Any]) -> _RoundKeys:
     ends: dict[int, Any] = {}
     malformed: list[str] = []
     for key, value in user_attrs.items():
-        if not key.startswith(ROUND_KEY_PREFIX):
+        if not isinstance(key, str) or not key.startswith(ROUND_KEY_PREFIX):
             continue
         parsed = parse_round_key(key)
         if parsed is None:
@@ -295,23 +313,60 @@ def _structure_problem(keys: _RoundKeys, n: int) -> str | None:
     return None
 
 
+def _read_record(key: str, decoder: Callable[[Any], _Record], payload: Any) -> _Record:
+    """Decode the record stored under *key*, or say why it cannot be read.
+
+    Any ``Exception`` of the reading means the stored content is unreadable
+    (H-0154); its type is named and its text, which can fail to print, is not
+    used. ``MemoryError`` is a failure of the environment and passes.
+
+    Raises:
+        LineageCodecError: The decoder's own refusal, unchanged, or one that
+            starts with *key*.
+    """
+    try:
+        long_int = long_int_in(payload)
+        if long_int is None:
+            return decoder(payload)
+    except (LineageCodecError, MemoryError):
+        raise
+    except Exception as exc:
+        raise _UnreadableRecord(
+            f"{key}: the record cannot be read ({type(exc).__name__})"
+        ) from exc
+    raise _UnreadableRecord(
+        f"{key}: the record holds {int_text(long_int)}, an int of more than "
+        f"{INT_DIGIT_LIMIT} digits"
+    )
+
+
+def _read_round_record(
+    key: str, decoder: Callable[[Any], _Record], payload: Any
+) -> _Record:
+    """:func:`_read_record`, with *key* before the decoder's refusal too."""
+    try:
+        return _read_record(key, decoder, payload)
+    except _UnreadableRecord:
+        raise
+    except LineageCodecError as exc:
+        raise LineageCodecError(f"{key}: {exc}") from exc
+
+
 def _decode_records(
     keys: _RoundKeys,
 ) -> tuple[tuple[StoredRound, ...], tuple[StoredRoundEnd | None, ...]]:
     rounds: list[StoredRound] = []
     ends: list[StoredRoundEnd | None] = []
     for k in sorted(keys.rounds):
-        try:
-            record = decode_round(keys.rounds[k])
-        except LineageCodecError as exc:
-            raise LineageCodecError(f"{round_key(k)}: {exc}") from exc
+        record = _read_round_record(round_key(k), decode_round, keys.rounds[k])
         if record.round != k:
             raise LineageCodecError(f"{round_key(k)} records round {record.round}")
         rounds.append(record)
-        try:
-            ends.append(decode_round_end(keys.ends[k]) if k in keys.ends else None)
-        except LineageCodecError as exc:
-            raise LineageCodecError(f"{end_key(k)}: {exc}") from exc
+        ends.append(
+            _read_round_record(end_key(k), decode_round_end, keys.ends[k])
+            if k in keys.ends
+            else None
+        )
     return tuple(rounds), tuple(ends)
 
 
@@ -319,6 +374,20 @@ def _trial_problem(
     rounds: tuple[StoredRound, ...],
     routes: Mapping[str, Route],
     trials: Sequence[TrialLike],
+) -> str | None:
+    """Why the rows contradict the records or cannot be read (H-0154 policy 3).
+
+    The checks run in this order; the first problem is the reason.
+    """
+    return (
+        _start_problem(rounds, trials)
+        or _name_problem(rounds, routes, trials)
+        or _value_problem(rounds, trials)
+    )
+
+
+def _start_problem(
+    rounds: tuple[StoredRound, ...], trials: Sequence[TrialLike]
 ) -> str | None:
     starts = [r.start_trial for r in rounds]
     if any(b < a for a, b in zip(starts, starts[1:], strict=False)):
@@ -329,6 +398,19 @@ def _trial_problem(
         )
     if trials and starts[0] > 0:
         return f"trials precede round 1, which starts at trial {starts[0]}"
+    return None
+
+
+def _name_problem(
+    rounds: tuple[StoredRound, ...],
+    routes: Mapping[str, Route],
+    trials: Sequence[TrialLike],
+) -> str | None:
+    # Before any sort: names of mixed types cannot be ordered. The name is not
+    # written, since a long int cannot be.
+    for t in _by_number(trials):
+        if any(not isinstance(name, str) for name in t.params):
+            return f"trial {t.number} has a parameter name that is not a string"
     unrouted = sorted({p for t in trials for p in t.params} - set(routes))
     if unrouted:
         return f"trial parameters with no route: {unrouted}"
@@ -346,6 +428,41 @@ def _trial_problem(
     return None
 
 
+def _by_number(trials: Sequence[TrialLike]) -> list[TrialLike]:
+    return sorted(trials, key=lambda t: t.number)
+
+
+def _value_problem(
+    rounds: tuple[StoredRound, ...], trials: Sequence[TrialLike]
+) -> str | None:
+    """The first row whose values cannot be read, in trial-number order.
+
+    A row is read as every reader reads it: ``recorded_params`` with the
+    effective space of the row's round (``rounds.recorded_trial_params``). So a
+    study that passes can be read, and any ``Exception`` but ``MemoryError``
+    means it cannot.
+    """
+    by_round = {record.round: record for record in rounds}
+    for t in _by_number(trials):
+        for name, value in t.params.items():
+            if int_too_long(value):
+                return (
+                    f"trial {t.number} holds {name!r} = {int_text(value)}, an int "
+                    f"of more than {INT_DIGIT_LIMIT} digits"
+                )
+        own = by_round[round_of(rounds, t.number)]
+        try:
+            recorded_params(t.params, own.effective)
+        except MemoryError:
+            raise
+        except Exception as exc:
+            return (
+                f"the values of trial {t.number} cannot be read with the space of "
+                f"round {own.round} ({type(exc).__name__})"
+            )
+    return None
+
+
 def classify_study(
     user_attrs: Mapping[str, Any], trials: Sequence[TrialLike]
 ) -> Lineage:
@@ -354,14 +471,17 @@ def classify_study(
     The rows are tried in order and the first match wins: legacy, uninitialized,
     unreadable, no_round, inconsistent, open, then completed / failed from the
     last round's end. Nothing malformed is skipped: an undecodable study record
-    is ``unreadable`` and an undecodable or contradictory round record is
-    ``inconsistent``. Reads only; neither argument is modified.
+    is ``unreadable``, and a round record that is undecodable or contradictory,
+    or a trial whose names or values cannot be read, is ``inconsistent``. In the
+    states ``open``, ``completed`` and ``failed`` every trial can be read with
+    ``rounds.recorded_trial_params`` (H-0154). Reads only; neither argument is
+    modified.
     """
     n = len(trials)
     if STUDY_KEY not in user_attrs:
         return Lineage(state="legacy" if n else "uninitialized")
     try:
-        study = decode_study(user_attrs[STUDY_KEY])
+        study = _read_record(STUDY_KEY, decode_study, user_attrs[STUDY_KEY])
     except LineageCodecError as exc:
         return Lineage(state="unreadable", reason=str(exc))
     keys = _collect_round_keys(user_attrs)
