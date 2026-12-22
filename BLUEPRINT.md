@@ -1201,7 +1201,7 @@ round k の試行は、round k の記録の開始の番号（`start_trial`）以
 
 - この値を読む位置: 目的関数の中で訓練に渡す値、tune の最良値（`best_*_params`。`fit` の上書きと export される値もここから）、`restore_tuning`、次の round の計画（`outside_range` と `BoundaryDimStatus.best_value`）、`TrialResult.params` と `tuning_table`（`int` の `log` の次元も `int` で見える）。
 - study の最良の試行は前の round の試行のことがある。その値は、その試行の round の刻みで決まる（今の round の刻みではない）。round 1 が step 0.2、round 2 が step 0.25 の study で、round 1 の生の値 0.41 の最良は 0.4 のまま。
-- 生の値を読むのは、名前だけを見る位置（系譜の経路の検査）、Optuna 自身、公開の `Tuner.tune`（下の制約）。
+- 生の値を読むのは、名前だけを見る位置（系譜の経路の検査）、640 桁を超える `int` の検査（§11.5.3、H-0154）、Optuna 自身、公開の `Tuner.tune`（下の制約）。
 - 系譜の検査は、各試行の値の名前がその試行の round の実効空間の次元にあることを確かめ、外れる study を `"inconsistent"` とする（§11.5.3）。こうして値を決める関数は、試行のどの名前にもその round の次元を見つける。
 
 ### tuning_table() 拡張
@@ -1347,14 +1347,33 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
 |---|---|---|
 | `"legacy"` | `lizyml:study` が無く、試行が 1 件以上（この変更より前に作った study、または LizyML の外で作った study） | `CONFIG_INVALID` |
 | `"uninitialized"` | `lizyml:study` が無く、試行が 0 件（作りかけ） | `"no_round"` と同じ。ただしその検査をすべて済ませてから `lizyml:study` を書く |
-| `"unreadable"` | `lizyml:study` が読めない（より新しい LizyML の版、または書き換えたもの） | `CONFIG_INVALID` |
+| `"unreadable"` | `lizyml:study` が読めない（より新しい LizyML の版、または書き換えたもの。下の「読めない内容」、H-0154） | `CONFIG_INVALID` |
 | `"no_round"` | round の記録が一つも無く、試行が 0 件 | 照合の後、round 1 を新しい study と同じように始める（config の探索空間を使い、`space=` は `CONFIG_INVALID`） |
-| `"inconsistent"` | round の記録と試行が食い違う（記録が無いのに試行がある、round の番号が 1 から連続しない、`:end` の無い round が最後以外にある、round 1 の開始より小さい番号の試行がある、試行の値の名前がその試行の round の実効空間に無い（H-0124）など） | `CONFIG_INVALID`（「新しい study で」） |
+| `"inconsistent"` | round の記録と試行が食い違う（記録が無いのに試行がある、round の番号が 1 から連続しない、`:end` の無い round が最後以外にある、round 1 の開始より小さい番号の試行がある、試行の値の名前がその試行の round の実効空間に無い（H-0124）など）か、round の記録・`:end`・試行の名前や値が読めない（下の「読めない内容」、H-0154） | `CONFIG_INVALID`（「新しい study で」） |
 | `"open"` | 最後の round に `:end` が無い（途中で落ちた） | 照合の後、同じ round を残りの予算で終える（下） |
 | `"completed"` | 最後の round の `:end` が `completed` | 照合の後、新しい round を始める（§11.5.2） |
 | `"failed"` | 最後の round の `:end` が `failed`（その round に COMPLETE の試行が無かった） | 照合の後、新しい round を始める。宣言の元は `failed` の round の宣言（`space=` を渡せばその空間）。study に前の round の COMPLETE の試行があればそれを前回の最良値として境界の拡張の規則を当て、無ければ拡張しない（H-0128） |
 
 公開の関数 `read_study_lineage`（§11.5.4）は、これに storage にその study が無い `"absent"` を加えた値を返す。
+
+### 読めない内容（H-0154、[#457](https://github.com/nbx-liz/LizyML/issues/457)）
+
+保存した study には LizyML の外で書かれたものが入りうる。状態の判定（`classify_study`）は、内容を実際に読む関数を呼んで、読めるかどうかを決める。読めなければ `"unreadable"` か `"inconsistent"` とし、生の例外を出さない。
+
+- **記録**: `lizyml:study`・`lizyml:round:<k>`・`:end` を 1 つずつ読む。次のどれかに当たれば、`lizyml:study` は `"unreadable"`、ほかは `"inconsistent"`。
+  - 記録の中（組み込みの container の中と `dict` の key を含む）に、10 進で 640 桁を超える `int`（`|v| >= 10**640`）がある。上限は定数で、実行時の桁数の上限は読まない（§11.5 の受け付けと同じ規則）。
+  - decode が例外を出す。decode 自身の拒否の文はそのまま理由にし、ほかの `Exception` は記録の key と例外の型の名前だけを理由にする。`MemoryError` は変換せずに通す。
+  - round の予算の `timeout` が、`float` に変換できない `int` である。
+- **属性の名前**: 型が `str` でない名前は LizyML の key ではないので読み飛ばす。`lizyml:round:<k>` と `:end` の `k` が 640 桁を超えれば、`int` に変換せず、形の崩れた key とする（理由は `malformed round keys`）。
+- **試行の行**: 状態（WAITING・RUNNING・FAIL・PRUNED・COMPLETE）を問わず、次の順に調べ、最初に当たったものを `"inconsistent"` の理由にする。4 と 5 は、行ごとに番号の順に調べる。
+  1. round の開始の番号の検査。
+  2. 名前が `str` でない行がある。
+  3. 経路の無い名前、その行の round の実効空間に無い名前がある。
+  4. 値が 640 桁を超える `int` である。
+  5. その行の round の実効空間で値を読めない（`recorded_params` が `MemoryError` を除く `Exception` を出す）。刻みのある次元の `"bad"`・`None`・無限大・NaN や、`step` が 0 の次元の値がこれに当たる。
+- 刻みの無い次元と categorical の次元の、型や範囲の違う値は読めるので、状態を変えない（640 桁を超える `int` を除く）。記録の `step` が 0 や負であることだけでは拒否しない。
+- 理由の文は、640 桁を超える `int` を 10 進に変換しない（key の名前にある数字を除く）。
+- **不変条件**: `dict`・`list`・`tuple`・`str`・`int`・`float`・`bool`・`None` そのもの（subclass を除く）だけでできた属性と行には、`classify_study` は必ず状態を返す（`MemoryError` を除く）。状態が `"open"`・`"completed"`・`"failed"` なら、全ての行を `recorded_trial_params` で読める。
 
 ### 途中で落ちた round の再開（状態 `"open"`）
 
@@ -1385,7 +1404,7 @@ study を作るとき、目的関数の同一性を study の属性に書く（�
   - 文と context は名前だけを持ち、固定値を文字にしない（Python の桁数の上限を超える `int` も例外にならない）。
   - 操作の規則（#432 issuecomment-7255229559）: この拒否が保存した行の object に行う操作は全て、(a) 実際の型（`type()`）を先に判定し、その型の基の操作（`dict.__len__`・`dict.items`・`str.__str__` など）だけを使うか、(b) Optuna が作った値（試行、その `number` と `state`）を読むかのどちらかである。型の判定に外れたものは上の理由（`["params"]` か `["fixed_params"]`、値なら名前）で拒否する。操作ごとの表は HISTORY H-0152 の実装の記録にある。(b) は、Optuna の公開の API で予約した行か `create_trial` で作った行と、行を作り直す storage（SQLite・journal）で成り立つ。in-memory の storage の `add_trial` に手で作った `FrozenTrial` の派生クラスや `TrialState` でない `state` を渡した行は、この拒否の範囲の外である（HISTORY の表の行 10〜12、#432 issuecomment-7255681950）。これらの読みは H-0152 より前からある系譜と計画の読みで、閉じるには系譜の入口で判定する新しい理由が要り、別の Proposal になる。
   - `estimate_tune_memory` は同じ計画を通るが、この拒否はしない（H-0150 のまま）。
-  - 計画の順序（#432 issuecomment-7254057093）: `Model.tune` は、WAITING の行の `params` を読まない系譜（WAITING の行は学習していない）を先に作り、それで round を計画する。試行を走らせる新しい round の計画では、smart の値の検査も WAITING の行の `params` を読まない。この計画では全ての WAITING の行が (b) か (a) で判定され、テンプレートの行は必ず拒否されるからである。そのため、前の round が宣言しなかった名前、記録した格子で読めない値、並べられない key（`int` と `str` が混ざったもの。in-memory の storage だけ）を持つテンプレートの行も、`inconsistent` や生の例外ではなく (a) か (b) になる。行を取らない計画（開いた round の続き、走る試行の無い round）では、計画の後で保存した行のとおりに系譜を分類し直し、その判定で拒否し、smart の値の検査も全ての行を読む（両方の読み方が矛盾しないとき、系譜は同じになる。試行の値を読むのは試行の検査だけで、ほかの欄は記録と試行の数から決まる）。そのため、ほかの計画の拒否や警告が先に出ることがある。`estimate_tune_memory` と `read_study_lineage` は今のとおり全ての行を読む。round が宣言しなかった名前のテンプレートなら、そのような study は `inconsistent` になる。行を取らない計画と `estimate_tune_memory` では、記録した格子で読めない値のテンプレートは smart の値の検査で生の `ValueError` を、並べられない key のテンプレートは系譜の分類で生の `TypeError` を出す（どちらも H-0152 の前からの挙動で、この変更の範囲の外）。
+  - 計画の順序（#432 issuecomment-7254057093）: `Model.tune` は、WAITING の行の `params` を読まない系譜（WAITING の行は学習していない）を先に作り、それで round を計画する。試行を走らせる新しい round の計画では、smart の値の検査も WAITING の行の `params` を読まない。この計画では全ての WAITING の行が (b) か (a) で判定され、テンプレートの行は必ず拒否されるからである。そのため、前の round が宣言しなかった名前、記録した格子で読めない値、並べられない key（`int` と `str` が混ざったもの。in-memory の storage だけ）を持つテンプレートの行も、`inconsistent` や生の例外ではなく (a) か (b) になる。行を取らない計画（開いた round の続き、走る試行の無い round）では、計画の後で保存した行のとおりに系譜を分類し直し、その判定で拒否し、smart の値の検査も全ての行を読む（両方の読み方が矛盾しないとき、系譜は同じになる。試行の値を読むのは試行の検査だけで、ほかの欄は記録と試行の数から決まる）。そのため、ほかの計画の拒否や警告が先に出ることがある。`estimate_tune_memory` と `read_study_lineage` は今のとおり全ての行を読む。round が宣言しなかった名前、記録した格子で読めない値、並べられない key のテンプレートがある study は、そこでは `inconsistent` になる（後の 2 つは H-0154。それまでは生の `ValueError` と `TypeError` だった）。
   - 範囲の外（#432 issuecomment-7254057093）: Optuna の中で走る、key の悪意のある `__eq__` や `__hash__`（`study.trials` の deep copy、実行時の Optuna 自身の `fixed_params` の参照）は扱わない。Optuna 自身の参照が、LizyML の走査が無視した `str` でない key（`UserString("fixed_params")` など）を `fixed_params` として見つけることも扱わない（#432 issuecomment-7254701423）。このような形は in-memory の storage にしか無く、H-0151 が `str` の派生クラスの名前を扱うのと同じ扱いである。LizyML の検査が key のメソッドを走らせないことだけを約束する。LizyML はこれらの object を `type()` の同一性だけで判定し（H-0095・H-0151 と同じ規則）、それより深い偽装（偽りの `type()` を見せる object、作り手が C の水準で差し替えた、ちょうど `dict` や `str` のメソッド）は扱わない（#432 issuecomment-7254903378）。
   - 続ける方法: (a) で名前が空間に無いか数値が範囲の外にあるだけなら、解決した実効空間が全ての固定の名前と値を受け入れる `space=` があれば、それで同じ study を resume できる（provider が拒む名前、有限の範囲に入らない値、記録した log の次元への 0 などでは、そのような `space=` は無い）。拒否は round を書かないので、拒否された呼び出しで初めて出た次元は記録されておらず、次の呼び出しでその種類・尺度・選択肢を変えられる（例えば `feature_fraction=0.5` を固定した行が新しい categorical の `[0.6, 0.8]` で拒否されたなら float の範囲 [0.5, 1.0] で、新しい log の次元 `lambda_l1` への 0 なら線形の範囲 [0, 1] で resume できる）。それ以外の (a) と (b) は、Optuna に WAITING の行を消す公開の API が無いので、新しい study を作る。
 - 開いた round の、開始以上の番号の WAITING の行は、今のとおりその round の範囲で走る（(a) は判定しない）。
@@ -1414,7 +1433,7 @@ class RoundRecord:
 ```
 
 - `storage` と `study_name` の形と事前の検査は `Model.tune` と同じ（片方だけは `CONFIG_INVALID`）。両方を省いても `CONFIG_INVALID`（読む study が無い）。
-- `state` は `"absent"`（storage にその study が無い）、`"legacy"`、`"uninitialized"`、`"unreadable"`、`"no_round"`、`"inconsistent"`、`"open"`、`"completed"`、`"failed"` のどれか。判定は §11.5.3 の表と同じ順序で行う。
+- `state` は `"absent"`（storage にその study が無い）、`"legacy"`、`"uninitialized"`、`"unreadable"`、`"no_round"`、`"inconsistent"`、`"open"`、`"completed"`、`"failed"` のどれか。判定は §11.5.3 の表と同じ順序で行う。記録か行に読めない内容があれば `"unreadable"` か `"inconsistent"` を返し、`tune(resume=True)`・`estimate_tune_memory`・`restore_tuning` も、study を同じように読んで同じ状態で拒否する（H-0154。`tune` が WAITING の行を先に拒否する場合は §11.5.3 の H-0152 の規則が先）。
 - `rounds` は記録のある round ごとの要約で、`failed` の round も含む（`TuningResult.rounds` と違い、系譜をそのまま見せる）。状態が `"absent"`・`"legacy"`・`"uninitialized"`・`"unreadable"`・`"inconsistent"` のときは空。
 - 読み取りだけ: 属性を書かず、RUNNING の試行も FAIL にしない（それは `resume=True` の呼び出しだけが行う）。目的関数の照合もしない（データも config も受け取らないため）。Optuna の都合で、SQLite の storage の study の一覧を読むと、ファイルとそのスキーマが無ければ作られる（study は作られない）。
 
