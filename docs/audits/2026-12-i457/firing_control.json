@@ -1,16 +1,17 @@
 {
  "counts": {
   "attr_name|raised:AttributeError": 1,
-  "calls": 58,
-  "hit_calls": 11,
+  "calls": 62,
+  "hit_calls": 12,
   "name|inconsistent": 1,
   "record_int|completed": 1,
+  "record_raises|raised:RecursionError": 1,
   "record_raises|raised:TypeError": 1,
   "record_timeout|completed": 1,
   "round_key|inconsistent": 1,
-  "rows_read": 99,
+  "rows_read": 103,
   "rule_error:MemoryError|completed": 1,
-  "trials": 126,
+  "trials": 134,
   "value_int|failed": 1,
   "value|completed": 1,
   "value|failed": 3
@@ -24,6 +25,9 @@
   ],
   "record_int|completed": [
    "docs/audits/2026-12-i457/control_tests.py::test_record[641]"
+  ],
+  "record_raises|raised:RecursionError": [
+   "docs/audits/2026-12-i457/control_tests.py::test_nesting[deep]"
   ],
   "record_raises|raised:TypeError": [
    "docs/audits/2026-12-i457/control_tests.py::test_record_raises[mixed]"

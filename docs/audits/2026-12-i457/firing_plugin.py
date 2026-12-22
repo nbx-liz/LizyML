@@ -69,9 +69,9 @@ def _record(decoder: Any, payload: Any) -> tuple[Any, str | None]:
 
     ``(None, None)`` is a refusal the decoder already makes.
     """
-    if _find_long_int(payload, (), set()) is not None:
-        return None, "record_int"
     try:
+        if _find_long_int(payload, (), set()) is not None:
+            return None, "record_int"
         record = decoder(payload)
     except LineageCodecError:
         return None, None

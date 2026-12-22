@@ -147,6 +147,24 @@ def test_the_lowest_number_decides(backwards: bool, tmp_path: Path) -> None:
     _lineage.classify_study(study.user_attrs, trials)
 
 
+@pytest.mark.parametrize("depth", [100_000, 5], ids=["deep", "shallow"])
+def test_nesting(depth: int, tmp_path: Path) -> None:
+    """The decoder raises ``RecursionError`` on a deep value: ``record_raises``.
+
+    The integer scan keeps its own stack, so depth does not stop it.
+
+    Passed to ``classify_study`` directly, since ``study.user_attrs`` copies.
+    """
+    storage, _ = _study(tmp_path)
+    study = study_of(storage)
+    nested: list[Any] = []
+    for _i in range(depth):
+        nested = [nested]
+    attrs = {**study.user_attrs, "lizyml:round:1": {"declaration": nested}}
+    with contextlib.suppress(RecursionError):
+        _lineage.classify_study(attrs, study.trials)
+
+
 def test_memory_error_is_not_a_hit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
