@@ -1,11 +1,12 @@
-"""#458: a resumed config space that the codec cannot write is CONFIG_INVALID.
+"""#458: a resumed config space that cannot be written is CONFIG_INVALID.
 
 The config space of a resume is compared with the study's origin space through
 ``dim_signature``, which writes the encoded dim as JSON. An ``int`` above
 Python's integer string digit limit cannot be written: before #458 the
-comparison let ``json.dumps``'s bare ``ValueError`` escape; it is now the same
-``CONFIG_INVALID`` (``a value cannot be recorded in the study``) the recording
-paths raise, before any write.
+comparison let ``json.dumps``'s bare ``ValueError`` escape. The codec raises
+``LineageCodecError`` for it, and since H-0153 ``tune`` refuses any ``int``
+above 640 digits on entry (``reason: "int_too_long"``), before the comparison
+and any write.
 """
 
 from __future__ import annotations
@@ -71,6 +72,7 @@ def test_dim_signature_raises_the_codec_error_for_a_huge_int() -> None:
 
 @pytest.mark.usefixtures("needs_limit")
 def test_a_resumed_config_space_with_a_huge_int_is_config_invalid() -> None:
+    # Since H-0153 the tune entry check refuses the int before the comparison.
     storage = optuna.storages.InMemoryStorage()
     Model(fast_config(n_trials=1), data=frame()).tune(storage=storage, study_name="s")
     study = optuna.load_study(study_name="s", storage=storage)
@@ -80,10 +82,10 @@ def test_a_resumed_config_space_with_a_huge_int_is_config_invalid() -> None:
         model.tune(resume=True, storage=storage, study_name="s", n_trials=1)
     exc = caught.value
     assert exc.code is ErrorCode.CONFIG_INVALID
-    assert exc.context["surface"] == "tuning.optuna.space"
-    assert "not strict JSON" in exc.context["reason"]
-    assert "a value cannot be recorded in the study" in exc.user_message
-    assert isinstance(exc.__cause__, LineageCodecError)
+    assert exc.context["surface"] == "Model.tune"
+    assert exc.context["root"] == "config"
+    assert exc.context["reason"] == "int_too_long"
+    assert exc.context["path"][-3:] == ["max_depth", "choices", 0]
     assert calls["train_params"] == []
     assert (snapshot_study(study), snapshot_model(model)) == before
 

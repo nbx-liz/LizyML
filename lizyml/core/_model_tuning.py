@@ -22,16 +22,14 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from lizyml.core._model_factories import (
-    get_outer_n_splits,
-    get_provider,
-)
+from lizyml.core._model_factories import get_outer_n_splits, get_provider
 from lizyml.core._model_state import TuningState
 from lizyml.core._resource_warning import WarningLatch, check_resources
 from lizyml.core._tune_budget import (
     TuneBudget,
     admit_budget,
     build_trial,
+    refuse_long_ints,
     validate_budget_value,
 )
 from lizyml.core._tune_round_close import close_round
@@ -42,14 +40,10 @@ from lizyml.core._tune_support import (
     components_builder,
 )
 from lizyml.core._tune_waiting import refuse_waiting_trials
-from lizyml.core._tuning_admission import (
-    validate_tune_args,
-)
+from lizyml.core._tuning_admission import validate_tune_args
 from lizyml.core._tuning_identity import summarise_frame
 from lizyml.core._tuning_plan import RoundPlan
-from lizyml.core._tuning_restore import (
-    read_restorable,
-)
+from lizyml.core._tuning_restore import read_restorable
 from lizyml.core._tuning_space import space_summary
 from lizyml.core._tuning_validation import resolve_tuning_direction
 from lizyml.core.exceptions import ErrorCode, LizyMLError
@@ -259,10 +253,10 @@ class ModelTuningMixin:
             best params, best score, and full trial history.
 
         Raises:
-            LizyMLError with CONFIG_INVALID when no ``tuning`` config is set,
+            LizyMLError with CONFIG_INVALID, first of all, for an ``int``
+                above 640 digits (H-0153); when no ``tuning`` config is set,
                 for a ``tuning.optuna.space`` dimension outside the documented
-                format (H-0123),
-                for ``storage`` / ``study_name`` given alone, for
+                format (H-0123), for ``storage`` / ``study_name`` given alone, for
                 ``resume=False`` onto a stored study, for a target that is not
                 the held study, for a study whose record is missing,
                 unreadable or inconsistent, or whose objective or config space
@@ -293,6 +287,20 @@ class ModelTuningMixin:
                 estimate the adapter of a candidate point, or whose device
                 may not be the CPU.
         """
+        refuse_long_ints(
+            "Model.tune",
+            self._cfg,
+            {
+                "resume": resume,
+                "n_trials": n_trials,
+                "expand_boundary": expand_boundary,
+                "boundary_threshold": boundary_threshold,
+                "progress_callback": progress_callback,
+                "storage": storage,
+                "study_name": study_name,
+                "space": space,
+            },
+        )
         cfg = self._cfg
         budget = TuneBudget(validate_budget_value(memory_budget_bytes))
         # --- Phases A-D: arguments, data, locate and judge the study, plan -----
@@ -509,15 +517,21 @@ class ModelTuningMixin:
             study's last round.
 
         Raises:
-            LizyMLError with CONFIG_INVALID when no ``tuning`` config is set,
-                when ``storage`` or ``study_name`` is missing, when the study
-                has an open (interrupted) round, when its record is missing,
-                unreadable or inconsistent, or when its direction, objective
-                or config space differs from this Model's.
+            LizyMLError with CONFIG_INVALID for an ``int`` above 640 digits
+                (H-0153), when no ``tuning`` config is set, when ``storage`` or
+                ``study_name`` is missing, when the study has an open
+                (interrupted) round, when its record is missing, unreadable or
+                inconsistent, or when its direction, objective or config space
+                differs from this Model's.
             LizyMLError with TUNING_FAILED when the storage has no such study,
                 or the study has no completed round to restore.
             LizyMLError with OPTIONAL_DEP_MISSING when optuna is not installed.
         """
+        refuse_long_ints(
+            "Model.restore_tuning",
+            self._cfg,
+            {"storage": storage, "study_name": study_name},
+        )
         cfg = self._cfg
         # The tuning-config and argument checks of `tune`; the threshold is
         # its default, since a restore reports the recorded one.
