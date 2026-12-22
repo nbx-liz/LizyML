@@ -43,7 +43,8 @@ release was given an `int` of more than 640 digits (such as `n_trials`), or a
 - When the last round is `failed` and a trial cannot be read, `restore_tuning`
   raises `CONFIG_INVALID` instead of `TUNING_FAILED`.
 - A `timeout` like that is now also refused by a new `tune`, with
-  `CONFIG_INVALID`, before anything is written.
+  `CONFIG_INVALID`, before the study is created or a record is written. A new
+  SQLite file can still be created, empty.
 - A study with an attribute whose name is not a `str` can now be read and
   resumed.
 
