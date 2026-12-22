@@ -31,6 +31,7 @@ from optuna.trial import TrialState, create_trial
 
 from lizyml import Model
 from lizyml.core import _model_tuning, _tuning_plan
+from lizyml.core._tune_waiting import as_run
 from lizyml.tuning import tuner as tuner_module
 from lizyml.tuning.lineage import (
     Lineage,
@@ -77,11 +78,18 @@ def study_of(storage: Any) -> Any:
     return optuna.load_study(study_name="s", storage=storage)
 
 
-def lineage_of(storage: Any) -> tuple[Lineage, list[Any]]:
-    """The study's lineage and its trials, read from the storage."""
+def lineage_of(
+    storage: Any, *, without_waiting: bool = False
+) -> tuple[Lineage, list[Any]]:
+    """The study's lineage and its trials, read from the storage.
+
+    ``without_waiting``: the lineage ``tune`` plans from, which does not read
+    a WAITING row's ``params`` (``as_run``).
+    """
     study = study_of(storage)
     trials = list(study.trials)
-    return classify_study(study.user_attrs, trials), trials
+    read = as_run(trials) if without_waiting else trials
+    return classify_study(study.user_attrs, read), trials
 
 
 def starts(lineage: Lineage) -> list[int]:

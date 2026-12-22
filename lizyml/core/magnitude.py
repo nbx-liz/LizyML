@@ -24,7 +24,8 @@ that codec.
 An ``int`` above Python's integer string digit limit (4300 by default, 640 at
 the lowest) makes ``str``, ``repr`` and ``json.dumps`` raise ``ValueError``.
 :func:`refuse_int_too_long` refuses one above 640 digits before anything can
-write it (H-0153).
+write it (H-0153); the reader of a stored study finds one with
+:func:`long_int_in` and :func:`int_too_long` (H-0154).
 """
 
 from __future__ import annotations
@@ -48,6 +49,8 @@ __all__ = [
     "finite_float",
     "int_text",
     "int_too_large",
+    "int_too_long",
+    "long_int_in",
     "refuse_int_too_long",
     "width_too_large",
 ]
@@ -154,6 +157,19 @@ def int_text(value: int) -> str:
     return f"<{sign}int of {bits} bits>"
 
 
+def int_too_long(value: Any) -> bool:
+    """Whether *value* is exactly an ``int`` of more than
+    :data:`INT_DIGIT_LIMIT` digits. Never converts it to decimal."""
+    return type(value) is int and int.__ge__(int.__abs__(value), _DIGIT_BOUND)
+
+
+def long_int_in(root: Any) -> int | None:
+    """The first ``int`` past the bound inside *root*, a value of built-in
+    containers (:func:`refuse_int_too_long`'s walk, without a config model)."""
+    found = _find_long_int(root, (), set())
+    return None if found is None else found[1]
+
+
 def refuse_int_too_long(
     surface: str,
     roots: Sequence[tuple[str, Any]],
@@ -219,7 +235,7 @@ def _find_long_int(
             continue
         node, value, in_key = visit
         if type(value) is int:
-            if int.__ge__(int.__abs__(value), _DIGIT_BOUND):
+            if int_too_long(value):
                 return node, value
         elif id(value) not in seen:
             children = _children(node, value, in_key, model_types)

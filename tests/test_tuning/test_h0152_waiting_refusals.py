@@ -616,7 +616,8 @@ def test_a_claimed_template_off_the_recorded_grid_is_a(
     storage, cfg = round_1(tmp_path)
     _declare_stepped_in_a_no_trial_round(storage, cfg)
     _template_off_grid(storage)  # #2, in the no-trial round 2's range
-    lineage, _ = lineage_of(storage)
+    assert lineage_of(storage)[0].state == "inconsistent"  # H-0154
+    lineage, _ = lineage_of(storage, without_waiting=True)
     assert lineage.state == "failed" and owner(lineage, 2) == 2
     exc = _refused(storage, cfg, monkeypatch, reason=OUTSIDE, trial=2)
     assert exc.context["names"] == ["params"]

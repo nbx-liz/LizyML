@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+from lizyml.core.magnitude import finite_float, int_text
 from lizyml.core.tuning_codec import (
     DIM_CATEGORIES,
     LineageCodecError,
@@ -174,6 +175,15 @@ def _number_or_none(payload: Any, what: str) -> float | None:
     if type(value) is not float and type(value) is not int:
         raise LineageCodecError(f"{what} must be a number, got {payload!r}")
     return cast("float", value)
+
+
+def _timeout(payload: Any) -> float | None:
+    """A budget's ``timeout``. An ``int`` that ``float()`` cannot take is
+    refused: an open round's time left is computed as a ``float`` (H-0154)."""
+    value = _number_or_none(payload, "timeout")
+    if type(value) is int and not finite_float(value):
+        raise LineageCodecError(f"timeout must fit in a float, got {int_text(value)}")
+    return value
 
 
 def _checked(
@@ -375,7 +385,7 @@ def decode_round(payload: Any) -> StoredRound:
         boundary_threshold=threshold,
         boundary_report=None if report is None else decode_report(report),
         n_trials=_count(_field(budget, "n_trials", "budget"), "n_trials", minimum=0),
-        timeout=_number_or_none(_field(budget, "timeout", "budget"), "timeout"),
+        timeout=_timeout(_field(budget, "timeout", "budget")),
         start_trial=_count(_field(obj, "start_trial", what), "start_trial", minimum=0),
         best_before=_number_or_none(_field(obj, "best_before", what), "best_before"),
         routes_added=tuple(
