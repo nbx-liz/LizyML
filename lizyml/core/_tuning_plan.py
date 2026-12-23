@@ -244,6 +244,11 @@ def plan_first_round(
     )
 
 
+def _has_zero_step(dim: SearchDim) -> bool:
+    """Whether the expansion of *dim* would divide by a step of 0 (#476)."""
+    return not isinstance(dim, CategoricalDim) and dim.step == 0
+
+
 def expand_for_next_round(
     previous: Sequence[SearchDim],
     best_params: Mapping[str, Any],
@@ -256,8 +261,14 @@ def expand_for_next_round(
     The report is returned even when nothing expanded. ``frozen_names`` are
     reported with ``expanded=False`` and left as they are (§5.3 bullets 1-2:
     a changed declaration, a best outside the range).
+
+    LizyML never records a step of 0; one comes from a record written outside
+    it. Such a dim is left as it is and out of the report, and
+    ``check_round_space`` refuses the round (``step_not_positive``) before any
+    write, as it does without the expansion (#476).
     """
-    report = detect_boundary(list(previous), dict(best_params), threshold)
+    expandable = [dim for dim in previous if not _has_zero_step(dim)]
+    report = detect_boundary(expandable, dict(best_params), threshold)
     if frozen_names:
         report = BoundaryReport(
             dims=tuple(
@@ -295,20 +306,6 @@ def expand_for_next_round(
                 status.best_value,
             )
     return tuple(expanded), report
-
-
-def _has_unusable_step(dims: Sequence[SearchDim]) -> bool:
-    """Whether a dim's step is not positive, so the space cannot be expanded.
-
-    The expansion divides by the step. LizyML never records such a step; one
-    comes from a record written outside it (#476). The space is then planned
-    as it is stored, and ``check_round_space`` refuses it
-    (``step_not_positive``) before any write, as with ``expand_boundary=False``.
-    """
-    return any(
-        not isinstance(dim, CategoricalDim) and dim.step is not None and dim.step <= 0
-        for dim in dims
-    )
 
 
 def plan_next_round(
@@ -359,7 +356,7 @@ def plan_next_round(
     effective, report = base, None
     if not should:
         _log.info("event='tune.resume' expand_boundary=False")
-    elif best_params is not None and not _has_unusable_step(base):
+    elif best_params is not None:
         effective, report = expand_for_next_round(
             base,
             best_params,

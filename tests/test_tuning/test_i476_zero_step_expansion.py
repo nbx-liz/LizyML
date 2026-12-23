@@ -94,6 +94,44 @@ def test_an_expanding_resume_refuses_a_zero_step(
     assert state == read_study_lineage(storage, "s").state == "failed"
 
 
+@pytest.mark.parametrize("call", CALLS)
+@pytest.mark.parametrize(
+    ("step", "edge"), [(0.0, "upper"), (-0.0, "lower"), (0.0, None), (-0.1, None)]
+)
+def test_the_other_dimensions_still_expand_before_the_refusal(
+    step: float, edge: str | None, call: str, tmp_path: Path
+) -> None:
+    """An earlier dimension whose off-grid edge the expansion moves is no refusal.
+
+    The stored ``num_leaves`` has the best value at a ``high`` off its grid; the
+    expansion puts it on the grid, so the refusal names the unusable step.
+    """
+    storage, cfg = _study(tmp_path, "learning_rate", step, edge=edge)
+    best = study_of(storage).best_trial.params["num_leaves"]
+
+    def edit(record: Any) -> None:
+        dims = {d["name"]: d for d in record["effective"]}
+        off_grid = {
+            **dims["num_leaves"],
+            "low": ["int", best - 1],
+            "high": ["int", best],
+            "step": ["int", best - 1],
+            "log": False,
+        }
+        record["effective"] = [off_grid, dims["learning_rate"]]
+
+    edit_attr(storage, ROUND_2, edit)
+    before = full_snapshot(storage)
+
+    with pytest.raises(LizyMLError) as info:
+        CALLS[call](storage, cfg)
+
+    assert info.value.code is ErrorCode.CONFIG_INVALID
+    assert info.value.context["reason"] == "step_not_positive"
+    assert info.value.context["dim"] == "learning_rate"
+    assert full_snapshot(storage) == before
+
+
 def test_a_space_that_replaces_the_zero_step_still_resumes(tmp_path: Path) -> None:
     """The dimension is declared again, so its stored step is not used."""
     storage, cfg = _study(tmp_path, "learning_rate", 0.0, edge="lower")
