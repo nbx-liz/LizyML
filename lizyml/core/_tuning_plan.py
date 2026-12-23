@@ -44,6 +44,7 @@ from lizyml.core._tuning_space import (
 )
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.logging import get_logger
+from lizyml.core.types.search_dim import CategoricalDim
 from lizyml.core.types.tuning_result import BoundaryReport
 from lizyml.tuning.lineage import (
     Lineage,
@@ -296,6 +297,20 @@ def expand_for_next_round(
     return tuple(expanded), report
 
 
+def _has_unusable_step(dims: Sequence[SearchDim]) -> bool:
+    """Whether a dim's step is not positive, so the space cannot be expanded.
+
+    The expansion divides by the step. LizyML never records such a step; one
+    comes from a record written outside it (#476). The space is then planned
+    as it is stored, and ``check_round_space`` refuses it
+    (``step_not_positive``) before any write, as with ``expand_boundary=False``.
+    """
+    return any(
+        not isinstance(dim, CategoricalDim) and dim.step is not None and dim.step <= 0
+        for dim in dims
+    )
+
+
 def plan_next_round(
     cfg: LizyMLConfig,
     provider: EstimatorProvider,
@@ -344,7 +359,7 @@ def plan_next_round(
     effective, report = base, None
     if not should:
         _log.info("event='tune.resume' expand_boundary=False")
-    elif best_params is not None:
+    elif best_params is not None and not _has_unusable_step(base):
         effective, report = expand_for_next_round(
             base,
             best_params,

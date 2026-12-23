@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A stored step of 0 is refused when a resume expands the boundary** ([#476](https://github.com/nbx-liz/LizyML/issues/476)). `tune(resume=True)` and `estimate_tune_memory(resume=True)` raised a bare `ZeroDivisionError` when the last round's recorded space had a dimension with a step of 0 and the best value was near its edge. They now raise `CONFIG_INVALID` with `reason: "step_not_positive"` before any write, as they already did without the expansion. LizyML never records such a step; it takes a record edited or written by something else. A `space=` that changes the declaration of the dimension, or leaves it out where `space_mode: replace` allows that, still resumes the study.
+
 ## [0.25.0] - 2026-12-22
 
 ### Changed
