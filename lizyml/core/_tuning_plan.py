@@ -292,7 +292,8 @@ def expand_for_next_round(
         # a clamp and cannot move (H-0111).
         _log.info("event='tune.resume' no dims expanded")
         return tuple(previous), report
-    expanded = expand_dims(list(previous), report)
+    moved = iter(expand_dims(expandable, report))
+    expanded = [dim if _has_zero_step(dim) else next(moved) for dim in previous]
     for status in report.dims:
         if status.name in report.expanded_names:
             _log.info(

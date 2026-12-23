@@ -18,6 +18,7 @@ import pytest
 
 from lizyml import Model
 from lizyml.core.exceptions import ErrorCode, LizyMLError
+from lizyml.core.tuning_codec import encode_scalar
 from lizyml.tuning import read_study_lineage
 from tests.test_tuning._resume_helpers import frame, space_of
 from tests.test_tuning._unreadable_helpers import edit_attr
@@ -121,6 +122,46 @@ def test_the_other_dimensions_still_expand_before_the_refusal(
         record["effective"] = [off_grid, dims["learning_rate"]]
 
     edit_attr(storage, ROUND_2, edit)
+    before = full_snapshot(storage)
+
+    with pytest.raises(LizyMLError) as info:
+        CALLS[call](storage, cfg)
+
+    assert info.value.code is ErrorCode.CONFIG_INVALID
+    assert info.value.context["reason"] == "step_not_positive"
+    assert info.value.context["dim"] == "learning_rate"
+    assert full_snapshot(storage) == before
+
+
+@pytest.mark.parametrize("call", CALLS)
+@pytest.mark.parametrize("zero_first", [True, False])
+def test_an_expansion_of_the_same_name_leaves_the_zero_step_dimension(
+    zero_first: bool, call: str, tmp_path: Path
+) -> None:
+    """Two stored entries share a name; only the one without a step expands.
+
+    Widened by the other entry's expansion, the zero-step entry would be past
+    the largest float and refused for its range instead of its step.
+    """
+    storage, cfg = _study(tmp_path, "learning_rate", 0.0, edge="upper")
+    best = study_of(storage).best_trial.params["learning_rate"]
+
+    def edit(record: Any) -> None:
+        dims = {d["name"]: d for d in record["effective"]}
+        none = encode_scalar(None)
+        free = {**dims["learning_rate"], "min_allowed": none, "max_allowed": none}
+        zero = {**free, "low": ["float", -1e308], "high": ["float", best]}
+        plain = {
+            **free,
+            "low": ["float", best],
+            "high": ["float", 1.5e308],
+            "step": none,
+        }
+        pair = [zero, plain] if zero_first else [plain, zero]
+        record["effective"] = [*pair, dims["num_leaves"]]
+
+    edit_attr(storage, ROUND_2, edit)
+    assert read_study_lineage(storage, "s").state == "failed"
     before = full_snapshot(storage)
 
     with pytest.raises(LizyMLError) as info:
