@@ -44,6 +44,7 @@ from lizyml.core._tuning_space import (
 )
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.logging import get_logger
+from lizyml.core.types.search_dim import CategoricalDim
 from lizyml.core.types.tuning_result import BoundaryReport
 from lizyml.tuning.lineage import (
     Lineage,
@@ -243,6 +244,11 @@ def plan_first_round(
     )
 
 
+def _has_zero_step(dim: SearchDim) -> bool:
+    """Whether the expansion of *dim* would divide by a step of 0 (#476)."""
+    return not isinstance(dim, CategoricalDim) and dim.step == 0
+
+
 def expand_for_next_round(
     previous: Sequence[SearchDim],
     best_params: Mapping[str, Any],
@@ -255,8 +261,14 @@ def expand_for_next_round(
     The report is returned even when nothing expanded. ``frozen_names`` are
     reported with ``expanded=False`` and left as they are (§5.3 bullets 1-2:
     a changed declaration, a best outside the range).
+
+    LizyML never records a step of 0; one comes from a record written outside
+    it. Such a dim is left as it is and out of the report, and
+    ``check_round_space`` refuses the round (``step_not_positive``) before any
+    write, as it does without the expansion (#476).
     """
-    report = detect_boundary(list(previous), dict(best_params), threshold)
+    expandable = [dim for dim in previous if not _has_zero_step(dim)]
+    report = detect_boundary(expandable, dict(best_params), threshold)
     if frozen_names:
         report = BoundaryReport(
             dims=tuple(
@@ -280,7 +292,8 @@ def expand_for_next_round(
         # a clamp and cannot move (H-0111).
         _log.info("event='tune.resume' no dims expanded")
         return tuple(previous), report
-    expanded = expand_dims(list(previous), report)
+    moved = iter(expand_dims(expandable, report))
+    expanded = [dim if _has_zero_step(dim) else next(moved) for dim in previous]
     for status in report.dims:
         if status.name in report.expanded_names:
             _log.info(

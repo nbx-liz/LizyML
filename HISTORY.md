@@ -19141,4 +19141,4 @@ Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -
   - `h0154-impl-review` round 1（`539c2e2`）: major 1 件（開いた round の `timeout` の拒否を、基準 10 の 3 つの上限で確かめるテストが無い）、minor 1 件（`docs/api.md` の状態の表で `unreadable` と `inconsistent` が重なる）、未確認の観点 1 つ（最低版の全てのテスト。CI の結果が要る）。
   - `h0154-impl-review` round 2（`12e20a1`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
   - merge: PR #478 で develop に squash merge した（`b065e55`）。CI は lowest-direct を含めて緑だった。
-- **残り**: 受け入れ基準 14 のうち、6 と 7 のテストを W で走らせた記録は、まだ無い。#457 はその記録まで閉じない。
+- **残り**: 無い。受け入れ基準 14 のうち、6 と 7 のテストは 2026-12-23 に W で走らせ、107 passed（Python 3.11.14）を記録して #457 を閉じた（#457 issuecomment-7987441263）。
