@@ -6,8 +6,14 @@
     "restore_tuning": 430,
     "tune": 3050
   },
+  "calls_without_a_config": {
+    "estimate_tune_memory: object": 1,
+    "restore_tuning: object": 1,
+    "tune: object": 1
+  },
   "entry_calls": 6264,
-  "refused": [
+  "refused": [],
+  "refused_by_h0153": [
     "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-estimate_tune_memory-assigned_seed] (call)",
     "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-estimate_tune_memory-assigned_seed] (call)",
     "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-estimate_tune_memory-assigned_seed] (call)",
@@ -20,14 +26,9 @@
   ],
   "seed_values_judged": {
     "calibration.params.seed": 2,
-    "inner_valid.random_state": 6238,
-    "split.random_state": 6030,
+    "inner_valid.random_state": 6247,
+    "split.random_state": 6127,
     "training.seed": 6261
   },
-  "skipped_types": {},
-  "unread": {
-    "estimate_tune_memory: AttributeError: 'object' object has no attribute 'training'": 1,
-    "restore_tuning: AttributeError: 'object' object has no attribute 'training'": 1,
-    "tune: AttributeError: 'object' object has no attribute 'training'": 1
-  }
+  "unread": {}
 }

@@ -1,0 +1,158 @@
+== cases 1, 4, 5: each entry point and field, -1 and 2**32
+fit | training.seed = -1: BARE ValueError at kfold.py:43; left 1 run directories
+fit | training.seed = 2**32: BARE ValueError at kfold.py:43; left 1 run directories
+fit | split.random_state = -1: BARE ValueError at kfold.py:43; left 1 run directories
+fit | split.random_state = 2**32: BARE ValueError at kfold.py:43; left 1 run directories
+fit | inner_valid.random_state = -1: BARE ValueError at inner_valid.py:102; left 1 run directories
+fit | inner_valid.random_state = 2**32: ok FitResult; left 1 run directories
+fit | seed = -1: BARE ValueError at isotonic.py:174; left 1 run directories
+fit | seed = 2**32: ok FitResult; left 1 run directories
+fit | random_state = -1: BARE ValueError at isotonic.py:174; left 1 run directories
+fit | random_state = 2**32: ok FitResult; left 1 run directories
+fit | random_seed = -1: BARE ValueError at isotonic.py:174; left 1 run directories
+fit | random_seed = 2**32: ok FitResult; left 1 run directories
+estimate_memory | training.seed = -1: ok MemoryEstimate
+estimate_memory | training.seed = 2**32: ok MemoryEstimate
+estimate_memory | split.random_state = -1: ok MemoryEstimate
+estimate_memory | split.random_state = 2**32: ok MemoryEstimate
+estimate_memory | inner_valid.random_state = -1: ok MemoryEstimate
+estimate_memory | inner_valid.random_state = 2**32: ok MemoryEstimate
+estimate_memory | seed = -1: ok MemoryEstimate
+estimate_memory | seed = 2**32: ok MemoryEstimate
+estimate_memory | random_state = -1: ok MemoryEstimate
+estimate_memory | random_state = 2**32: ok MemoryEstimate
+estimate_memory | random_seed = -1: ok MemoryEstimate
+estimate_memory | random_seed = 2**32: ok MemoryEstimate
+tune | training.seed = -1: BARE ValueError at tuner.py:117; left storage file: True
+tune | training.seed = 2**32: BARE ValueError at tuner.py:117; left storage file: True
+tune | split.random_state = -1: TUNING_FAILED; left storage file: True
+tune | split.random_state = 2**32: TUNING_FAILED; left storage file: True
+tune | inner_valid.random_state = -1: ok TuningResult; left storage file: True
+tune | inner_valid.random_state = 2**32: ok TuningResult; left storage file: True
+tune | seed = -1: ok TuningResult; left storage file: True
+tune | seed = 2**32: ok TuningResult; left storage file: True
+tune | random_state = -1: ok TuningResult; left storage file: True
+tune | random_state = 2**32: ok TuningResult; left storage file: True
+tune | random_seed = -1: ok TuningResult; left storage file: True
+tune | random_seed = 2**32: ok TuningResult; left storage file: True
+estimate_tune_memory | training.seed = -1: ok TuneMemoryEstimate
+estimate_tune_memory | training.seed = 2**32: ok TuneMemoryEstimate
+estimate_tune_memory | split.random_state = -1: ok TuneMemoryEstimate
+estimate_tune_memory | split.random_state = 2**32: ok TuneMemoryEstimate
+estimate_tune_memory | inner_valid.random_state = -1: ok TuneMemoryEstimate
+estimate_tune_memory | inner_valid.random_state = 2**32: ok TuneMemoryEstimate
+estimate_tune_memory | seed = -1: ok TuneMemoryEstimate
+estimate_tune_memory | seed = 2**32: ok TuneMemoryEstimate
+estimate_tune_memory | random_state = -1: ok TuneMemoryEstimate
+estimate_tune_memory | random_state = 2**32: ok TuneMemoryEstimate
+estimate_tune_memory | random_seed = -1: ok TuneMemoryEstimate
+estimate_tune_memory | random_seed = 2**32: ok TuneMemoryEstimate
+restore_tuning | training.seed = -1: BARE ValueError at tuner.py:117
+restore_tuning | training.seed = 2**32: BARE ValueError at tuner.py:117
+restore_tuning | split.random_state = -1: CONFIG_INVALID
+restore_tuning | split.random_state = 2**32: CONFIG_INVALID
+restore_tuning | inner_valid.random_state = -1: CONFIG_INVALID
+restore_tuning | inner_valid.random_state = 2**32: CONFIG_INVALID
+restore_tuning | seed = -1: ok TuningResult
+restore_tuning | seed = 2**32: ok TuningResult
+restore_tuning | random_state = -1: ok TuningResult
+restore_tuning | random_state = 2**32: ok TuningResult
+restore_tuning | random_seed = -1: ok TuningResult
+restore_tuning | random_seed = 2**32: ok TuningResult
+== case 2: settings that do not use the seed
+early stopping off, inner -1: ok ab0108a6
+group_kfold, training.seed -1: ok 79402352
+time_series, training.seed -1: ok 4640fd70
+== cases 5, 6: calibration.params.seed in fit, by digit limit
+limit 4300, 1.5: ok FitResult; left 1 run directories
+limit 4300, '7': ok FitResult; left 1 run directories
+limit 4300, True: ok FitResult; left 1 run directories
+limit 4300, -0.5: ok FitResult; left 1 run directories
+limit 4300, Path('7'): ok FitResult; left 1 run directories
+limit 4300, np.int64(7): ok FitResult; left 1 run directories
+limit 4300, np.int64(-1): BARE ValueError at isotonic.py:174; left 1 run directories
+limit 4300, None: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 4300, 'x': BARE ValueError at isotonic.py:100; left 1 run directories
+limit 4300, inf: BARE OverflowError at isotonic.py:100; left 1 run directories
+limit 4300, nan: BARE ValueError at isotonic.py:100; left 1 run directories
+limit 4300, b'7': CONFIG_INVALID; left 1 run directories
+limit 4300, [7]: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 4300, a cyclic dict: BARE RecursionError at param_domain.py:378; left 1 run directories
+limit 4300, 641 characters: ok FitResult; left 1 run directories
+limit 4300, Path of 641 characters: ok FitResult; left 1 run directories
+limit 4300, 10**640: ok FitResult; left 1 run directories
+limit 0, 1.5: ok FitResult; left 1 run directories
+limit 0, '7': ok FitResult; left 1 run directories
+limit 0, True: ok FitResult; left 1 run directories
+limit 0, -0.5: ok FitResult; left 1 run directories
+limit 0, Path('7'): ok FitResult; left 1 run directories
+limit 0, np.int64(7): ok FitResult; left 1 run directories
+limit 0, np.int64(-1): BARE ValueError at isotonic.py:174; left 1 run directories
+limit 0, None: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 0, 'x': BARE ValueError at isotonic.py:100; left 1 run directories
+limit 0, inf: BARE OverflowError at isotonic.py:100; left 1 run directories
+limit 0, nan: BARE ValueError at isotonic.py:100; left 1 run directories
+limit 0, b'7': CONFIG_INVALID; left 1 run directories
+limit 0, [7]: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 0, a cyclic dict: BARE RecursionError at param_domain.py:378; left 1 run directories
+limit 0, 641 characters: ok FitResult; left 1 run directories
+limit 0, Path of 641 characters: ok FitResult; left 1 run directories
+limit 0, 10**640: ok FitResult; left 1 run directories
+limit 640, 1.5: ok FitResult; left 1 run directories
+limit 640, '7': ok FitResult; left 1 run directories
+limit 640, True: ok FitResult; left 1 run directories
+limit 640, -0.5: ok FitResult; left 1 run directories
+limit 640, Path('7'): ok FitResult; left 1 run directories
+limit 640, np.int64(7): ok FitResult; left 1 run directories
+limit 640, np.int64(-1): BARE ValueError at isotonic.py:174; left 1 run directories
+limit 640, None: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 640, 'x': BARE ValueError at isotonic.py:100; left 1 run directories
+limit 640, inf: BARE OverflowError at isotonic.py:100; left 1 run directories
+limit 640, nan: BARE ValueError at isotonic.py:100; left 1 run directories
+limit 640, b'7': CONFIG_INVALID; left 1 run directories
+limit 640, [7]: BARE TypeError at isotonic.py:100; left 1 run directories
+limit 640, a cyclic dict: BARE RecursionError at param_domain.py:378; left 1 run directories
+limit 640, 641 characters: BARE ValueError at isotonic.py:100; left 1 run directories
+limit 640, Path of 641 characters: BARE ValueError at isotonic.py:100; left 1 run directories
+limit 640, 10**640: CONFIG_INVALID; left 1 run directories
+platt, seed 1: CONFIG_INVALID; left 1 run directories
+{'seed': 7, 'random_seed': -1} fit: CONFIG_INVALID; left 1 run directories
+{'seed': 7, 'random_seed': -1} tune: CONFIG_INVALID; left storage file: True
+{'seed': 7, 'random_seed': -1} restore_tuning: ok TuningResult
+{'seed': 7, 'random_seed': 8} fit: CONFIG_INVALID; left 1 run directories
+{'seed': 7, 'random_seed': 8} tune: CONFIG_INVALID; left storage file: True
+{'seed': 7, 'random_seed': 8} restore_tuning: ok TuningResult
+18 rows, seed -1: ok True
+== case 8: fit with a training.seed of 641 digits, by digit limit
+limit 4300: BARE ValueError at kfold.py:43; left 1 run directories
+limit 0: BARE ValueError at kfold.py:43; left 1 run directories
+limit 640: BARE ValueError at kfold.py:43; left 1 run directories
+== case 9: a saved model with such a seed
+seed -1, predict: ok 120
+seed -1, evaluate: ok True
+seed -1, export: ok written
+seed -1, export_code: ok written
+seed -1, fit: ok True
+seed 4294967296, predict: ok 120
+seed 4294967296, evaluate: ok True
+seed 4294967296, export: ok written
+seed 4294967296, export_code: ok written
+seed 4294967296, fit: ok True
+== case 11: a config changed after validation
+fit | inner_valid = 5: BARE AttributeError at schema.py:520; left 0 run directories
+fit | training.seed = 1.5: BARE ValueError at kfold.py:43; left 0 run directories
+fit | config = object(): BARE AttributeError at model.py:234; left 0 run directories
+estimate_memory | inner_valid = 5: BARE AttributeError at _model_inner_valid.py:120
+estimate_memory | training.seed = 1.5: ok MemoryEstimate
+estimate_memory | config = object(): BARE AttributeError at _model_memory.py:187
+tune | inner_valid = 5: BARE AttributeError at schema.py:520; left storage file: True
+tune | training.seed = 1.5: BARE TypeError at tuner.py:117; left storage file: True
+tune | config = object(): BARE AttributeError at _tuning_admission.py:77; left storage file: False
+estimate_tune_memory | inner_valid = 5: BARE AttributeError at schema.py:520
+estimate_tune_memory | training.seed = 1.5: ok TuneMemoryEstimate
+estimate_tune_memory | config = object(): BARE AttributeError at _model_tune_memory.py:167
+restore_tuning | inner_valid = 5: BARE AttributeError at schema.py:520
+restore_tuning | training.seed = 1.5: BARE TypeError at tuner.py:117
+restore_tuning | config = object(): BARE AttributeError at _tuning_admission.py:77
+== a stored study read with another seed
+resume, seed 0: CONFIG_INVALID

@@ -118,6 +118,14 @@
 2**32-1  ok dbacc249
 2**32    BARE ValueError at group_kfold.py:73
 10**639  BARE ValueError at group_kfold.py:73
+== split.random_state | fit, stratified_group_kfold shuffle=false (unused)
+-1       ok af0ec1f2
+0        ok af0ec1f2
+2**31-1  ok af0ec1f2
+2**31    ok af0ec1f2
+2**32-1  ok af0ec1f2
+2**32    ok af0ec1f2
+10**639  ok af0ec1f2
 == split.random_state | tune, kfold
 -1       TUNING_FAILED
 0        ok tuned
@@ -187,5 +195,11 @@ tune, split.random_state=-1: TUNING_FAILED; stored trials: ['FAIL']
 == a saved model with such a seed
 seed -1: ok Model
 seed 4294967296: ok Model
-== LightGBM alone: digest of the model each seed gives
-{7: 'dcaf2022', 2147483655: 'dcaf2022', 123: '9d8645eb', 2147483771: '9d8645eb', 2147483647: '0ab09f80', 4294967295: '0ab09f80', -1: '0ab09f80'}
+== LightGBM alone: SHA-256 of the model text, without its parameters
+7 1c8f49e514dffe8a7ec659ca0e3063ae2c8675393354ef2967298d9ab06cd1fc
+2147483655 1c8f49e514dffe8a7ec659ca0e3063ae2c8675393354ef2967298d9ab06cd1fc
+123 0906936625a35844d0288180d871939185775bcf38978c30fd43c7db3828b0de
+2147483771 0906936625a35844d0288180d871939185775bcf38978c30fd43c7db3828b0de
+2147483647 90147c61aa286fde364f2a723b26fd04097634768d29e78c0aaa541dca7ed5f0
+4294967295 90147c61aa286fde364f2a723b26fd04097634768d29e78c0aaa541dca7ed5f0
+-1 90147c61aa286fde364f2a723b26fd04097634768d29e78c0aaa541dca7ed5f0

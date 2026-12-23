@@ -1,12 +1,13 @@
 """Pytest plugin: how often the H-0155 seed check would refuse a call (#464).
 
-Applies the complete condition of H-0155 to every call a test run makes into
-the five entry points, and counts the calls it would refuse. ``sys.monitoring``
-reads the frames, so no wrapper frame is added and no warning's ``stacklevel``
-moves. Needs Python 3.12. ``run_replay.sh`` runs the suite in three shards.
+Applies ``seed_rule.py`` to every call a test run makes into the five entry
+points. ``sys.monitoring`` reads the frames, so no wrapper frame is added and no
+warning's ``stacklevel`` moves. Needs Python 3.12. ``run_replay.sh`` runs the
+suite in three shards.
 
-A call is refused at most once. ``unread`` counts the calls whose config could
-not be judged; the counts are the complete condition only while it is empty.
+A call is counted once, by its first seed out of the rule: under ``refused``, or
+under ``refused_by_h0153`` when it is a tune call whose seeds hold an ``int``
+above 640 digits, which the check of H-0153 refuses first.
 """
 
 from __future__ import annotations
@@ -19,72 +20,41 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-MAX_SEED = 2**32 - 1
-MAX_TEXT = 640
-ENTRY_POINTS = (
-    "fit",
-    "tune",
-    "estimate_memory",
-    "estimate_tune_memory",
-    "restore_tuning",
-)
+from seed_rule import ENTRY_POINTS, TUNE_FAMILY, seeds
+from seed_rule import refused as is_refused
+
 SHARD, SHARDS = (int(n) for n in os.environ.get("SEED_REPLAY_SHARD", "0/1").split("/"))
 calls: collections.Counter[str] = collections.Counter()
 judged: collections.Counter[str] = collections.Counter()
-skipped: collections.Counter[str] = collections.Counter()
+no_config: collections.Counter[str] = collections.Counter()
 unread: collections.Counter[str] = collections.Counter()
 refused: list[str] = []
+refused_by_h0153: list[str] = []
 _targets: dict[Any, str] = {}
 
 
-def _field_bad(name: str, value: Any) -> bool:
-    if value is None:
-        return False
-    if type(value) is not int:
-        skipped[f"{name}: {type(value).__name__}"] += 1
-        return False
-    judged[name] += 1
-    return not 0 <= value <= MAX_SEED
+def _judge(where: str, cfg: Any) -> None:
+    from lizyml.core.magnitude import int_too_long
 
-
-def _calibration_bad(value: Any) -> bool:
-    judged["calibration.params.seed"] += 1
-    if isinstance(value, str) and len(value) > MAX_TEXT:
-        return True
-    try:
-        return not 0 <= int(value) <= MAX_SEED
-    except (TypeError, ValueError, OverflowError):
-        return True
-
-
-def _first_bad(cfg: Any) -> str | None:
-    from lizyml.estimators.lgbm.param_names import LGBM_CANONICAL_NAME
-
-    inner = cfg.training.early_stopping.inner_valid
-    for name, holder, attr in (
-        ("training.seed", cfg.training, "seed"),
-        ("split.random_state", cfg.split, "random_state"),
-        ("inner_valid.random_state", inner, "random_state"),
-    ):
-        if hasattr(holder, attr) and _field_bad(name, getattr(holder, attr)):
-            return name
-    if cfg.calibration is not None and cfg.calibration.method == "isotonic":
-        for key, value in (cfg.calibration.params or {}).items():
-            if LGBM_CANONICAL_NAME.get(key, key) == "seed" and _calibration_bad(value):
-                return "calibration.params.seed"
-    return None
+    found = seeds(cfg)
+    if not found:
+        no_config[f"{where}: {type(cfg).__name__}"] += 1
+    judged.update(name for name, _ in found)
+    bad = [name for name, value in found if is_refused(name, value)]
+    if not bad:
+        return
+    line = f"{where} {bad[0]} {os.environ.get('PYTEST_CURRENT_TEST', '?')}"
+    earlier = where in TUNE_FAMILY and any(int_too_long(value) for _, value in found)
+    (refused_by_h0153 if earlier else refused).append(line)
 
 
 def _on_start(code: Any, _offset: int) -> None:
     where = _targets[code]
     calls[where] += 1
     try:
-        name = _first_bad(sys._getframe(1).f_locals["self"]._cfg)
+        _judge(where, sys._getframe(1).f_locals["self"]._cfg)
     except Exception as exc:  # counted, never raised into a test
         unread[f"{where}: {type(exc).__name__}: {exc}"] += 1
-        return
-    if name is not None:
-        refused.append(f"{where} {name} {os.environ.get('PYTEST_CURRENT_TEST', '?')}")
 
 
 def pytest_configure(config: Any) -> None:
@@ -113,8 +83,9 @@ def pytest_unconfigure(config: Any) -> None:
         "calls": dict(calls),
         "entry_calls": sum(calls.values()),
         "refused": refused,
+        "refused_by_h0153": refused_by_h0153,
         "seed_values_judged": dict(judged),
-        "skipped_types": dict(skipped),
+        "calls_without_a_config": dict(no_config),
         "unread": dict(unread),
     }
     text = json.dumps(result, indent=2, sort_keys=True)

@@ -160,14 +160,14 @@ SURFACES: dict[str, Callable[[int], Any]] = {
     ),
     "training.seed | tune(resume=True), stored seed 42": lambda s: stored(s, "resume"),
     "training.seed | restore_tuning, stored seed 42": lambda s: stored(s, "restore"),
-    "training.seed | estimate_memory": lambda s: Model(cfg("regression", KFOLD, seed=s))
-    .estimate_memory(data=REG)
-    .num_leaves,
-    "training.seed | estimate_tune_memory": lambda s: Model(
-        cfg("regression", KFOLD, seed=s, tuning=True)
-    )
-    .estimate_tune_memory(data=REG)
-    .status,
+    "training.seed | estimate_memory": lambda s: (
+        Model(cfg("regression", KFOLD, seed=s)).estimate_memory(data=REG).num_leaves
+    ),
+    "training.seed | estimate_tune_memory": lambda s: (
+        Model(cfg("regression", KFOLD, seed=s, tuning=True))
+        .estimate_tune_memory(data=REG)
+        .status
+    ),
     "split.random_state | fit, kfold": lambda s: fit(
         cfg("regression", {**KFOLD, "random_state": s})
     ),
@@ -179,6 +179,14 @@ SURFACES: dict[str, Callable[[int], Any]] = {
     ),
     "split.random_state | fit, stratified_group_kfold": lambda s: fit(
         cfg("binary", {**STRATIFIED_GROUPS, "random_state": s})
+    ),
+    "split.random_state | fit, stratified_group_kfold shuffle=false (unused)": (
+        lambda s: fit(
+            cfg(
+                "binary",
+                {**STRATIFIED_GROUPS, "shuffle": False, "random_state": s},
+            )
+        )
     ),
     "split.random_state | tune, kfold": lambda s: tune(
         cfg("regression", {**KFOLD, "random_state": s}, tuning=True)
@@ -212,8 +220,10 @@ def lightgbm_model(seed: int) -> str:
         "seed": seed,
     }
     x, y = REG[list("abcd")], REG["y"]
-    pred = np.asarray(lgb.train(params, lgb.Dataset(x, y), 5).predict(x))
-    return hashlib.sha256(pred.tobytes()).hexdigest()[:8]
+    text = lgb.train(params, lgb.Dataset(x, y), 5).model_to_string()
+    trees, found, _ = text.partition("\nparameters:")
+    assert found
+    return hashlib.sha256(trees.encode()).hexdigest()
 
 
 def main() -> None:
@@ -252,9 +262,10 @@ def main() -> None:
         model.export(path)
         print(f"seed {seed}: {outcome(lambda p=path: type(Model.load(p)).__name__)}")
 
-    print("== LightGBM alone: digest of the model each seed gives")
+    print("== LightGBM alone: SHA-256 of the model text, without its parameters")
     pairs = (7, 2**31 + 7, 123, 2**31 + 123, 2**31 - 1, 2**32 - 1, -1)
-    print({seed: lightgbm_model(seed) for seed in pairs})
+    for seed in pairs:
+        print(seed, lightgbm_model(seed))
 
 
 if __name__ == "__main__":
