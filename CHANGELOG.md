@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`estimate_tune_memory` can bound a search space that holds `min_data_in_bin_ratio` or `min_data_in_bin`** ([#475](https://github.com/nbx-liz/LizyML/issues/475)). The provider's list of parameters that the estimate does not read left both out, so the result was always `incomplete`, with the name in `unresolved`. They only merge histogram bins, which the estimate counts without them, so such a space can now be `complete`. The estimated bytes do not change.
+
 - **A stored step of 0 is refused when a resume expands the boundary** ([#476](https://github.com/nbx-liz/LizyML/issues/476)). `tune(resume=True)` and `estimate_tune_memory(resume=True)` raised a bare `ZeroDivisionError` when the last round's recorded space had a dimension with a step of 0 and the best value was near its edge. They now raise `CONFIG_INVALID` with `reason: "step_not_positive"` before any write, as they already did without the expansion. LizyML never records such a step; it takes a record edited or written by something else. A `space=` that changes the declaration of the dimension, or leaves it out where `space_mode: replace` allows that, still resumes the study.
 
 ## [0.25.0] - 2026-12-22
