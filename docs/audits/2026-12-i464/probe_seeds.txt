@@ -1,0 +1,191 @@
+== training.seed | fit, kfold
+-1       BARE ValueError at kfold.py:43
+0        ok b9d2eeba
+2**31-1  ok 5f0ace4a
+2**31    ok 0eb3aa85
+2**32-1  ok 2c3572fa
+2**32    BARE ValueError at kfold.py:43
+10**639  BARE ValueError at kfold.py:43
+== training.seed | fit, stratified_kfold
+-1       BARE ValueError at kfold.py:76
+0        ok 81d9e6ba
+2**31-1  ok 2be51449
+2**31    ok 18cd40b6
+2**32-1  ok a662de9a
+2**32    BARE ValueError at kfold.py:76
+10**639  BARE ValueError at kfold.py:76
+== training.seed | fit, stratified_group_kfold
+-1       BARE ValueError at group_kfold.py:73
+0        ok 3e37b472
+2**31-1  ok 90af6a1f
+2**31    ok faba1e3f
+2**32-1  ok 6eee0086
+2**32    BARE ValueError at group_kfold.py:73
+10**639  BARE ValueError at group_kfold.py:73
+== training.seed | fit, group_kfold
+-1       ok 79402352
+0        ok 05f19d07
+2**31-1  ok 79402352
+2**31    ok 05f19d07
+2**32-1  ok 79402352
+2**32    ok 05f19d07
+10**639  ok 05f19d07
+== training.seed | fit, time_series
+-1       ok 4640fd70
+0        ok 90667135
+2**31-1  ok 4640fd70
+2**31    ok 90667135
+2**32-1  ok 4640fd70
+2**32    ok 90667135
+10**639  ok 90667135
+== training.seed | fit, kfold with split.random_state=1
+-1       BARE ValueError at inner_valid.py:102
+0        ok 0b9cbf64
+2**31-1  ok b2969773
+2**31    ok c5197809
+2**32-1  ok 7312be0c
+2**32    ok f88e6b1e
+10**639  ok b4c71201
+== training.seed | tune
+-1       BARE ValueError at tuner.py:117
+0        ok tuned
+2**31-1  ok tuned
+2**31    ok tuned
+2**32-1  ok tuned
+2**32    BARE ValueError at tuner.py:117
+10**639  BARE ValueError at tuner.py:117
+== training.seed | tune(resume=True), stored seed 42
+-1       BARE ValueError at tuner.py:117
+0        CONFIG_INVALID
+2**31-1  CONFIG_INVALID
+2**31    CONFIG_INVALID
+2**32-1  CONFIG_INVALID
+2**32    BARE ValueError at tuner.py:117
+10**639  BARE ValueError at tuner.py:117
+== training.seed | restore_tuning, stored seed 42
+-1       BARE ValueError at tuner.py:117
+0        CONFIG_INVALID
+2**31-1  CONFIG_INVALID
+2**31    CONFIG_INVALID
+2**32-1  CONFIG_INVALID
+2**32    BARE ValueError at tuner.py:117
+10**639  BARE ValueError at tuner.py:117
+== training.seed | estimate_memory
+-1       ok 32
+0        ok 32
+2**31-1  ok 32
+2**31    ok 32
+2**32-1  ok 32
+2**32    ok 32
+10**639  ok 32
+== training.seed | estimate_tune_memory
+-1       ok complete
+0        ok complete
+2**31-1  ok complete
+2**31    ok complete
+2**32-1  ok complete
+2**32    ok complete
+10**639  ok complete
+== split.random_state | fit, kfold
+-1       BARE ValueError at kfold.py:43
+0        ok 215f6bce
+2**31-1  ok 299fbb96
+2**31    ok ca214e18
+2**32-1  ok ae7e3dc7
+2**32    BARE ValueError at kfold.py:43
+10**639  BARE ValueError at kfold.py:43
+== split.random_state | fit, kfold shuffle=false (unused)
+-1       ok a237df4d
+0        ok a237df4d
+2**31-1  ok a237df4d
+2**31    ok a237df4d
+2**32-1  ok a237df4d
+2**32    ok a237df4d
+10**639  ok a237df4d
+== split.random_state | fit, stratified_kfold
+-1       BARE ValueError at kfold.py:76
+0        ok 67e0a5ac
+2**31-1  ok 0caf4072
+2**31    ok d9482ff0
+2**32-1  ok 7a56d0f5
+2**32    BARE ValueError at kfold.py:76
+10**639  BARE ValueError at kfold.py:76
+== split.random_state | fit, stratified_group_kfold
+-1       BARE ValueError at group_kfold.py:73
+0        ok 500e73cf
+2**31-1  ok 285a71a8
+2**31    ok 29d3b3d0
+2**32-1  ok dbacc249
+2**32    BARE ValueError at group_kfold.py:73
+10**639  BARE ValueError at group_kfold.py:73
+== split.random_state | tune, kfold
+-1       TUNING_FAILED
+0        ok tuned
+2**31-1  ok tuned
+2**31    ok tuned
+2**32-1  ok tuned
+2**32    TUNING_FAILED
+10**639  TUNING_FAILED
+== inner_valid.random_state | fit, holdout
+-1       BARE ValueError at inner_valid.py:102
+0        ok 59bd02dc
+2**31-1  ok 8e07ad64
+2**31    ok ebd2c877
+2**32-1  ok 8a144af4
+2**32    ok 83bb26a7
+10**639  ok e4a47175
+== inner_valid.random_state | fit, holdout stratify
+-1       BARE ValueError at inner_valid.py:97
+0        ok 619d081f
+2**31-1  ok 448737de
+2**31    ok 2c3bc27d
+2**32-1  ok 03c6fdfe
+2**32    BARE ValueError at inner_valid.py:97
+10**639  BARE ValueError at inner_valid.py:97
+== inner_valid.random_state | fit, group_holdout (unused)
+-1       ok bcaf1647
+0        ok bcaf1647
+2**31-1  ok bcaf1647
+2**31    ok bcaf1647
+2**32-1  ok bcaf1647
+2**32    ok bcaf1647
+10**639  ok bcaf1647
+== calibration.params.seed | fit, isotonic
+-1       BARE ValueError at isotonic.py:174
+0        ok a28c14ce
+2**31-1  ok a28c14ce
+2**31    ok a28c14ce
+2**32-1  ok a28c14ce
+2**32    ok a28c14ce
+10**639  ok a28c14ce
+== calibration.params.seed | tune, isotonic
+-1       ok tuned
+0        ok tuned
+2**31-1  ok tuned
+2**31    ok tuned
+2**32-1  ok tuned
+2**32    ok tuned
+10**639  ok tuned
+== calibration.params.seed, other spellings and types | fit, isotonic
+seed=1.5: ok a28c14ce
+seed=-1.0: BARE ValueError at isotonic.py:174
+seed='7': ok a28c14ce
+seed='-7': BARE ValueError at isotonic.py:174
+seed='x': BARE ValueError at isotonic.py:100
+seed=True: ok a28c14ce
+seed=None: BARE TypeError at isotonic.py:100
+random_state=1.5: ok a28c14ce
+random_state=-1.0: BARE ValueError at isotonic.py:174
+random_state='7': ok a28c14ce
+random_state='-7': BARE ValueError at isotonic.py:174
+random_state='x': BARE ValueError at isotonic.py:100
+random_state=True: ok a28c14ce
+random_state=None: BARE TypeError at isotonic.py:100
+== what a failing call leaves
+fit, training.seed=-1: BARE ValueError at kfold.py:43; run directories: 1
+tune, split.random_state=-1: TUNING_FAILED; stored trials: ['FAIL']
+== a saved model with such a seed
+seed -1: ok Model
+seed 4294967296: ok Model
+== LightGBM alone: digest of the model each seed gives
+{7: 'dcaf2022', 2147483655: 'dcaf2022', 123: '9d8645eb', 2147483771: '9d8645eb', 2147483647: '0ab09f80', 4294967295: '0ab09f80', -1: '0ab09f80'}

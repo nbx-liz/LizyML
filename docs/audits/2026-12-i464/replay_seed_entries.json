@@ -1,0 +1,33 @@
+{
+  "calls": {
+    "estimate_memory": 38,
+    "estimate_tune_memory": 521,
+    "fit": 2225,
+    "restore_tuning": 430,
+    "tune": 3050
+  },
+  "entry_calls": 6264,
+  "refused": [
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-estimate_tune_memory-assigned_seed] (call)",
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-estimate_tune_memory-assigned_seed] (call)",
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-estimate_tune_memory-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-restore_tuning-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-restore_tuning-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-restore_tuning-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-tune-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-tune-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-tune-assigned_seed] (call)"
+  ],
+  "seed_values_judged": {
+    "calibration.params.seed": 2,
+    "inner_valid.random_state": 6238,
+    "split.random_state": 6030,
+    "training.seed": 6261
+  },
+  "skipped_types": {},
+  "unread": {
+    "estimate_tune_memory: AttributeError: 'object' object has no attribute 'training'": 1,
+    "restore_tuning: AttributeError: 'object' object has no attribute 'training'": 1,
+    "tune: AttributeError: 'object' object has no attribute 'training'": 1
+  }
+}
