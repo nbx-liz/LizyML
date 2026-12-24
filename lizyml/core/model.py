@@ -78,6 +78,7 @@ from lizyml.core._model_training_data import load_data, prepare_training_data
 from lizyml.core._model_tune_memory import ModelTuneMemoryMixin
 from lizyml.core._model_tuning import ModelTuningMixin
 from lizyml.core._resource_warning import check_resources
+from lizyml.core._seed_range import refuse_out_of_range_seeds
 from lizyml.core._tune_planning import TunePlanningMixin
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.logging import generate_run_id, get_logger
@@ -212,21 +213,21 @@ class Model(
     ) -> FitResult:
         """Run CV training and (optionally) full-data refit.
 
+        An invalid seed raises ``CONFIG_INVALID`` (``seed_out_of_range``).
+
         Args:
             data: Training DataFrame.  Overrides any ``data`` passed at
                 construction time and the ``data.path`` from config.
-            params: Model parameters to override the config ``model.params``
-                for this call only.  Highest priority among the three inputs:
-                config defaults < tune best < these.  Two names are refused
-                with ``CONFIG_INVALID`` rather than silently doing nothing: one
-                the estimator does not define (H-0093), and one an active smart
-                parameter resolves, which would be overwritten downstream of
-                this merge (H-0094).  The config object the caller handed in is
-                not modified.
+            params: Per-call overrides for ``model.params``, in priority order:
+                config defaults < tune best < these. Unknown estimator names
+                (H-0093) and names an active smart parameter would overwrite
+                (H-0094) raise ``CONFIG_INVALID``. The caller's config object
+                stays intact.
 
         Returns:
             The :class:`~lizyml.core.types.fit_result.FitResult` from CV.
         """
+        refuse_out_of_range_seeds(self._cfg)
         cfg = self._cfg
         run_id = generate_run_id()
 

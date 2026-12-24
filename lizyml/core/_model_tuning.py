@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from lizyml.core._model_factories import get_outer_n_splits, get_provider
 from lizyml.core._model_state import TuningState
 from lizyml.core._resource_warning import WarningLatch, check_resources
+from lizyml.core._seed_range import refuse_out_of_range_seeds
 from lizyml.core._tune_budget import (
     TuneBudget,
     admit_budget,
@@ -253,25 +254,23 @@ class ModelTuningMixin:
             best params, best score, and full trial history.
 
         Raises:
-            LizyMLError with CONFIG_INVALID, first of all, for an ``int``
-                above 640 digits (H-0153); when no ``tuning`` config is set,
-                for a ``tuning.optuna.space`` dimension outside the documented
-                format (H-0123), for ``storage`` / ``study_name`` given alone, for
-                ``resume=False`` onto a stored study, for a target that is not
-                the held study, for a study whose record is missing,
-                unreadable or inconsistent, or whose objective or config space
-                differs from this call's, and for a ``space=`` that is
-                outside the same format, given to a call that creates a study, changes a
-                dimension's category, distribution kind, ``log`` or choices,
-                or differs from the recorded space of an open round that
-                holds a COMPLETE trial. An open round with no COMPLETE
-                trial is instead closed ``failed`` (``UserWarning``) and a
-                new round starts with the given space, ``n_trials`` and
-                ``expand_boundary`` (H-0128). A round that runs trials is
-                refused for a WAITING trial below its start; a new one starts
-                at the study's trailing WAITING trials and is refused for one
-                its space does not accept, while an open one keeps its
-                recorded start (H-0152, ``reason`` ``waiting_trial_*``).
+            An invalid seed raises ``CONFIG_INVALID`` (``seed_out_of_range``).
+            LizyMLError with CONFIG_INVALID for an ``int`` above 640 digits
+                before other checks (H-0153), missing ``tuning`` config, a
+                ``tuning.optuna.space`` dimension outside its documented format
+                (H-0123), unpaired ``storage`` or ``study_name``, ``resume=False``
+                onto a stored study, a target other than the held study, or a
+                missing, unreadable or inconsistent study record or different
+                objective or config space. A ``space=`` is refused on study
+                creation, outside the format, for a changed dimension category,
+                distribution kind, ``log`` or choices, or for a difference
+                from the recorded space of an open round with a COMPLETE trial.
+                An open round with no COMPLETE trial closes as ``failed``
+                (``UserWarning``) and a new round uses the given space,
+                ``n_trials`` and ``expand_boundary`` (H-0128). Rounds that run
+                trials refuse WAITING trials below their start. New rounds
+                start at trailing WAITING trials and refuse any their space
+                excludes. Open rounds keep their start (H-0152, ``waiting_trial_*``).
             LizyMLError with OPTIONAL_DEP_MISSING when optuna is not installed.
             LizyMLError with TUNING_FAILED on study failure, ``resume=True``
                 with neither a held study nor a storage, or a round none of
@@ -301,6 +300,7 @@ class ModelTuningMixin:
                 "space": space,
             },
         )
+        refuse_out_of_range_seeds(self._cfg)
         cfg = self._cfg
         budget = TuneBudget(validate_budget_value(memory_budget_bytes))
         # --- Phases A-D: arguments, data, locate and judge the study, plan -----
@@ -509,20 +509,19 @@ class ModelTuningMixin:
         Args:
             storage: Optuna storage URL or ``BaseStorage`` holding the study.
             study_name: The study's name in *storage*.
-            data: Training DataFrame, with the same priority as in
-                :meth:`tune`. It must be the data the study observes.
+            data: The study's training DataFrame, with :meth:`tune`'s precedence.
 
         Returns:
             The :class:`~lizyml.core.types.tuning_result.TuningResult` of the
             study's last round.
 
         Raises:
+            An invalid seed raises ``CONFIG_INVALID`` (``seed_out_of_range``).
             LizyMLError with CONFIG_INVALID for an ``int`` above 640 digits
-                (H-0153), when no ``tuning`` config is set, when ``storage`` or
-                ``study_name`` is missing, when the study has an open
-                (interrupted) round, when its record is missing, unreadable or
-                inconsistent, or when its direction, objective or config space
-                differs from this Model's.
+                (H-0153), missing ``tuning`` config, ``storage`` or
+                ``study_name``, an open (interrupted) round, a missing,
+                unreadable or inconsistent record, or a direction, objective
+                or config space that differs from this Model's.
             LizyMLError with TUNING_FAILED when the storage has no such study,
                 or the study has no completed round to restore.
             LizyMLError with OPTIONAL_DEP_MISSING when optuna is not installed.
@@ -532,6 +531,7 @@ class ModelTuningMixin:
             self._cfg,
             {"storage": storage, "study_name": study_name},
         )
+        refuse_out_of_range_seeds(self._cfg)
         cfg = self._cfg
         # The tuning-config and argument checks of `tune`; the threshold is
         # its default, since a restore reports the recorded one.

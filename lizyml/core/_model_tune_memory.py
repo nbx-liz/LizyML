@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from lizyml.core._model_factories import get_outer_n_splits, get_provider
 from lizyml.core._model_memory import require_memory_provider
+from lizyml.core._seed_range import refuse_out_of_range_seeds
 from lizyml.core._tune_budget import refuse_long_ints
 from lizyml.core._tune_memory_envelope import (
     device_may_leave_cpu,
@@ -142,6 +143,7 @@ class ModelTuneMemoryMixin:
         round that runs no trial, it is ``inconsistent`` there too.
 
         Raises:
+            An invalid seed raises ``CONFIG_INVALID`` (``seed_out_of_range``).
             LizyMLError: ``CONFIG_INVALID`` (``reason: "int_too_long"``),
                 first of all, for an ``int`` above 640 digits in the config
                 or an argument (H-0153); ``CONFIG_INVALID`` (``reason:
@@ -163,6 +165,7 @@ class ModelTuneMemoryMixin:
                 "space": space,
             },
         )
+        refuse_out_of_range_seeds(self._cfg)
         cfg = self._cfg
         provider = require_memory_provider(get_provider(cfg.model))
         # The data step resets two per-call transients; put them back.
