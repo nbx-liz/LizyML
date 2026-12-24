@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **A seed outside `0` to `2**32 - 1` is refused before training** (H-0155, [#464](https://github.com/nbx-liz/LizyML/issues/464)). `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and `restore_tuning` now raise `CONFIG_INVALID` with `reason: "seed_out_of_range"` (context `field`, `min`, `max` and `value`) for `training.seed`, `split.random_state`, `training.early_stopping.inner_valid.random_state` and, with isotonic calibration, `calibration.params.seed` (also as `random_state` or `random_seed`), before they load data, create a run directory or open a storage. Before, such a seed escaped as a bare `ValueError` or `TypeError` from scikit-learn or Optuna, or failed every trial. A field is checked even when the config leaves it unused, so some calls that worked are refused; the migration guide lists them. Results for seeds in the range do not change, and a saved model with such a seed still loads, predicts, evaluates and exports.
+
 ### Fixed
 
 - **`estimate_tune_memory` can bound a search space that holds `min_data_in_bin_ratio` or `min_data_in_bin`** ([#475](https://github.com/nbx-liz/LizyML/issues/475)). The provider's list of parameters that the estimate does not read left both out, so the result was always `incomplete`, with the name in `unresolved`. They only merge histogram bins, which the estimate counts without them, so such a space can now be `complete`. The estimated bytes do not change.

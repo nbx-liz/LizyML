@@ -25,6 +25,7 @@ from lizyml.core._model_factories import (
     get_outer_n_splits,
     get_provider,
 )
+from lizyml.core._seed_range import refuse_out_of_range_seeds
 from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.train_components import TrainComponents
 from lizyml.core.types.memory_estimate import MemoryEstimate
@@ -157,6 +158,8 @@ class ModelMemoryMixin:
     ) -> MemoryEstimate:
         """The extra CPU memory ``fit(data=data, params=params)`` would need.
 
+        An invalid seed raises ``CONFIG_INVALID`` (``seed_out_of_range``).
+
         The same assessment ``fit`` computes before it trains: the same
         finalized parameters (aliases, ``num_class``, ``linear_tree``,
         ``auto_num_leaves``), the same feature bins, and ``outer folds + 1``
@@ -183,6 +186,7 @@ class ModelMemoryMixin:
                 splitter, so a refusal only ``fit`` raises there (for example
                 ``stratified_kfold`` on a regression task) is not mirrored.
         """
+        refuse_out_of_range_seeds(self._cfg)
         cfg = self._cfg
         provider = require_memory_provider(get_provider(cfg.model))
         X, y, _ = self._estimate_inputs(data)

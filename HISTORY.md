@@ -19281,3 +19281,16 @@ Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tu
 | 1. 5 つの入口のどれかを呼び、方針 2 の表の条件に当たる欄を持つ | no（呼ばれた method と config だけで決まる） | in headline | — | — |
 | 2. tune の系統では、H-0153 の検査が先に拒否していない | no（640 桁という定数と比べる） | in headline | — | — |
 | 3. その欄の値が `0`〜`2**32 - 1` の外にあるか、校正の `seed` が方針 4 の表に外れる | no（定数と比べる。長い文字列は `int()` に通す前に、大きい `int` は文字列にせずに判定するので、桁数の上限の設定に依らない） | in headline | — | — |
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0155-proposal-review`: round 1（`2c6e4f0`）は major 7 件・minor 1 件、round 2（`4f0ad58`）は major 2 件・minor 1 件、round 3（`c633254`、run の最後）は major 2 件。
+  - `h0155-proposal-confirm`（loop round 4、`448c329`）: APPROVE。
+  - merge: PR #484 で develop に squash merge した（`d5b6026`）。
+  - 教訓: 測定の script は、出荷済みの検査を写さずにそのまま呼ぶ。受け入れ基準の手順は、実際に測った手順から書く。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 検査は `lizyml/core/_seed_range.py` の `refuse_out_of_range_seeds` だけに置き、5 つの method が呼ぶ。`lizyml` の公開の名前には入れない。
+  - `int` の 3 つの欄は、schema の class と欄の名前の表（`INT_SEED_FIELDS`）から読む。受け入れ基準 10 のテストは、この表と schema の model の欄を比べる。
+  - config の入れ物は、H-0153 と同じく型が schema の class そのもののときだけ読む。校正の `method` と `params` の key は、型が `str` そのもののときだけ比べる（検証を通った config では必ずそうなる）。
+- **テスト**: `tests/test_core/test_h0155_seed_range.py`（受け入れ基準 1〜3・7〜11）、`tests/test_tuning/test_h0155_tune_seed_range.py`（1・4〜6・8・11 の tune の系統）、`tests/test_calibration/test_h0155_calibration_seed.py`（5・6 の校正の値）。
