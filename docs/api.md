@@ -291,7 +291,8 @@ trial whose own estimate is over a limit, pass `memory_budget_bytes` to `tune`.
 
 **Raises:**
 - `LizyMLError(CONFIG_INVALID)` — an `int` of more than 640 digits (`reason: "int_too_long"`, checked first); a seed outside the seed range (`"seed_out_of_range"`); a provider that cannot estimate (`"memory_estimate_unsupported"`).
-- What `tune` raises while it plans the round, for example `TUNING_FAILED` for `resume=True` with neither a held study nor a `storage`. The refusals `tune` makes after planning, those of the memory budget and of queued WAITING trials (`reason` `waiting_trial_*`), are not raised here. A WAITING trial can still be refused here in another way: one that holds a parameter its round never declared makes the study's record `inconsistent`, which is `CONFIG_INVALID` (`context["state"] == "inconsistent"`) even when `space=` declares the parameter, where `tune` raises `waiting_trial_outside_round` (H-0152).
+- What `tune` raises while it plans the round, for example `TUNING_FAILED` for `resume=True` with neither a held study nor a `storage`. The refusals `tune` makes after planning, those of the memory budget and of queued WAITING trials (`reason` `waiting_trial_*`), are not raised here.
+- `LizyMLError(CONFIG_INVALID)` with `context["state"] == "inconsistent"` — a WAITING trial holds a parameter its round never declared, even when `space=` declares it now.
 
 ---
 

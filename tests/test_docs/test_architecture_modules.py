@@ -15,11 +15,11 @@ PACKAGE = REPO / "lizyml"
 #: Generated at build time and not in the repository (pyproject.toml, build hook).
 GENERATED = "_version.py"
 
-#: One name per line; a description follows after two or more spaces and does
-#: not itself start with a file name.
+#: One name per line. A description follows after two or more spaces (U+0020
+#: only); it starts with neither whitespace, ``/`` nor a file name.
 _ENTRY = re.compile(
     r"(?P<indent>(?:[│ ] {3})*)[├└]── (?P<name>[A-Za-z0-9_]+(?:\.py|/))"
-    r"(?: {2,}(?![/ ])(?![A-Za-z0-9_/]+\.py\b).+)?"
+    r"(?: {2,}(?![A-Za-z0-9_/]+\.py\b)[^\s/].*)?"
 )
 
 
@@ -94,6 +94,9 @@ def test_a_matching_tree_passes() -> None:
         ("├── a.py    text about b.py\n", "├── a.py    text\n├── a.py    text\n"),
         ("a.py    text about b.py", "a.py / a.py"),
         ("a.py    text about b.py", "a.py    / a.py"),
+        ("a.py    text about b.py", "a.py    \t/ a.py"),
+        ("a.py    text about b.py", "a.py\t/ a.py"),
+        ("a.py    text about b.py", "a.py    \u3000/ a.py"),
         ("a.py    text about b.py", "a.py    a.py"),
         ("a.py    text about b.py", "a.py, a.py"),
         ("a.py    text about b.py", "a.py    text\nx.py"),
