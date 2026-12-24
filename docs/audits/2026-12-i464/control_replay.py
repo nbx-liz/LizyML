@@ -48,14 +48,14 @@ def config(place: str, value: Any) -> dict[str, Any]:
 
 
 def recorded(name: str, place: str, value: Any, **more: Any) -> tuple[int, int, int]:
-    """(calls, refused, refused by H-0153) that one call to *name* adds."""
+    """(calls, refused, overlap with H-0153) that one call to *name* adds."""
     model = Model(config(place, value))
     stored = {"storage": "sqlite://", "study_name": "s"}
     arguments = {**(stored if name == "restore_tuning" else {}), **more}
     before = (
         plugin.calls[name],
         len(plugin.refused),
-        len(plugin.refused_by_h0153),
+        len(plugin.overlap_with_h0153),
     )
     with contextlib.suppress(Exception):  # no data: the call always fails
         getattr(model, name)(**arguments)
@@ -63,7 +63,7 @@ def recorded(name: str, place: str, value: Any, **more: Any) -> tuple[int, int, 
     return (
         plugin.calls[name] - before[0],
         len(plugin.refused) - before[1],
-        len(plugin.refused_by_h0153) - before[2],
+        len(plugin.overlap_with_h0153) - before[2],
     )
 
 
@@ -98,6 +98,20 @@ def test_a_long_int_belongs_to_h0153_in_the_tune_calls(
 def test_a_long_int_in_an_argument_belongs_to_h0153(name: str) -> None:
     found = recorded(name, "training", -1, study_name=[10**640])
     assert found == (1, 0, 1)
+
+
+@pytest.mark.parametrize("name", ENTRY_POINTS)
+def test_an_inherited_split_seed_is_not_judged(name: str) -> None:
+    before = dict(plugin.judged)
+    assert recorded(name, "split", None) == (1, 0, 0)
+    after = plugin.judged
+    assert after["split.random_state"] == before.get("split.random_state", 0)
+    assert after["training.seed"] == before.get("training.seed", 0) + 1
+
+
+@pytest.mark.parametrize("name", TUNE_FAMILY)
+def test_a_call_only_h0153_refuses_is_not_counted(name: str) -> None:
+    assert recorded(name, "training", 1, study_name=[10**640]) == (1, 0, 0)
 
 
 class _EqualsInt(type):

@@ -43,14 +43,15 @@ def seeds(cfg: Any) -> list[tuple[str, Any]]:
         return []
     inner = cfg.training.early_stopping.inner_valid
     found = [("training.seed", cfg.training.seed)]
-    if isinstance(
+    seeded = isinstance(
         cfg.split,
         (
             schema.KFoldConfig,
             schema.StratifiedKFoldConfig,
             schema.StratifiedGroupKFoldConfig,
         ),
-    ):
+    )
+    if seeded and cfg.split.random_state is not None:  # None inherits training.seed
         found.append(("split.random_state", cfg.split.random_state))
     if isinstance(
         inner, (schema.HoldoutInnerValidConfig, schema.GroupHoldoutInnerValidConfig)

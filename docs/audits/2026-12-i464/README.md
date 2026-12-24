@@ -23,11 +23,13 @@ lists the parameters, which holds the header and the trees.
 
     HEAVY_THREADS=2 bash .../heavy.sh replay464 5400 bash docs/audits/2026-12-i464/run_replay.sh <output-dir>
 
-0 of 6264 calls would be refused. 9 more calls hold a 641-digit `int` in
-`training.seed`; they are tests of H-0153, whose check runs first and refuses
-them already. 3 calls come from a signature test of H-0153 that uses a bare
+0 of 6264 calls would be refused. 9 more calls break
+both this rule and that of H-0153: tests of H-0153 put a 641-digit `int` in
+`training.seed` of a tune call. The check of H-0153 runs first and refuses them
+already, so they are an overlap, not all that H-0153 refuses. A
+`split.random_state` of `None` inherits `training.seed` and is not judged. 3 calls come from a signature test of H-0153 that uses a bare
 `object()` as the config, which the check skips. The three shards ended with:
 
-- `5985 passed, 10 skipped, 197 warnings in 1524.19s (0:25:24)`
-- `3498 passed, 9 skipped, 174 warnings in 691.47s (0:11:31)`
-- `15729 passed, 247 skipped, 655 warnings in 996.12s (0:16:36)`
+- `5985 passed, 10 skipped, 197 warnings in 558.46s (0:09:18)`
+- `3498 passed, 9 skipped, 174 warnings in 148.37s (0:02:28)`
+- `15729 passed, 247 skipped, 655 warnings in 289.77s (0:04:49)`

@@ -5,9 +5,10 @@ points. ``sys.monitoring`` reads the frames, so no wrapper frame is added and no
 warning's ``stacklevel`` moves. Needs Python 3.12. ``run_replay.sh`` runs the
 suite in three shards.
 
-A call is counted once, by its first seed out of the rule: under ``refused``, or
-under ``refused_by_h0153`` when it is a tune call that the shipped check of
-H-0153, run here on the same config and arguments, refuses first.
+A call with a seed out of the rule is counted once, by its first such seed: under
+``refused``, or under ``overlap_with_h0153`` when it is a tune call that the
+shipped check of H-0153, run here on the same config and arguments, refuses
+first. A call that only H-0153 refuses is in neither.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ judged: collections.Counter[str] = collections.Counter()
 no_config: collections.Counter[str] = collections.Counter()
 unread: collections.Counter[str] = collections.Counter()
 refused: list[str] = []
-refused_by_h0153: list[str] = []
+overlap_with_h0153: list[str] = []
 _targets: dict[Any, str] = {}
 
 
@@ -59,7 +60,7 @@ def _judge(where: str, arguments: dict[str, Any]) -> None:
         return
     line = f"{where} {bad[0]} {os.environ.get('PYTEST_CURRENT_TEST', '?')}"
     earlier = where in TUNE_FAMILY and _h0153_refuses(where, arguments)
-    (refused_by_h0153 if earlier else refused).append(line)
+    (overlap_with_h0153 if earlier else refused).append(line)
 
 
 def _on_start(code: Any, _offset: int) -> None:
@@ -97,7 +98,7 @@ def pytest_unconfigure(config: Any) -> None:
         "calls": dict(calls),
         "entry_calls": sum(calls.values()),
         "refused": refused,
-        "refused_by_h0153": refused_by_h0153,
+        "overlap_with_h0153": overlap_with_h0153,
         "seed_values_judged": dict(judged),
         "calls_without_a_config": dict(no_config),
         "unread": dict(unread),

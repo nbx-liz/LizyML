@@ -19264,7 +19264,7 @@ seed の欄には範囲の検査が無い。負の値や `2**32` 以上の値は
 3. （赤）違反が 2 つあるときは、方針 3 の順で最初の欄を報告する。
 4. （赤）4 つの欄のどれでも、拒否した `fit` は run の directory を作らない。拒否した tune の系統は storage を開かず、ファイルを作らない。既にある study の属性と trial、Model の fit と tune の結果は変わらない。
 5. （赤）方針 4 の表の外の値は、`fit` で方針 5 の拒否になり、run の directory を作らない。値は `-1.0`・`"-7"`・`None`・`"x"`・`inf`・`nan`・`np.int64(-1)`・`b"7"`・`[7]`・循環した `dict`・`10**640`・641 文字の `"0…07"`・同じ文字の `Path` である。最後の 3 つは、桁数の上限 4300・0・640 のどれでも同じになる。ほかの 4 つの method では、`"x"` と `b"7"` で確かめる。
-6. （対照）`fit` は `1.5`・`"7"`・`True`・`-0.5`・`np.int64(7)`・`Path("7")` を受け付け、結果は今と同じである。`platt` の `seed` と `{"seed": 7, "random_seed": 8}` は、今と同じ拒否になる。`{"seed": 7, "random_seed": 8}` の `restore_tuning` は、同じ config の study から今と同じ結果を返す。（赤）`{"seed": 7, "random_seed": -1}` は、`fit`・`tune`・`restore_tuning` で方針 5 の拒否になり、run の directory も storage のファイルも作らない。
+6. （対照）`fit` は `1.5`・`"7"`・`True`・`-0.5`・`np.int64(7)`・`Path("7")` を受け付け、結果は今と同じである。`platt` の `seed` と `{"seed": 7, "random_seed": 8}` は、今と同じ拒否になる。校正の `seed` を書かない config の `tune` で作った完了した study から、校正だけを `{"seed": 7, "random_seed": 8}` に変えた Model の `restore_tuning` は、同じデータで、その study の記録した結果を今と同じに返す（校正は目的関数の照合に入らない）。（赤）`{"seed": 7, "random_seed": -1}` は、`fit`・`tune`・`restore_tuning` で方針 5 の拒否になり、run の directory も storage のファイルも作らない。
 7. （対照）`0` と `2**32 - 1` は、全ての欄と、校正の 3 つの綴りで受け付けられる。`split.random_state: null` は継承のままである。
 8. （赤）`fit` に 640 桁を超える seed を渡すと、`sys.set_int_max_str_digits` の上限 4300・0・640 のどれでも方針 5 の拒否になる。文・`context`・`repr(exc)` は値の 10 進を含まない。（対照）tune の系統の理由は `int_too_long` のままである。
 9. （対照）範囲の外の seed で学習して保存したモデルを読み込み、`predict`・`evaluate`・`export`・`export_code` が今と同じに動く。（赤）その Model の `fit` は拒否される。範囲の外の seed では新しく学習できなくなるので、保存した config の `seed` を書き換えたモデルで確かめる。
@@ -19272,7 +19272,7 @@ seed の欄には範囲の検査が無い。負の値や `2**32` 以上の値は
 11. （対照）`cfg.training.early_stopping.inner_valid = 5` や `cfg.training.seed = 1.5` のように検証の後で代入した config と、`LizyMLConfig` でない object を config に持つ Model では、検査は例外を出さず、結果は今と同じである。
 12. （対照）既存のテストが全て通る。
 
-Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tune, Model.estimate_tune_memory and Model.restore_tuning while replaying the whole test suite (estimate_memory 38, estimate_tune_memory 521, fit 2225, restore_tuning 430, tune 3050; seed values judged: calibration.params.seed 2, inner_valid.random_state 6247, split.random_state 6127, training.seed 6261; 9 more calls hold a 641-digit int that the H-0153 check refuses first; 3 calls had a bare object() as the config, which the check skips; 0 calls could not be judged)
+Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tune, Model.estimate_tune_memory and Model.restore_tuning while replaying the whole test suite (estimate_memory 38, estimate_tune_memory 521, fit 2225, restore_tuning 430, tune 3050; seed values judged, a null split.random_state left out: calibration.params.seed 2, inner_valid.random_state 6247, split.random_state 6039, training.seed 6261; 9 more calls overlap with H-0153: they hold a 641-digit training.seed, which breaks both rules, and the H-0153 check refuses them first; 3 calls had a bare object() as the config, which the check skips; 0 calls could not be judged)
 
 この検査が止めるのは誤った入力である。割合が 0 なのは、既存のテストが範囲の外の seed を使わないためである。誤った入力で働くことは、陽性対照（`control_replay.py`、5 つの入口、6 つの欄と綴り、`-1` と `2**32`）が 60 回の全てを数えたことで確かめた。
 
