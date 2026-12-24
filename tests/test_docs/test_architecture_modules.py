@@ -15,11 +15,10 @@ PACKAGE = REPO / "lizyml"
 #: Generated at build time and not in the repository (pyproject.toml, build hook).
 GENERATED = "_version.py"
 
-#: One name per line. A description follows after two or more spaces (U+0020
-#: only); it starts with neither whitespace, ``/`` nor a file name.
+#: One entry per line: its branch, its name, and any description.
 _ENTRY = re.compile(
     r"(?P<indent>(?:[│ ] {3})*)[├└]── (?P<name>[A-Za-z0-9_]+(?:\.py|/))"
-    r"(?: {2,}(?![A-Za-z0-9_/]+\.py\b)[^\s/].*)?"
+    r"(?:\s.*)?"
 )
 
 
@@ -43,6 +42,10 @@ def listed_modules(text: str) -> list[str]:
             parents.append(match["name"])
         else:
             found.append("".join(parents) + match["name"])
+    # A line gives one module, so any other file name in the tree, however it
+    # is written, is an entry the lines above did not read.
+    names = tree.count(".py")
+    assert names == len(found), f"{names} file names on {len(found)} module lines"
     return found
 
 
@@ -74,7 +77,7 @@ TREE = """
 ```
 lizyml/
 │
-├── a.py    text about b.py
+├── a.py    text about b
 │
 └── core/
     └── c.py    text
@@ -90,16 +93,18 @@ def test_a_matching_tree_passes() -> None:
     ("old", "new"),
     [
         ("lizyml/\n", "other/\n"),
-        ("├── a.py    text about b.py\n", ""),
-        ("├── a.py    text about b.py\n", "├── a.py    text\n├── a.py    text\n"),
-        ("a.py    text about b.py", "a.py / a.py"),
-        ("a.py    text about b.py", "a.py    / a.py"),
-        ("a.py    text about b.py", "a.py    \t/ a.py"),
-        ("a.py    text about b.py", "a.py\t/ a.py"),
-        ("a.py    text about b.py", "a.py    \u3000/ a.py"),
-        ("a.py    text about b.py", "a.py    a.py"),
-        ("a.py    text about b.py", "a.py, a.py"),
-        ("a.py    text about b.py", "a.py    text\nx.py"),
+        ("├── a.py    text about b\n", ""),
+        ("├── a.py    text about b\n", "├── a.py    text\n├── a.py    text\n"),
+        ("a.py    text about b", "a.py / a.py"),
+        ("a.py    text about b", "a.py    / a.py"),
+        ("a.py    text about b", "a.py    \t/ a.py"),
+        ("a.py    text about b", "a.py\t/ a.py"),
+        ("a.py    text about b", "a.py    \u3000/ a.py"),
+        ("a.py    text about b", "a.py    a.py"),
+        ("a.py    text about b", "a.py, a.py"),
+        ("a.py    text about b", "a.py    text\nx.py"),
+        ("a.py    text about b", "a.py    text    ├── a.py    text"),
+        ("a.py    text about b", "a.py    text, see core/c.py"),
         ("    └── c.py", "└── c.py"),
         ("└── core/", "└── other/"),
         ("c.py", "gone.py"),

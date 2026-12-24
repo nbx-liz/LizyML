@@ -688,7 +688,7 @@ load:    metadata.json → validate format_version
 ## モジュール構成
 
 `lizyml/` の全てのモジュール（`__init__.py` と生成される `_version.py` を除く）を載せる。
-`tests/test_docs/test_architecture_modules.py` が、実際のファイルとこの一覧が一致することを確かめる。
+`tests/test_docs/test_architecture_modules.py` が、実際のファイルとこの一覧が一致することを確かめる。説明には Python のファイル名を書かない（テストが数を数える）。
 
 ```
 lizyml/
@@ -836,7 +836,7 @@ lizyml/
 │   ├── column_name_template.py     生成コードに写す列名の別名 (H-0141)
 │   ├── values.py                   生成するファイルに書く値の変換
 │   ├── identity_template.py        生成コードに写すカテゴリの同一性 (H-0138)
-│   └── templates.py                テンプレート（train.py / predict.py / test_equivalence.py）
+│   └── templates.py                学習・予測・同値の確認のスクリプトのテンプレート
 │
 └── core/                           ── Layer 4: Facade ──
     ├── model.py                    Model (組み立てと委譲のみ)
