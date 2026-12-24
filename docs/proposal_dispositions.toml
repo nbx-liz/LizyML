@@ -631,6 +631,10 @@ anchors = ["int_too_long", "max_digits", "<set member>", "<key of another type>"
 disposition = "specified"
 anchors = ["recorded_trial_params", "malformed round keys", "MemoryError", "10**640"]
 
+[proposals."H-0155"]
+disposition = "pending"
+reason = "Proposed (#464): BLUEPRINT is updated by the implementation PR"
+
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.
 
