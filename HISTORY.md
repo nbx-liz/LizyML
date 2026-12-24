@@ -19292,5 +19292,5 @@ Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tu
 - **実装で決めたこと**（Proposal の範囲の中）:
   - 検査は `lizyml/core/_seed_range.py` の `refuse_out_of_range_seeds` だけに置き、5 つの method が呼ぶ。`lizyml` の公開の名前には入れない。
   - `int` の 3 つの欄は、schema の class と欄の名前の表（`INT_SEED_FIELDS`）から読む。受け入れ基準 10 のテストは、この表と schema の model の欄を比べる。
-  - config の入れ物は、H-0153 と同じく型が schema の class そのもののときだけ読む。
+  - config の入れ物は、H-0153 と同じく型が schema の class そのもののときだけ読む。校正の `method` と `params` の key は、型が `str` そのもののときだけ比べる（検証を通った config では必ずそうなる）。
 - **テスト**: `tests/test_core/test_h0155_seed_range.py`（受け入れ基準 1〜3・7〜11）、`tests/test_tuning/test_h0155_tune_seed_range.py`（1・4〜6・8・11 の tune の系統）、`tests/test_calibration/test_h0155_calibration_seed.py`（5・6 の校正の値）。

@@ -14,7 +14,7 @@ change.
 
 - `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and
   `restore_tuning` raise `CONFIG_INVALID` (`reason: "seed_out_of_range"`) for
-  such a value in `training.seed`, `split.random_state`,
+  a seed below `0` or above `2**32 - 1` in `training.seed`, `split.random_state`,
   `training.early_stopping.inner_valid.random_state` or, with isotonic
   calibration, `calibration.params.seed` (also as `random_state` or
   `random_seed`). Many of these calls raised a bare `ValueError` or
