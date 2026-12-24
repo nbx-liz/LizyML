@@ -836,7 +836,7 @@ lizyml/
 │   ├── column_name_template.py     生成コードに写す列名の別名 (H-0141)
 │   ├── values.py                   生成するファイルに書く値の変換
 │   ├── identity_template.py        生成コードに写すカテゴリの同一性 (H-0138)
-│   └── templates.py                train.py / predict.py / test_equivalence.py テンプレ
+│   └── templates.py                テンプレート（train.py / predict.py / test_equivalence.py）
 │
 └── core/                           ── Layer 4: Facade ──
     ├── model.py                    Model (組み立てと委譲のみ)

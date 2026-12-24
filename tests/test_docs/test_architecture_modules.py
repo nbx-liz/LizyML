@@ -8,13 +8,18 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "lizyml"
-#: ``_version.py`` is generated at build time and not in the repository.
-NOT_LISTED = {"__init__.py", "_version.py"}
+#: Generated at build time and not in the repository (pyproject.toml, build hook).
+GENERATED = "_version.py"
 
+#: One name per line; a description follows after two or more spaces and does
+#: not itself start with a file name.
 _ENTRY = re.compile(
-    r"^(?P<indent>(?:[│ ] {3})*)[├└]── (?P<name>[A-Za-z0-9_]+(?:\.py|/))(?:\s|$)"
+    r"(?P<indent>(?:[│ ] {3})*)[├└]── (?P<name>[A-Za-z0-9_]+(?:\.py|/))"
+    r"(?: {2,}(?![/ ])(?![A-Za-z0-9_/]+\.py\b).+)?"
 )
 
 
@@ -22,11 +27,14 @@ def listed_modules(text: str) -> list[str]:
     """The package-relative module paths in the document's module tree."""
     section = text.split("\n## モジュール構成\n", 1)[1]
     tree = section.split("```\n", 1)[1].split("\n```", 1)[0]
-    lines = [line for line in tree.splitlines() if re.search(r"[├└]── ", line)]
+    root, *lines = tree.splitlines()
+    assert root == "lizyml/", f"the tree's root is not the package: {root!r}"
     parents: list[str] = []
     found: list[str] = []
     for line in lines:
-        match = _ENTRY.match(line)
+        if line in ("", "│"):
+            continue
+        match = _ENTRY.fullmatch(line)
         assert match is not None, f"unreadable line in the module tree: {line!r}"
         depth = len(match["indent"]) // 4
         assert depth <= len(parents), f"entry without a parent directory: {line!r}"
@@ -38,18 +46,72 @@ def listed_modules(text: str) -> list[str]:
     return found
 
 
-def actual_modules() -> set[str]:
-    return {
-        path.relative_to(PACKAGE).as_posix()
-        for path in PACKAGE.rglob("*.py")
-        if path.name not in NOT_LISTED
+def actual_modules(package: Path = PACKAGE) -> set[str]:
+    modules = {
+        path.relative_to(package).as_posix()
+        for path in package.rglob("*.py")
+        if path.name != "__init__.py"
     }
+    return modules - {GENERATED}
 
 
-def test_the_module_tree_lists_exactly_the_modules_of_the_package() -> None:
-    listed = listed_modules((REPO / "ARCHITECTURE.md").read_text(encoding="utf-8"))
-    actual = actual_modules()
-    assert len(actual) > 100
+def check(text: str, actual: set[str]) -> None:
+    listed = listed_modules(text)
     assert sorted(set(listed)) == sorted(listed), "a module is listed twice"
     assert sorted(actual - set(listed)) == [], "modules the tree does not list"
     assert sorted(set(listed) - actual) == [], "listed modules that do not exist"
+
+
+def test_the_module_tree_lists_exactly_the_modules_of_the_package() -> None:
+    actual = actual_modules()
+    assert len(actual) > 100
+    check((REPO / "ARCHITECTURE.md").read_text(encoding="utf-8"), actual)
+
+
+TREE = """
+## モジュール構成
+
+```
+lizyml/
+│
+├── a.py    text about b.py
+│
+└── core/
+    └── c.py    text
+```
+"""
+
+
+def test_a_matching_tree_passes() -> None:
+    check(TREE, {"a.py", "core/c.py"})
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("lizyml/\n", "other/\n"),
+        ("├── a.py    text about b.py\n", ""),
+        ("├── a.py    text about b.py\n", "├── a.py    text\n├── a.py    text\n"),
+        ("a.py    text about b.py", "a.py / a.py"),
+        ("a.py    text about b.py", "a.py    / a.py"),
+        ("a.py    text about b.py", "a.py    a.py"),
+        ("a.py    text about b.py", "a.py, a.py"),
+        ("a.py    text about b.py", "a.py    text\nx.py"),
+        ("    └── c.py", "└── c.py"),
+        ("└── core/", "└── other/"),
+        ("c.py", "gone.py"),
+    ],
+)
+def test_a_tree_that_differs_from_the_package_fails(old: str, new: str) -> None:
+    assert TREE.count(old) == 1
+    with pytest.raises(AssertionError):
+        check(TREE.replace(old, new), {"a.py", "core/c.py"})
+
+
+def test_only_the_generated_version_module_of_the_root_is_exempt(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "core").mkdir()
+    for name in ("__init__.py", "_version.py", "core/__init__.py", "core/_version.py"):
+        (tmp_path / name).touch()
+    assert actual_modules(tmp_path) == {"core/_version.py"}

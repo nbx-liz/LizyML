@@ -275,7 +275,8 @@ def estimate_tune_memory(
 ```
 
 Returns the largest estimate over the candidate points of the round that `tune`
-with the same arguments would run next (H-0150). The arguments mean what they
+with the same arguments would run next (H-0150), or no estimate (`envelope` is
+`None`) when no point was evaluated. The arguments mean what they
 mean for [`tune`](#tune). Only the next round is covered: with
 `expand_boundary`, a later round's range may be larger. Nothing is written to
 the study and the Model is unchanged, but opening an SQLite URL can create the
@@ -283,14 +284,14 @@ file, so do not call it when the storage file should not exist.
 
 Check `status` before you use the number. While the study does not change, a
 `"complete"` envelope is at least the estimate of every CPU trial sampled from
-the round's ranges. An `"incomplete"` one is not an upper bound. To cap each
-trial instead, pass `memory_budget_bytes` to `tune`.
+the round's ranges. An `"incomplete"` one is not an upper bound. To refuse each
+trial whose own estimate is over a limit, pass `memory_budget_bytes` to `tune`.
 
 **Returns:** [`TuneMemoryEstimate`](#tunememoryestimate)
 
 **Raises:**
 - `LizyMLError(CONFIG_INVALID)` — an `int` of more than 640 digits (`reason: "int_too_long"`, checked first); a seed outside the seed range (`"seed_out_of_range"`); a provider that cannot estimate (`"memory_estimate_unsupported"`).
-- What `tune` raises while it plans the round, for example `TUNING_FAILED` for `resume=True` with neither a held study nor a `storage`. The refusals `tune` makes after planning, those of the memory budget and of queued WAITING trials, are not raised here.
+- What `tune` raises while it plans the round, for example `TUNING_FAILED` for `resume=True` with neither a held study nor a `storage`. The refusals `tune` makes after planning, those of the memory budget and of queued WAITING trials (`reason` `waiting_trial_*`), are not raised here. A WAITING trial can still be refused here in another way: one that holds a parameter its round never declared makes the study's record `inconsistent`, which is `CONFIG_INVALID` (`context["state"] == "inconsistent"`) even when `space=` declares the parameter, where `tune` raises `waiting_trial_outside_round` (H-0152).
 
 ---
 
@@ -683,7 +684,7 @@ Result of `estimate_tune_memory()` (H-0150), from the same module.
 | Field | Type | Description |
 |-------|------|-------------|
 | `status` | `str` | `"complete"` or `"incomplete"`. Only a `"complete"` envelope is an upper bound, and only for the round's ordinary CPU trials. |
-| `envelope` | `MemoryEstimate \| None` | The largest estimate over the evaluated points; `None` when the round runs no trial. |
+| `envelope` | `MemoryEstimate \| None` | The largest estimate over the evaluated points; `None` when no point was evaluated: the round runs no trial (`status` is `"complete"`), or every point failed (`"incomplete"`, see `failures`). |
 | `unresolved` | `tuple[str, ...]` | Dimensions whose bound could not be decided (`device_type` when the device could not). |
 | `waiting_trials` | `int` | Every WAITING trial in the study. |
 | `round` | `int` | The round estimated. |
@@ -807,8 +808,10 @@ are applied over it (see the [Config Reference](config-reference.md)). The
 result can be passed to `Model(config=...)`.
 
 **Raises:**
-- `LizyMLError(CONFIG_INVALID)` — the file cannot be read or parsed, its suffix is not supported, or a key or value is invalid.
+- `LizyMLError(CONFIG_INVALID)` — the file cannot be opened, its suffix is not supported, its text is not valid JSON or YAML, the top level of a YAML file is not a mapping, or validation refuses a key or value.
 - `LizyMLError(CONFIG_VERSION_UNSUPPORTED)` — `config_version` is not supported.
+
+Not every malformed input is a `LizyMLError`. For example, a file that is not UTF-8 raises `UnicodeDecodeError`, a JSON file whose top level is an array raises `AttributeError`, and a list as `model.name` raises `TypeError`.
 
 ---
 
