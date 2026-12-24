@@ -17,29 +17,28 @@ not change.
   a seed below `0` or above `2**32 - 1` in `training.seed`, `split.random_state`,
   `training.early_stopping.inner_valid.random_state` or, with isotonic
   calibration, `calibration.params.seed` (also as `random_state` or
-  `random_seed`). Many of these calls raised a bare exception such as
-  `ValueError` or `TypeError`, or `TUNING_FAILED`.
+  `random_seed`). Before, many of these calls failed too, often with a bare
+  exception.
 - The last three methods still refuse an `int` of more than 640 digits first,
   with `reason: "int_too_long"` (H-0153).
 - A calibration seed of another type than `int` is judged by the table in
   [Seed range](config-reference.md#seed-range). For example, `-0.5` and
   `Path("7")` are accepted, and `None` and `"x"` are refused.
-- These calls used to work and are refused now. Choose a seed in the range.
-  - `fit` with such a `training.seed` and a split that uses no seed
-    (`group_kfold`, `time_series` and the like), and the two estimates.
-  - Any call with such a `random_state` that the config leaves unused, for
-    example under `shuffle: false`, with early stopping off, or in
-    `group_holdout`.
-  - `inner_valid.random_state` (with `stratify: false`) or
-    `calibration.params.seed` of `2**32` or more.
-  - The tune calls and the estimates with a `calibration.params.seed` such as
-    `-1`, `"x"` or `None`. Only `fit` used to read it. A type that the check of
-    the calibration parameters does not accept, such as `bytes`, was already
-    refused, except by `restore_tuning`, which does not run that check.
-  - `fit` with a `calibration.params.seed` that `int()` reads as a negative
-    number, and fewer than 20 rows to calibrate on.
-  - Any call with a `calibration.params.seed` given as a string or `Path` of
-    more than 640 characters, even when it spells a number in the range.
+- Some calls that worked in v0.25.0 are refused now, because a field is checked
+  even when the call does not use it, or used to accept the value. Choose a seed
+  in the range. The table gives examples; for `restore_tuning`, the study was
+  made with the same config.
+
+  | Example | Calls that worked in v0.25.0 |
+  |---|---|
+  | `training.seed` of `-1` or `2**32`, with `split.method` `group_kfold` or `time_series` | `fit`, `estimate_memory`, `estimate_tune_memory` |
+  | `split.random_state` of `-1` or `2**32`, with `shuffle: false` | all five |
+  | `inner_valid.random_state` of `-1` or `2**32`, with early stopping off or in `group_holdout` | all five |
+  | `inner_valid.random_state` of `2**32`, in `holdout` with `stratify: false` | all five |
+  | isotonic `calibration.params.seed` of `2**32`, or the string `"0" * 640 + "7"` | all five |
+  | isotonic `calibration.params.seed` of `-1`, `"x"` or `None` | all but `fit` |
+  | isotonic `calibration.params.seed` of `-1`, with fewer than 20 rows to calibrate on | `fit` |
+
 - A model saved with such a seed still loads, predicts, evaluates and exports.
   Its `fit` and tune calls are refused.
 - A stored study made from a config with an unused `random_state` out of the
