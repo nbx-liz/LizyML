@@ -5,7 +5,7 @@ release from v0.5.0 onward.
 
 ---
 
-## Unreleased
+## v0.26.0
 
 ### Seeds outside `0` to `2**32 - 1` are refused (H-0155)
 
@@ -17,7 +17,8 @@ change.
   a seed below `0` or above `2**32 - 1` in `training.seed`, `split.random_state`,
   `training.early_stopping.inner_valid.random_state` or, with isotonic
   calibration, `calibration.params.seed` (also as `random_state` or
-  `random_seed`). Many of these calls raised a bare `ValueError` or
+  `random_seed`). The calibration seed is judged after `int()`, so `-0.5` is
+  read as `0` and accepted. Many of these calls raised a bare `ValueError` or
   `TypeError`, or `TUNING_FAILED`.
 - These calls used to work and are refused now. Choose a seed in the range.
   - `fit` with such a `training.seed` and a split that uses no seed
@@ -30,8 +31,8 @@ change.
   - The tune calls and the estimates with a `calibration.params.seed` that is
     out of the range or cannot be read as an integer. Only `fit` used to read
     it.
-  - `fit` with a negative `calibration.params.seed` and fewer than 20 rows to
-    calibrate on.
+  - `fit` with a `calibration.params.seed` that `int()` reads as a negative
+    number, and fewer than 20 rows to calibrate on.
   - `fit` with a `calibration.params.seed` given as a string or `Path` of more
     than 640 characters.
 - A model saved with such a seed still loads, predicts, evaluates and exports.

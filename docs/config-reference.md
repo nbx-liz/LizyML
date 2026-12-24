@@ -424,9 +424,11 @@ context names the `field` and carries `min`, `max` and `value`. The fields are:
 - `training.early_stopping.inner_valid.random_state`
 - `calibration.params.seed` with `method="isotonic"`, also written as
   `random_state` or `random_seed`. An `int`, `bool` or `float`, or a string of
-  at most 640 characters, is accepted when `int()` maps it into the range. A
-  NumPy scalar or a `Path` is first converted to one of these types. A value of
-  any other type, such as `Decimal` or a list, is refused.
+  at most 640 characters, is accepted when `int()` maps it into the range, so
+  `-0.5` is read as `0`. A `Path`, and a NumPy integer, `float16`, `float32`,
+  `float64`, bool or string scalar, are first converted to one of these types.
+  Any other value is refused, such as `Decimal`, `np.timedelta64`, a complex
+  number or a list.
 
 A field is checked even when the rest of the config leaves it unused. Building
 or loading a model does not check it, so a saved model with such a seed still

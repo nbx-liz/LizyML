@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-24
+
 ### Changed
 
 - **A seed outside `0` to `2**32 - 1` is refused before training** (H-0155, [#464](https://github.com/nbx-liz/LizyML/issues/464)). `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and `restore_tuning` now raise `CONFIG_INVALID` with `reason: "seed_out_of_range"` (context `field`, `min`, `max` and `value`) for `training.seed`, `split.random_state`, `training.early_stopping.inner_valid.random_state` and, with isotonic calibration, `calibration.params.seed` (also as `random_state` or `random_seed`), before they load data, create a run directory or open a storage. Before, such a seed escaped as a bare `ValueError` or `TypeError` from scikit-learn or Optuna, or failed every trial. A field is checked even when the config leaves it unused, so some calls that worked are refused; the migration guide lists them. Results for seeds in the range do not change, and a saved model with such a seed still loads, predicts, evaluates and exports.
+
+- **The lock file and CI moved to newer dependencies** (Dependabot, #466-#468 and #470-#472): plotly 7.2.0, ipykernel 7.3.0, pytest-cov 7.1.0, ruff 0.17.7 and types-pyyaml, and `astral-sh/setup-uv` v10.4.2 in the workflows. The library's dependency ranges are unchanged.
 
 ### Fixed
 
