@@ -21,6 +21,7 @@ from tests.test_core.test_h0155_seed_range import (
     SPLIT,
     TRAINING,
     assert_seed_error,
+    mutate_calibration,
     mutated_model,
     put_seed,
     seed_config,
@@ -260,3 +261,16 @@ def test_11_control_tune_family_preserves_mutated_config_behavior(
         match = "ratio" if change == "inner_valid" else "model|tuning"
         with pytest.raises(AttributeError, match=match):
             run_tuning(model, method, storage)
+
+
+@pytest.mark.parametrize("change", ["method", "params"])
+def test_11_control_restore_preserves_missing_tuning_error(change: str) -> None:
+    cfg = seed_config()
+    del cfg["tuning"]
+    model = Model(cfg)
+    mutate_calibration(model, change)
+    with pytest.raises(LizyMLError, match="No tuning configuration found") as caught:
+        model.restore_tuning(
+            storage=optuna.storages.InMemoryStorage(), study_name=STUDY_NAME
+        )
+    assert caught.value.code is ErrorCode.CONFIG_INVALID

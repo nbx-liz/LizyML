@@ -102,7 +102,7 @@ def refuse_out_of_range_seeds(config: Any) -> None:
 
     calibration = _read_field(config, _CALIBRATION)
     method = _read_field(calibration, _CALIBRATION_METHOD)
-    if method != "isotonic":
+    if type(method) is not str or method != "isotonic":
         return
     params = _read_field(calibration, _CALIBRATION_PARAMS)
     if type(params) is not dict:
@@ -111,6 +111,8 @@ def refuse_out_of_range_seeds(config: Any) -> None:
     from lizyml.estimators.lgbm.param_names import LGBM_CANONICAL_NAME
 
     for name, value in params.items():
+        if type(name) is not str:
+            continue
         if LGBM_CANONICAL_NAME.get(name, name) == "seed" and not _calibration_seed_ok(
             value
         ):

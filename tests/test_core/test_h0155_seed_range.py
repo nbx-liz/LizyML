@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import weakref
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -110,9 +111,10 @@ def test_1_fit_and_estimate_refuse_each_field(
     output = tmp_path / "runs"
     model = Model(cfg, output_dir=output)
     run_id = Mock(wraps=model_module.generate_run_id)
-    provider = Mock(wraps=_model_memory.get_provider)
+    provider_module = model_module if method == "fit" else _model_memory
+    provider = Mock(wraps=provider_module.get_provider)
     monkeypatch.setattr(model_module, "generate_run_id", run_id)
-    monkeypatch.setattr(_model_memory, "get_provider", provider)
+    monkeypatch.setattr(provider_module, "get_provider", provider)
 
     with pytest.raises(LizyMLError) as caught:
         getattr(model, method)(data=seed_frame())
@@ -290,6 +292,27 @@ class SeedSubclass(int):
     """A post-validation seed with a type outside the range check."""
 
 
+class CalibrationMethodTarget:
+    """A weak-referenceable target for a mutated calibration method."""
+
+
+class UncomparableParamKey:
+    def __hash__(self) -> int:
+        return hash("seed") ^ 1
+
+    def __eq__(self, other: object) -> bool:
+        raise RuntimeError("no comparison")
+
+
+def mutate_calibration(model: Model, change: str) -> None:
+    if change == "method":
+        target = CalibrationMethodTarget()
+        model._cfg.calibration.method = weakref.proxy(target)
+        del target
+    else:
+        model._cfg.calibration.params = {UncomparableParamKey(): 1}
+
+
 def mutated_model(change: str) -> Model:
     model = Model(seed_config())
     if change == "inner_valid":
@@ -331,3 +354,27 @@ def test_11_control_mutated_config_preserves_downstream_behavior(
     else:
         with pytest.raises(error, match=match):
             run(data=seed_frame())
+
+
+def test_11_control_estimate_preserves_dead_calibration_method_error() -> None:
+    model = Model(seed_config())
+    mutate_calibration(model, "method")
+    with pytest.raises(TypeError, match="unhashable type: 'weakref.ProxyType'"):
+        model.estimate_memory(data=seed_frame())
+
+
+def test_11_control_estimate_preserves_unknown_calibration_key_error() -> None:
+    model = Model(seed_config())
+    mutate_calibration(model, "params")
+    with pytest.raises(LizyMLError, match="Unknown lgbm parameter name") as caught:
+        model.estimate_memory(data=seed_frame())
+    assert caught.value.code is ErrorCode.CONFIG_INVALID
+
+
+def test_11_estimate_checks_seed_after_skipping_non_string_key() -> None:
+    model = Model(seed_config())
+    mutate_calibration(model, "params")
+    model._cfg.calibration.params["seed"] = -1
+    with pytest.raises(LizyMLError) as caught:
+        model.estimate_memory(data=seed_frame())
+    assert_seed_error(caught.value, CALIBRATION, -1)
