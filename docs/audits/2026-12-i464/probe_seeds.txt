@@ -195,7 +195,7 @@ tune, split.random_state=-1: TUNING_FAILED; stored trials: ['FAIL']
 == a saved model with such a seed
 seed -1: ok Model
 seed 4294967296: ok Model
-== LightGBM alone: SHA-256 of the model text, without its parameters
+== LightGBM alone: SHA-256 of the model text before its parameters
 7 1c8f49e514dffe8a7ec659ca0e3063ae2c8675393354ef2967298d9ab06cd1fc
 2147483655 1c8f49e514dffe8a7ec659ca0e3063ae2c8675393354ef2967298d9ab06cd1fc
 123 0906936625a35844d0288180d871939185775bcf38978c30fd43c7db3828b0de

@@ -6,8 +6,8 @@ warning's ``stacklevel`` moves. Needs Python 3.12. ``run_replay.sh`` runs the
 suite in three shards.
 
 A call is counted once, by its first seed out of the rule: under ``refused``, or
-under ``refused_by_h0153`` when it is a tune call whose seeds hold an ``int``
-above 640 digits, which the check of H-0153 refuses first.
+under ``refused_by_h0153`` when it is a tune call that the shipped check of
+H-0153, run here on the same config and arguments, refuses first.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from seed_rule import ENTRY_POINTS, TUNE_FAMILY, seeds
 from seed_rule import refused as is_refused
 
 SHARD, SHARDS = (int(n) for n in os.environ.get("SEED_REPLAY_SHARD", "0/1").split("/"))
+#: What H-0153 leaves out of its roots; ``self`` is not an argument.
+EXCLUDED = ("self", "data", "memory_budget_bytes")
 calls: collections.Counter[str] = collections.Counter()
 judged: collections.Counter[str] = collections.Counter()
 no_config: collections.Counter[str] = collections.Counter()
@@ -33,9 +35,21 @@ refused_by_h0153: list[str] = []
 _targets: dict[Any, str] = {}
 
 
-def _judge(where: str, cfg: Any) -> None:
-    from lizyml.core.magnitude import int_too_long
+def _h0153_refuses(where: str, arguments: dict[str, Any]) -> bool:
+    """Run the shipped entry check of H-0153 on what the call was given."""
+    from lizyml.core._tune_budget import refuse_long_ints
+    from lizyml.core.exceptions import LizyMLError
 
+    roots = {name: value for name, value in arguments.items() if name not in EXCLUDED}
+    try:
+        refuse_long_ints(f"Model.{where}", arguments["self"]._cfg, roots)
+    except LizyMLError:
+        return True
+    return False
+
+
+def _judge(where: str, arguments: dict[str, Any]) -> None:
+    cfg = arguments["self"]._cfg
     found = seeds(cfg)
     if not found:
         no_config[f"{where}: {type(cfg).__name__}"] += 1
@@ -44,7 +58,7 @@ def _judge(where: str, cfg: Any) -> None:
     if not bad:
         return
     line = f"{where} {bad[0]} {os.environ.get('PYTEST_CURRENT_TEST', '?')}"
-    earlier = where in TUNE_FAMILY and any(int_too_long(value) for _, value in found)
+    earlier = where in TUNE_FAMILY and _h0153_refuses(where, arguments)
     (refused_by_h0153 if earlier else refused).append(line)
 
 
@@ -52,7 +66,7 @@ def _on_start(code: Any, _offset: int) -> None:
     where = _targets[code]
     calls[where] += 1
     try:
-        _judge(where, sys._getframe(1).f_locals["self"]._cfg)
+        _judge(where, dict(sys._getframe(1).f_locals))
     except Exception as exc:  # counted, never raised into a test
         unread[f"{where}: {type(exc).__name__}: {exc}"] += 1
 

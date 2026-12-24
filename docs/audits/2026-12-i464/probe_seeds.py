@@ -262,7 +262,7 @@ def main() -> None:
         model.export(path)
         print(f"seed {seed}: {outcome(lambda p=path: type(Model.load(p)).__name__)}")
 
-    print("== LightGBM alone: SHA-256 of the model text, without its parameters")
+    print("== LightGBM alone: SHA-256 of the model text before its parameters")
     pairs = (7, 2**31 + 7, 123, 2**31 + 123, 2**31 - 1, 2**32 - 1, -1)
     for seed in pairs:
         print(seed, lightgbm_model(seed))

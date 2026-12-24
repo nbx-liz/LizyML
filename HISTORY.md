@@ -19187,7 +19187,7 @@ seed の欄には範囲の検査が無い。負の値や `2**32` 以上の値は
 
 - **拒否が遅い。** 失敗した `fit` は、出力の directory に run の directory を残す。`split.random_state` が範囲の外の `tune` は、失敗した trial を study に残す。今の校正の設定の検査も、`fit` では run の directory を作った後、`tune` では storage を開いた後に働く。
 - **schema に範囲を置くと、保存したモデルが読めなくなる。** `Model.load` は保存した config を `LizyMLConfig` で検証する。`time_series` と `training.seed` の `-1`・`2**32` で学習したモデルは今は読める。欄に範囲を付けて試すと、どちらも `CONFIG_INVALID` になった（#464 issuecomment-8000477469）。
-- **LightGBM は `seed` の下位 31 bit だけを使うように見える。** `7` と `2**31 + 7`、`123` と `2**31 + 123` では、学習したモデルの text が、parameter の節を除いて一致した。分割と sampler はこれらを区別するので、`2**31` 以上の seed も使える。拒否はせず、文書に書く。
+- **LightGBM は `seed` の下位 31 bit だけを使うように見える。** `7` と `2**31 + 7`、`123` と `2**31 + 123` では、学習したモデルの text の、parameter の節より前（header と木）が一致した。分割と sampler はこれらを区別するので、`2**31` 以上の seed も使える。拒否はせず、文書に書く。
 - `calibration.params.seed` は型の検査が無く、isotonic が `int()` に通す。`1.5`・`"7"`・`True` は受け付けられ、`None` は生の `TypeError`、`"x"` は生の `ValueError` になる。長い数字の文字列と `10**640` の結果は、Python の桁数の上限の設定で変わる。循環した `dict` は、今の検査の中で生の `RecursionError` になる。
 - 受け入れ基準の各項目の今の結果は `probe_acceptance.txt` にある。
 
@@ -19264,7 +19264,7 @@ seed の欄には範囲の検査が無い。負の値や `2**32` 以上の値は
 3. （赤）違反が 2 つあるときは、方針 3 の順で最初の欄を報告する。
 4. （赤）4 つの欄のどれでも、拒否した `fit` は run の directory を作らない。拒否した tune の系統は storage を開かず、ファイルを作らない。既にある study の属性と trial、Model の fit と tune の結果は変わらない。
 5. （赤）方針 4 の表の外の値は、`fit` で方針 5 の拒否になり、run の directory を作らない。値は `-1.0`・`"-7"`・`None`・`"x"`・`inf`・`nan`・`np.int64(-1)`・`b"7"`・`[7]`・循環した `dict`・`10**640`・641 文字の `"0…07"`・同じ文字の `Path` である。最後の 3 つは、桁数の上限 4300・0・640 のどれでも同じになる。ほかの 4 つの method では、`"x"` と `b"7"` で確かめる。
-6. （対照）`fit` は `1.5`・`"7"`・`True`・`-0.5`・`np.int64(7)`・`Path("7")` を受け付け、結果は今と同じである。`platt` の `seed` と `{"seed": 7, "random_seed": 8}` は、今と同じ拒否になる。（赤）`{"seed": 7, "random_seed": -1}` は、`fit`・`tune`・`restore_tuning` で方針 5 の拒否になり、run の directory も storage のファイルも作らない。
+6. （対照）`fit` は `1.5`・`"7"`・`True`・`-0.5`・`np.int64(7)`・`Path("7")` を受け付け、結果は今と同じである。`platt` の `seed` と `{"seed": 7, "random_seed": 8}` は、今と同じ拒否になる。`{"seed": 7, "random_seed": 8}` の `restore_tuning` は、同じ config の study から今と同じ結果を返す。（赤）`{"seed": 7, "random_seed": -1}` は、`fit`・`tune`・`restore_tuning` で方針 5 の拒否になり、run の directory も storage のファイルも作らない。
 7. （対照）`0` と `2**32 - 1` は、全ての欄と、校正の 3 つの綴りで受け付けられる。`split.random_state: null` は継承のままである。
 8. （赤）`fit` に 640 桁を超える seed を渡すと、`sys.set_int_max_str_digits` の上限 4300・0・640 のどれでも方針 5 の拒否になる。文・`context`・`repr(exc)` は値の 10 進を含まない。（対照）tune の系統の理由は `int_too_long` のままである。
 9. （対照）範囲の外の seed で学習して保存したモデルを読み込み、`predict`・`evaluate`・`export`・`export_code` が今と同じに動く。（赤）その Model の `fit` は拒否される。範囲の外の seed では新しく学習できなくなるので、保存した config の `seed` を書き換えたモデルで確かめる。

@@ -8,19 +8,23 @@ MAX_SEED = 2**32 - 1
 MAX_TEXT = 640
 TUNE_FAMILY = ("tune", "estimate_tune_memory", "restore_tuning")
 ENTRY_POINTS = ("fit", "estimate_memory", *TUNE_FAMILY)
-_PLAIN = (bool, int, float, str)
+
+
+def _plain(value: Any) -> bool:
+    """Whether the exact type is one of the table's, compared by identity."""
+    return any(type(value) is kind for kind in (bool, int, float, str))
 
 
 def calibration_seed_ok(value: Any) -> bool:
     """Policy 4: decide by the exact type, normalising only other types."""
-    if type(value) not in _PLAIN:
+    if not _plain(value):
         from lizyml.core.param_domain import normalise_value
 
         try:
             value = normalise_value(value)
         except Exception:  # policy 4: a value that cannot be normalised is refused
             return False
-        if type(value) not in _PLAIN:
+        if not _plain(value):
             return False
     if type(value) is str and len(value) > MAX_TEXT:
         return False

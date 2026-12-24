@@ -47,17 +47,18 @@ def config(place: str, value: Any) -> dict[str, Any]:
     }
 
 
-def recorded(name: str, place: str, value: Any) -> tuple[int, int, int]:
+def recorded(name: str, place: str, value: Any, **more: Any) -> tuple[int, int, int]:
     """(calls, refused, refused by H-0153) that one call to *name* adds."""
     model = Model(config(place, value))
     stored = {"storage": "sqlite://", "study_name": "s"}
+    arguments = {**(stored if name == "restore_tuning" else {}), **more}
     before = (
         plugin.calls[name],
         len(plugin.refused),
         len(plugin.refused_by_h0153),
     )
     with contextlib.suppress(Exception):  # no data: the call always fails
-        getattr(model, name)(**(stored if name == "restore_tuning" else {}))
+        getattr(model, name)(**arguments)
     assert not plugin.unread
     return (
         plugin.calls[name] - before[0],
@@ -81,9 +82,37 @@ def test_a_seed_in_range_is_not(name: str, place: str, value: int) -> None:
 
 
 @pytest.mark.parametrize("name", ENTRY_POINTS)
-def test_a_long_int_belongs_to_h0153_in_the_tune_calls(name: str) -> None:
+@pytest.mark.parametrize(
+    ("place", "value"),
+    [("training", 10**640), ("seed", 10**640), ("seed", [10**640])],
+    ids=["field", "calibration", "nested"],
+)
+def test_a_long_int_belongs_to_h0153_in_the_tune_calls(
+    name: str, place: str, value: Any
+) -> None:
     expected = (1, 0, 1) if name in TUNE_FAMILY else (1, 1, 0)
-    assert recorded(name, "training", 10**640) == expected
+    assert recorded(name, place, value) == expected
+
+
+@pytest.mark.parametrize("name", TUNE_FAMILY)
+def test_a_long_int_in_an_argument_belongs_to_h0153(name: str) -> None:
+    found = recorded(name, "training", -1, study_name=[10**640])
+    assert found == (1, 0, 1)
+
+
+class _EqualsInt(type):
+    """A metaclass whose classes compare equal to ``int``."""
+
+    def __eq__(cls, other: object) -> bool:
+        return other is int or cls is other
+
+    def __hash__(cls) -> int:
+        return hash(int)
+
+
+class PretendInt(metaclass=_EqualsInt):
+    def __int__(self) -> int:
+        return 7
 
 
 CYCLE: dict[str, Any] = {}
@@ -100,7 +129,16 @@ def test_the_calibration_values_that_pass(value: Any) -> None:
 @pytest.mark.parametrize(
     "value",
     [-1, -1.0, "-7", "x", None, float("inf"), float("nan"), 2.0**32, 10**640]
-    + ["0" * 640 + "7", Path("0" * 640 + "7"), np.int64(-1), b"7", [7], {}, CYCLE],
+    + [
+        "0" * 640 + "7",
+        Path("0" * 640 + "7"),
+        np.int64(-1),
+        b"7",
+        [7],
+        {},
+        CYCLE,
+        PretendInt(),
+    ],
     ids=lambda value: type(value).__name__,
 )
 def test_the_calibration_values_that_do_not(value: Any) -> None:

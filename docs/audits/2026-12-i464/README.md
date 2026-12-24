@@ -16,8 +16,8 @@ with `PYTHONPATH=docs/audits/2026-12-i464:.`.
 
 The eight-digit digests in the probe outputs are of the OOF predictions and
 compare runs within one file only. The last section of `probe_seeds.txt` trains
-with LightGBM alone and compares the whole text of the models, without the
-section that lists the parameters.
+with LightGBM alone and compares the text of the models up to the section that
+lists the parameters, which holds the header and the trees.
 
 ## Replay
 
@@ -28,6 +28,6 @@ section that lists the parameters.
 them already. 3 calls come from a signature test of H-0153 that uses a bare
 `object()` as the config, which the check skips. The three shards ended with:
 
-- `5985 passed, 10 skipped, 197 warnings in 1241.15s (0:20:41)`
-- `3498 passed, 9 skipped, 174 warnings in 768.81s (0:12:48)`
-- `15729 passed, 247 skipped, 655 warnings in 935.53s (0:15:35)`
+- `5985 passed, 10 skipped, 197 warnings in 1524.19s (0:25:24)`
+- `3498 passed, 9 skipped, 174 warnings in 691.47s (0:11:31)`
+- `15729 passed, 247 skipped, 655 warnings in 996.12s (0:16:36)`
