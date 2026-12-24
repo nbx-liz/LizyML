@@ -19289,6 +19289,9 @@ Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tu
   - `h0155-proposal-confirm`（loop round 4、`448c329`）: APPROVE。
   - merge: PR #484 で develop に squash merge した（`d5b6026`）。
   - 教訓: 測定の script は、出荷済みの検査を写さずにそのまま呼ぶ。受け入れ基準の手順は、実際に測った手順から書く。
+- **実装のレビュー**（lizy-reviewer、Codex。実装も Codex が書いた）:
+  - `i464-impl-review`: round 1（`b648d70`）は major 1 件・minor 3 件。検証の後で校正の `method` を差し替えた config で、検査自体が例外を出した。round 2（`31dccc1`）は APPROVE、文書の minor 2 件は v0.26.0 の準備の PR で直した。
+  - merge: PR #485 で develop に squash merge した（`98e6362`）。
 - **実装で決めたこと**（Proposal の範囲の中）:
   - 検査は `lizyml/core/_seed_range.py` の `refuse_out_of_range_seeds` だけに置き、5 つの method が呼ぶ。`lizyml` の公開の名前には入れない。
   - `int` の 3 つの欄は、schema の class と欄の名前の表（`INT_SEED_FIELDS`）から読む。受け入れ基準 10 のテストは、この表と schema の model の欄を比べる。
