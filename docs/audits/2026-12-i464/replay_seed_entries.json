@@ -1,0 +1,34 @@
+{
+  "calls": {
+    "estimate_memory": 38,
+    "estimate_tune_memory": 521,
+    "fit": 2225,
+    "restore_tuning": 430,
+    "tune": 3050
+  },
+  "calls_without_a_config": {
+    "estimate_tune_memory: object": 1,
+    "restore_tuning: object": 1,
+    "tune: object": 1
+  },
+  "entry_calls": 6264,
+  "overlap_with_h0153": [
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-estimate_tune_memory-assigned_seed] (call)",
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-estimate_tune_memory-assigned_seed] (call)",
+    "estimate_tune_memory training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-estimate_tune_memory-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-restore_tuning-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-restore_tuning-assigned_seed] (call)",
+    "restore_tuning training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-restore_tuning-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit0-tune-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit4300-tune-assigned_seed] (call)",
+    "tune training.seed tests/test_tuning/test_h0153_int_digit_bound.py::test_a_long_int_in_the_config_is_refused[limit640-tune-assigned_seed] (call)"
+  ],
+  "refused": [],
+  "seed_values_judged": {
+    "calibration.params.seed": 2,
+    "inner_valid.random_state": 6247,
+    "split.random_state": 6039,
+    "training.seed": 6261
+  },
+  "unread": {}
+}

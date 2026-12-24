@@ -90,6 +90,8 @@ Default when `split` is omitted:
 `training.seed` (H-0080). An explicit `random_state` overrides it. Because
 `training.seed` also defaults to `42`, a fully-default config reproduces the
 historical seed; only changing `training.seed` now also changes the CV folds.
+An explicit value must be from `0` to `2**32 - 1` (see
+[Seed range](#seed-range)).
 
 Time-series notes:
 
@@ -378,7 +380,7 @@ Runtime-injected default:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `seed` | `int` | No | `42` | Global training seed. |
+| `seed` | `int` | No | `42` | Global training seed, from `0` to `2**32 - 1` (see [Seed range](#seed-range)). |
 | `early_stopping` | `object` | No | `{}` | Early stopping behavior. |
 
 `training.early_stopping`:
@@ -409,6 +411,38 @@ Resolution rules:
   - `blocked_group_kfold` -> `blocked_group_inner_valid` (group-isolated + time-ordered + stratified for classification; falls back to row-level split when < 4 groups)
   - otherwise -> `holdout(stratify=False)`
 - `validation_ratio` and `inner_valid` should not be explicitly set together (except round-trip-equivalent holdout dump values).
+
+### Seed range
+
+`fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and `restore_tuning`
+refuse a seed outside `0` to `2**32 - 1` with `CONFIG_INVALID`
+(`reason: "seed_out_of_range"`), before they load data or write anything. The
+context names the `field` and carries `min`, `max` and `value`. In the last
+three methods, an `int` of more than 640 digits is refused before that, with
+`reason: "int_too_long"` (H-0153). The fields are:
+
+- `training.seed`
+- `split.random_state` (`null` inherits `training.seed`)
+- `training.early_stopping.inner_valid.random_state`
+- `calibration.params.seed` with `method="isotonic"`, also written as
+  `random_state` or `random_seed`
+
+The calibration seed is not limited to `int`. It is judged by its exact type:
+
+| Type | Accepted when |
+|---|---|
+| `int`, `bool` | The value is in the range. |
+| `float` | `int(value)` is in the range, so `-0.5` is read as `0`. |
+| `str` | It has at most 640 characters, and `int(value)` works and is in the range. |
+| `Path`, and a NumPy integer, `float16`, `float32`, `float64`, bool or string scalar | The `str`, `int`, `float` or `bool` it is converted to is accepted by the rows above. |
+| Any other type, such as `None`, a subclass of `int` (an `IntEnum` member), `Decimal`, `np.timedelta64`, `bytes`, a complex number or a list | Never. |
+
+A field is checked even when the rest of the config leaves it unused. Building
+or loading a model does not check it, so a saved model with such a seed still
+loads and predicts.
+
+LightGBM appears to use only the low 31 bits of `seed`: `7` and `2**31 + 7`
+grew the same trees. The CV splits and the tuning sampler tell them apart.
 
 ## `tuning`
 

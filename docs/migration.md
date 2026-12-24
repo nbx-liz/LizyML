@@ -5,6 +5,45 @@ release from v0.5.0 onward.
 
 ---
 
+## v0.26.0
+
+### Seeds outside `0` to `2**32 - 1` are refused (H-0155)
+
+No action is needed for an `int` seed from `0` to `2**32 - 1`: its results do
+not change.
+
+- `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and
+  `restore_tuning` raise `CONFIG_INVALID` (`reason: "seed_out_of_range"`) for
+  a seed below `0` or above `2**32 - 1` in `training.seed`, `split.random_state`,
+  `training.early_stopping.inner_valid.random_state` or, with isotonic
+  calibration, `calibration.params.seed` (also as `random_state` or
+  `random_seed`). Before, many of these calls failed too, often with a bare
+  exception.
+- The last three methods still refuse an `int` of more than 640 digits first,
+  with `reason: "int_too_long"` (H-0153).
+- A calibration seed of another type than `int` is judged by the table in
+  [Seed range](config-reference.md#seed-range). For example, `-0.5` and
+  `Path("7")` are accepted, and `None` and `"x"` are refused.
+- Some calls that worked in v0.25.0 are refused now, because a field is checked
+  even when the call does not use it, or used to accept the value. Choose a seed
+  in the range. The table gives examples; for `restore_tuning`, the study was
+  made with the same config.
+
+  | Example | Calls that worked in v0.25.0 |
+  |---|---|
+  | `training.seed` of `-1` or `2**32`, with `split.method` `group_kfold` or `time_series` | `fit`, `estimate_memory`, `estimate_tune_memory` |
+  | `split.random_state` of `-1` or `2**32`, with `shuffle: false` | all five |
+  | `inner_valid.random_state` of `-1` or `2**32`, with early stopping off or in `group_holdout` | all five |
+  | `inner_valid.random_state` of `2**32`, in `holdout` with `stratify: false` | all five |
+  | isotonic `calibration.params.seed` of `2**32`, or the string `"0" * 640 + "7"` | all five |
+  | isotonic `calibration.params.seed` of `-1`, `"x"` or `None` | all but `fit` |
+  | isotonic `calibration.params.seed` of `-1`, with fewer than 20 rows to calibrate on | `fit` |
+
+- A model saved with such a seed still loads, predicts, evaluates and exports.
+  Its `fit` and tune calls are refused.
+- A stored study made from a config with an unused `random_state` out of the
+  range cannot be resumed with that config.
+
 ## v0.25.0
 
 ### Ints above 640 digits are refused by the tune entry points (H-0153)

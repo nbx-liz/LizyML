@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-24
+
+### Changed
+
+- **A seed outside `0` to `2**32 - 1` is refused before training** (H-0155, [#464](https://github.com/nbx-liz/LizyML/issues/464)). `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and `restore_tuning` now raise `CONFIG_INVALID` with `reason: "seed_out_of_range"` (context `field`, `min`, `max` and `value`) for `training.seed`, `split.random_state`, `training.early_stopping.inner_valid.random_state` and, with isotonic calibration, `calibration.params.seed` (also as `random_state` or `random_seed`), before they load data, create a run directory or open a storage. In the last three methods, an `int` of more than 640 digits is still refused first, with `reason: "int_too_long"` (H-0153). The calibration seed may be written as another type than `int`, so it is judged by its type and by what `int()` makes of it; a string of more than 640 characters is refused whatever number it spells. The config reference states the full rule. Before, the outcome depended on the call: many failed, often with a bare exception, and others were accepted. A field is checked even when the config leaves it unused. The migration guide gives examples of calls that worked and are refused now. An accepted seed gives the same results as before, and a saved model with a refused seed still loads, predicts, evaluates and exports.
+
+- **The lock file and CI moved to newer dependencies** (Dependabot, #466-#468 and #470-#472): plotly 7.2.0, ipykernel 7.3.0, pytest-cov 7.1.0, ruff 0.17.7 and types-pyyaml, and `astral-sh/setup-uv` v10.4.2 in the workflows. The library's dependency ranges are unchanged.
+
+### Fixed
+
+- **`estimate_tune_memory` can bound a search space that holds `min_data_in_bin_ratio` or `min_data_in_bin`** ([#475](https://github.com/nbx-liz/LizyML/issues/475)). The provider's list of parameters that the estimate does not read left both out, so for a round with trials to run the result was `incomplete`, with the name in `unresolved`. They only merge histogram bins, which the estimate counts without them, so such a space can now be `complete`. The estimated bytes do not change.
+
+- **A stored step of 0 is refused when a resume expands the boundary** ([#476](https://github.com/nbx-liz/LizyML/issues/476)). `tune(resume=True)` and `estimate_tune_memory(resume=True)` raised a bare `ZeroDivisionError` when the last round's recorded space had a dimension with a step of 0 and the best value was near its edge. They now raise `CONFIG_INVALID` with `reason: "step_not_positive"` before any write, as they already did without the expansion. LizyML never records such a step; it takes a record edited or written by something else. A `space=` that changes the declaration of the dimension, or leaves it out where `space_mode: replace` allows that, still resumes the study.
+
 ## [0.25.0] - 2026-12-22
 
 ### Changed

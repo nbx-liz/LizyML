@@ -19141,4 +19141,159 @@ Firing rate: 1/1878 of `classify_study` calls in the whole test suite (`pytest -
   - `h0154-impl-review` round 1（`539c2e2`）: major 1 件（開いた round の `timeout` の拒否を、基準 10 の 3 つの上限で確かめるテストが無い）、minor 1 件（`docs/api.md` の状態の表で `unreadable` と `inconsistent` が重なる）、未確認の観点 1 つ（最低版の全てのテスト。CI の結果が要る）。
   - `h0154-impl-review` round 2（`12e20a1`）: APPROVE（欠陥の指摘なし、5 つの観点を全て確認）。round 2 の前の loop 監視は DELIVERABLE-FOCUSED だった。
   - merge: PR #478 で develop に squash merge した（`b065e55`）。CI は lowest-direct を含めて緑だった。
-- **残り**: 受け入れ基準 14 のうち、6 と 7 のテストを W で走らせた記録は、まだ無い。#457 はその記録まで閉じない。
+- **残り**: 無い。受け入れ基準 14 のうち、6 と 7 のテストは 2026-12-23 に W で走らせ、107 passed（Python 3.11.14）を記録して #457 を閉じた（#457 issuecomment-7987441263）。
+
+## H-0155: 学習と見積もりの入口で、全ての seed の欄を `0`〜`2**32 - 1` に制限する（#464）
+
+- **ステータス**: Accepted
+- **起票日**: 2026-12-24
+- **管理者の判断**: #464 issuecomment-8000617118。全ての seed の欄を同じ範囲にし、検査は schema ではなく入口に置く。今は動く呼び出しの一部も拒否する。
+- **関連**:
+  - H-0080: `split.random_state` と isotonic の `seed` は、無ければ `training.seed` を継承する。
+  - H-0093・H-0100: `calibration.params` の検査。
+  - H-0153: tune の系統の入口の、640 桁を超える `int` の拒否。
+- **スコープ**: 入口の検査、テスト、BLUEPRINT（§5.4 の `training`・`split` の表、§11.5 の入口の検査、§12.2 の校正、§16.2）、`docs/config-reference.md`、CHANGELOG、移行ガイド。
+- **範囲の外**:
+  - LightGBM だけが読む seed（`model.params` の `bagging_seed`・`feature_fraction_seed`・`data_random_seed`・`drop_seed`・`extra_seed`・`objective_seed`）。
+  - splitter・`Tuner`・calibrator の class を直接使う場合。
+  - `export_code` が書いた `train.py` を走らせる場合。
+  - `training.seed` と 2 つの `random_state` の、型が `int` そのものでない値と、schema に無い型の入れ物（例: `inner_valid = 5`、`LizyMLConfig` でない config）。検証を通った config には無く、検証の後の代入などでだけ入る。検査は飛ばし、今の動きのままにする。
+
+Gate-category: none
+
+### 目的（課題）
+
+seed の欄には範囲の検査が無い。負の値や `2**32` 以上の値は Config の検証を通り、後で scikit-learn・NumPy・Optuna が拒否して、`LizyMLError` でない生の例外が出る。どの値が通るかは、分割の方法、early stopping、校正、呼ぶ method の組み合わせで変わる。
+
+### 実測（`docs/audits/2026-12-i464/`、develop `a50de31`、Python 3.12.3）
+
+`probe_seeds.py` の結果は `probe_seeds.txt` にある。`0`・`2**31 - 1`・`2**31`・`2**32 - 1` は、どの欄でもどの入口でも 範囲を理由に拒否されなかった（別の seed で作った study の再開と復元は、今の `CONFIG_INVALID` になる）。範囲の外の値（`-1`・`2**32`・`10**639`）の結果は次のとおり。
+
+| 欄 | 入口と設定 | 負の値 | `2**32` 以上 |
+|---|---|---|---|
+| `training.seed` | `fit`（`kfold`・`stratified_kfold`・`stratified_group_kfold`） | 生の `ValueError` | 同じ |
+| 同じ | `fit`（`kfold` で `split.random_state` を明示） | 生の `ValueError`（inner valid） | 受け付ける |
+| 同じ | `fit`（`group_kfold`・`time_series`） | 受け付ける | 受け付ける |
+| 同じ | `tune`（新しい study と再開）・`restore_tuning` | 生の `ValueError`（Optuna の sampler） | 同じ |
+| 同じ | `estimate_memory`・`estimate_tune_memory` | 受け付ける | 受け付ける |
+| `split.random_state` | `fit` | 生の `ValueError`。`shuffle: false`（`kfold`・`stratified_group_kfold`）は受け付ける | 同じ |
+| 同じ | `tune`（`kfold`） | 全ての trial が FAIL になり `TUNING_FAILED` | 同じ |
+| `inner_valid.random_state` | `fit`（`holdout`） | 生の `ValueError` | `stratify: true` なら生の `ValueError`、それ以外は受け付ける |
+| 同じ | `fit`（`group_holdout`。値は使われない） | 受け付ける | 受け付ける |
+| `calibration.params.seed` | `fit`（isotonic） | 生の `ValueError`。校正に使う行が 20 より少なければ、値を分割に使わないので受け付ける | 受け付ける |
+| 同じ | `tune`（isotonic。tune は校正しない） | 受け付ける | 受け付ける |
+
+そのほかに分かったこと:
+
+- **拒否が遅い。** 失敗した `fit` は、出力の directory に run の directory を残す。`split.random_state` が範囲の外の `tune` は、失敗した trial を study に残す。今の校正の設定の検査も、`fit` では run の directory を作った後、`tune` では storage を開いた後に働く。
+- **schema に範囲を置くと、保存したモデルが読めなくなる。** `Model.load` は保存した config を `LizyMLConfig` で検証する。`time_series` と `training.seed` の `-1`・`2**32` で学習したモデルは今は読める。欄に範囲を付けて試すと、どちらも `CONFIG_INVALID` になった（#464 issuecomment-8000477469）。
+- **LightGBM は `seed` の下位 31 bit だけを使うように見える。** `7` と `2**31 + 7`、`123` と `2**31 + 123` では、学習したモデルの text の、parameter の節より前（header と木）が一致した。分割と sampler はこれらを区別するので、`2**31` 以上の seed も使える。拒否はせず、文書に書く。
+- `calibration.params.seed` は型の検査が無く、isotonic が `int()` に通す。`1.5`・`"7"`・`True` は受け付けられ、`None` は生の `TypeError`、`"x"` は生の `ValueError` になる。長い数字の文字列と `10**640` の結果は、Python の桁数の上限の設定で変わる。循環した `dict` は、今の検査の中で生の `RecursionError` になる。
+- 受け入れ基準の各項目の今の結果は `probe_acceptance.txt` にある。
+
+### 対応方針
+
+**1. 範囲。** `0` 以上 `2**32 - 1` 以下。scikit-learn・NumPy の `RandomState`・Optuna の sampler が受け付ける範囲と同じである。
+
+**2. 欄。** 次の 4 つ。使われない設定でも（`shuffle: false`、early stopping が無効、`group_holdout`、`tune` での校正など）同じ範囲で調べる。規則が設定の組み合わせで変わらないようにするためである。
+
+| 欄 | 定義の位置 | 調べる条件 |
+|---|---|---|
+| `training.seed` | `TrainingConfig` | 常に |
+| `split.random_state` | `KFoldConfig`・`StratifiedKFoldConfig`・`StratifiedGroupKFoldConfig` | `None`（継承）でないとき |
+| `training.early_stopping.inner_valid.random_state` | `HoldoutInnerValidConfig`・`GroupHoldoutInnerValidConfig` | 常に |
+| `calibration.params.seed` | isotonic の `params` のうち、正式名が `seed` になる key（`seed`・`random_state`・`random_seed`） | `method` が `isotonic` のとき |
+
+**3. 入口の検査。** `Model.fit`・`estimate_memory`・`tune`・`estimate_tune_memory`・`restore_tuning` は、表の順で 4 つの欄を調べ、最初の違反で拒否する。
+
+- `fit` と `estimate_memory` では最初に行う。`fit` は run の directory も作らない。
+- tune の系統の 3 つでは、H-0153 の検査のすぐ後に行う（640 桁を超える `int` の理由は `int_too_long` のまま）。`memory_budget_bytes` の検査、データの読み込み、storage を開くことより前である。
+- `Model()`・`Model.load`・`predict`・`evaluate`・`export`・`export_code` は調べない。保存したモデルは今までどおり使える。
+
+**4. 校正の `seed` の値。** 型の検査が無い欄なので、値の型（`type(v) is T`）で決める。表の外で受け付ける値は無い。
+
+| `type(v)` | 受け付ける条件 |
+|---|---|
+| `int`・`bool` | 範囲の中 |
+| `float` | `int(v)` が範囲の中（`inf`・`nan` は拒否） |
+| `str` | 640 文字以下で、`int(v)` ができ、範囲の中 |
+| それ以外 | `normalise_value`（H-0095）の結果が上の 3 行のどれかに当たる。`normalise_value` が例外（`Exception`）を出せば拒否する |
+
+- 640 文字の条件は、`Path` などが文字列に直った後の値にも使う。Python の桁数の上限は 640 より小さくできないので、判定は上限の設定で変わらない。`int` は文字列に直さずに比べる。
+- `1.5`・`"7"`・`True`・`np.int64(7)`・`Path("7")` は今までどおり受け付ける。
+- 正式名が `seed` になる key が 2 つ以上あれば、`dict` の順に全てを調べる。1 つでも表に外れれば、ここで拒否する。全てが表に合えば、綴りの重複の拒否は今の校正の検査に任せる。
+- 今の校正の検査（名前、値の型、綴りの重複、`platt`・`beta` の `seed`）は、中身も時期も変えない。`restore_tuning` は今もその検査をしない。
+
+**5. 拒否の形。** `LizyMLError(code=CONFIG_INVALID)`。`context` は次のとおり。
+
+- `reason`: `"seed_out_of_range"`。
+- `field`: `"training.seed"`・`"split.random_state"`・`"training.early_stopping.inner_valid.random_state"`・`"calibration.params.seed"` のどれか。校正の別名も正式名で書く。
+- `min`: `0`、`max`: `2**32 - 1`。
+- `value`: `value_text` の表記。64 bit を超える `int` は bit 数で書くので、`fit` に 640 桁を超える seed を渡しても、拒否の文は生の例外を出さない。校正の値は、渡されたままの値を書く。校正の `seed` では、型が合わない値も同じ `reason` で拒否する。
+
+### 互換性
+
+- **今まで動いていた次の呼び出しが拒否される。** minor release で出し、移行ガイドに書く。
+  - 範囲の外の `training.seed` での、`group_kfold`・`time_series` などの `fit` と、2 つの見積もり。
+  - 使われない `random_state` が範囲の外の呼び出し。
+  - `2**32` 以上の `inner_valid.random_state`（`stratify: false`）と `calibration.params.seed`。
+  - 方針 4 の表に外れる `calibration.params.seed` を持つ config の、`tune` の系統と見積もり。
+  - 負の `calibration.params.seed` で、校正に使う行が 20 より少ない `fit`。
+  - `int()` に通せば範囲の中になる、640 文字を超える文字列か `Path` の `calibration.params.seed` での `fit`（桁数の上限の設定によって、今は動く）。
+- 生の `ValueError`・`TypeError`・`RecursionError` と、seed が原因の `TUNING_FAILED` は `CONFIG_INVALID` になる。
+- 今の校正の検査が `CONFIG_INVALID` で拒否している型の値（`bytes` など）は、`context` の形が方針 5 のものに変わる。`restore_tuning` では新しく拒否される。
+- **範囲の外の seed で学習したモデル**: `Model.load`・`predict`・`evaluate`・`export`・`export_code` は変わらない。読み込んだ Model の `fit` と tune の系統は拒否される。
+- **範囲の外の seed で作った study**: `training.seed` が範囲の外の study は、sampler が拒否するので今も作れない。使われない `random_state` などが範囲の外の config で作った study は、同じ config では再開できなくなる。
+- 範囲の中の seed では、結果は変わらない。保存の形式と、公開の API の形も変わらない。
+- LizyStudio が範囲の外の seed を送りうるかは、確かめていない。
+
+### 代替案
+
+- **schema に範囲を置く**: 保存したモデルが読めなくなる。退けた。
+- **`training.seed` だけを調べる**: ほかの欄の生の例外が残る。管理者が退けた。
+- **実際に失敗する組み合わせだけを拒否する**: 分割の方法や method ごとに範囲が変わる。今は動く seed が、分割の方法を変えるか tune に進むだけで失敗する。管理者が退けた。
+- **`2**32` で割った余りに直す**: 違う seed が黙って同じ結果になる。負の値の意味も決まらない。退けた。
+- **下流の例外を包む**: 拒否が run の directory の作成や trial の記録の後になる。退けた。
+
+### 受け入れ基準（テストの観点）
+
+「赤」は今の code で落ちるテスト、「対照」は今も通るテストである。
+
+1. （赤）方針 3 の 5 つの method と 4 つの欄の全ての組で、`-1` と `2**32` は方針 5 の `CONFIG_INVALID` になる。`split.random_state` は 3 つの config、`inner_valid.random_state` は 2 つの config、校正は `seed`・`random_state`・`random_seed` の 3 つの綴りのそれぞれで確かめる。`field` はどの綴りでも `"calibration.params.seed"` である。
+2. （赤）使われない設定（`group_kfold`・`time_series` の `training.seed`、`shuffle: false`、early stopping が無効、`tune` での校正）でも同じである。
+3. （赤）違反が 2 つあるときは、方針 3 の順で最初の欄を報告する。
+4. （赤）4 つの欄のどれでも、拒否した `fit` は run の directory を作らない。拒否した tune の系統は storage を開かず、ファイルを作らない。既にある study の属性と trial、Model の fit と tune の結果は変わらない。
+5. （赤）方針 4 の表の外の値は、`fit` で方針 5 の拒否になり、run の directory を作らない。値は `-1.0`・`"-7"`・`None`・`"x"`・`inf`・`nan`・`np.int64(-1)`・`b"7"`・`[7]`・循環した `dict`・`10**640`・641 文字の `"0…07"`・同じ文字の `Path` である。最後の 3 つは、桁数の上限 4300・0・640 のどれでも同じになる。ほかの 4 つの method では、`"x"` と `b"7"` で確かめる。
+6. （対照）`fit` は `1.5`・`"7"`・`True`・`-0.5`・`np.int64(7)`・`Path("7")` を受け付け、結果は今と同じである。`platt` の `seed` と `{"seed": 7, "random_seed": 8}` は、今と同じ拒否になる。校正の `seed` を書かない config の `tune` で作った完了した study から、校正だけを `{"seed": 7, "random_seed": 8}` に変えた Model の `restore_tuning` は、同じデータで、その study の記録した結果を今と同じに返す（校正は目的関数の照合に入らない）。（赤）`{"seed": 7, "random_seed": -1}` は、`fit`・`tune`・`restore_tuning` で方針 5 の拒否になり、run の directory も storage のファイルも作らない。
+7. （対照）`0` と `2**32 - 1` は、全ての欄と、校正の 3 つの綴りで受け付けられる。`split.random_state: null` は継承のままである。
+8. （赤）`fit` に 640 桁を超える seed を渡すと、`sys.set_int_max_str_digits` の上限 4300・0・640 のどれでも方針 5 の拒否になる。文・`context`・`repr(exc)` は値の 10 進を含まない。（対照）tune の系統の理由は `int_too_long` のままである。
+9. （対照）範囲の外の seed で学習して保存したモデルを読み込み、`predict`・`evaluate`・`export`・`export_code` が今と同じに動く。（赤）その Model の `fit` は拒否される。範囲の外の seed では新しく学習できなくなるので、保存した config の `seed` を書き換えたモデルで確かめる。
+10. （赤）schema の全ての model を調べ、`seed` か `random_state` という名前の欄の集合（校正の `params` は自由な dict なので含まない）が、検査が読む欄の集合と一致することを確かめる。欄を足して検査を忘れると落ちる。
+11. （対照）`cfg.training.early_stopping.inner_valid = 5` や `cfg.training.seed = 1.5` のように検証の後で代入した config と、`LizyMLConfig` でない object を config に持つ Model では、検査は例外を出さず、結果は今と同じである。
+12. （対照）既存のテストが全て通る。
+
+Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tune, Model.estimate_tune_memory and Model.restore_tuning while replaying the whole test suite (estimate_memory 38, estimate_tune_memory 521, fit 2225, restore_tuning 430, tune 3050; seed values judged, a null split.random_state left out: calibration.params.seed 2, inner_valid.random_state 6247, split.random_state 6039, training.seed 6261; 9 more calls overlap with H-0153: they hold a 641-digit training.seed, which breaks both rules, and the H-0153 check refuses them first; 3 calls had a bare object() as the config, which the check skips; 0 calls could not be judged)
+
+この検査が止めるのは誤った入力である。割合が 0 なのは、既存のテストが範囲の外の seed を使わないためである。誤った入力で働くことは、陽性対照（`control_replay.py`、5 つの入口、6 つの欄と綴り、`-1` と `2**32`）が 60 回の全てを数えたことで確かめた。
+
+| Conjunct | Env-dependent | Evidence | Machines | Bad input |
+|---|---|---|---|---|
+| 1. 5 つの入口のどれかを呼び、方針 2 の表の条件に当たる欄を持つ | no（呼ばれた method と config だけで決まる） | in headline | — | — |
+| 2. tune の系統では、H-0153 の検査が先に拒否していない | no（640 桁という定数と比べる） | in headline | — | — |
+| 3. その欄の値が `0`〜`2**32 - 1` の外にあるか、校正の `seed` が方針 4 の表に外れる | no（定数と比べる。長い文字列は `int()` に通す前に、大きい `int` は文字列にせずに判定するので、桁数の上限の設定に依らない） | in headline | — | — |
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0155-proposal-review`: round 1（`2c6e4f0`）は major 7 件・minor 1 件、round 2（`4f0ad58`）は major 2 件・minor 1 件、round 3（`c633254`、run の最後）は major 2 件。
+  - `h0155-proposal-confirm`（loop round 4、`448c329`）: APPROVE。
+  - merge: PR #484 で develop に squash merge した（`d5b6026`）。
+  - 教訓: 測定の script は、出荷済みの検査を写さずにそのまま呼ぶ。受け入れ基準の手順は、実際に測った手順から書く。
+- **実装のレビュー**（lizy-reviewer、Codex。実装も Codex が書いた）:
+  - `i464-impl-review`: round 1（`b648d70`）は major 1 件・minor 3 件。検証の後で校正の `method` を差し替えた config で、検査自体が例外を出した。round 2（`31dccc1`）は APPROVE、文書の minor 2 件は v0.26.0 の準備の PR で直した。
+  - merge: PR #485 で develop に squash merge した（`98e6362`）。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 検査は `lizyml/core/_seed_range.py` の `refuse_out_of_range_seeds` だけに置き、5 つの method が呼ぶ。`lizyml` の公開の名前には入れない。
+  - `int` の 3 つの欄は、schema の class と欄の名前の表（`INT_SEED_FIELDS`）から読む。受け入れ基準 10 のテストは、この表と schema の model の欄を比べる。
+  - config の入れ物は、H-0153 と同じく型が schema の class そのもののときだけ読む。校正の `method` と `params` の key は、型が `str` そのもののときだけ比べる（検証を通った config では必ずそうなる）。
+- **テスト**: `tests/test_core/test_h0155_seed_range.py`（受け入れ基準 1〜3・7〜11）、`tests/test_tuning/test_h0155_tune_seed_range.py`（1・4〜6・8・11 の tune の系統）、`tests/test_calibration/test_h0155_calibration_seed.py`（5・6 の校正の値）。

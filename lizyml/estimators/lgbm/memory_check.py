@@ -360,6 +360,8 @@ MEMORY_INCREASING = frozenset(
 )
 #: The estimate does not read the value. ``device_type`` is here because the
 #: estimate is the CPU one; the device is decided apart (``device_is_cpu``).
+#: ``min_data_in_bin`` and its ratio only merge bins, and the estimate counts
+#: the bins without them (``bounded`` in ``DATASET_PARAMS``, #475).
 MEMORY_NONE = frozenset(
     {
         "learning_rate",
@@ -371,6 +373,8 @@ MEMORY_NONE = frozenset(
         "min_gain_to_split",
         "min_data_in_leaf",
         "min_data_in_leaf_ratio",
+        "min_data_in_bin",
+        "min_data_in_bin_ratio",
         "early_stopping_round",
         "validation_ratio",
         "device_type",
