@@ -687,8 +687,13 @@ load:    metadata.json → validate format_version
 
 ## モジュール構成
 
+`lizyml/` の全てのモジュール（`__init__.py` と生成される `_version.py` を除く）を載せる。
+`tests/test_docs/test_architecture_modules.py` が、実際のファイルとこの一覧が一致することを確かめる。説明には Python のファイル名を書かない（テストが数を数える）。
+
 ```
 lizyml/
+│
+├── _extras.py                      公開メソッドごとに要る optional extra (H-0119)
 │
 ├── core/                           ── Layer 0: Foundation ──
 │   ├── exceptions.py               LizyMLError + ErrorCode
@@ -699,23 +704,30 @@ lizyml/
 │   ├── category_temporal.py        時刻の値の同一性のキー (Layer 0, H-0139)
 │   ├── magnitude.py                探索次元の大きさの検査 (H-0124; Layer 0, H-0134)
 │   ├── tuning_codec.py             tune の値・次元・境界の報告・履歴の JSON 符号化 (Layer 0, H-0134)
-│   ├── specs/                      ProblemSpec / FeatureSpec など (Layer 0, H-0129)
+│   ├── specs/                      (Layer 0, H-0129)
+│   │   ├── problem_spec.py         ProblemSpec
+│   │   └── feature_spec.py         FeatureSpec
 │   └── types/
 │       ├── fit_result.py           FitResult (13 fields)
 │       ├── predict_result.py       PredictionResult
 │       ├── tuning_result.py        TuningResult, TrialResult
 │       ├── artifacts.py            RunMeta, SplitIndices, DataFingerprint
-│       ├── task.py / target_encoder.py / search_dim.py
+│       ├── memory_estimate.py      MemoryEstimate, TuneMemoryEstimate (H-0150)
+│       ├── task.py                 TaskType
+│       ├── target_encoder.py       TargetEncoder (H-0070)
+│       ├── search_dim.py           SearchDim, FloatDim, IntDim, CategoricalDim
 │       ├── oof_coverage.py         compute_oof_valid_mask (H-0130)
 │       └── smart_ratio.py          RatioRange, SMART_RATIO_RANGES (H-0130)
 │
 ├── config/                         ── Layer 1: Config ──
 │   ├── schema.py                   pydantic schemas (extra="forbid")
+│   ├── version.py                  受理する config_version とその検査 (H-0106)
 │   └── loader.py                   YAML/JSON/dict → LizyMLConfig
 │
 ├── data/                           ── Layer 1: Data ──
 │   ├── datasource.py               CSV / Parquet / DataFrame
 │   ├── dataframe_builder.py        X/y/groups 分離 + categorical
+│   ├── validators.py               リークの検査（公開 API、H-0087）
 │   └── fingerprint.py              DataFingerprint 計算
 │
 ├── splitters/                      ── Layer 1: Splitting ──
@@ -725,11 +737,14 @@ lizyml/
 │   ├── time_series.py              TimeSeriesSplitter
 │   ├── purged_time_series.py       PurgedTimeSeriesSplitter
 │   ├── group_time_series.py        GroupTimeSeriesSplitter
-│   └── blocked_group_kfold.py     BlockedGroupKFoldSplitter (H-0060)
+│   └── blocked_group_kfold.py      BlockedGroupKFoldSplitter (H-0060)
 │
 ├── features/                       ── Layer 1: Features ──
 │   ├── pipeline_base.py            BaseFeaturePipeline
 │   ├── pipelines_native.py         NativeFeaturePipeline
+│   ├── column_check.py             予測の時の列の検査 (H-0104)
+│   ├── transformers/
+│   │   └── feature_transformer.py  FeatureTransformer（何もしない拡張点）
 │   └── encoders/
 │       ├── categorical_encoder.py  CategoricalEncoder
 │       ├── category_identity.py    構造のキーでのカテゴリの学習と照合 (H-0138)
@@ -743,6 +758,10 @@ lizyml/
 │       ├── defaults.py             Task defaults, search space
 │       ├── smart_params.py         resolve_smart_params, resolve_ratio_params
 │       ├── memory_check.py         num_leaves のメモリの見積もりと警告 (H-0140)
+│       ├── param_names.py          LightGBM が受け付けるパラメーター名
+│       ├── param_validation.py     objective と metric の規則
+│       ├── feature_names.py        LightGBM のモデルの文字列に残せる特徴量の名前 (H-0147)
+│       ├── category_json.py        LightGBM が保存できるカテゴリ値 (H-0127)
 │       ├── metric_bridge.py        Metric mapping, validation, feval (H-0064)
 │       └── provider.py             LGBMProvider (EstimatorProvider impl)
 │
@@ -755,6 +774,7 @@ lizyml/
 ├── calibration/                    ── Layer 1: Calibration ──
 │   ├── base.py                     BaseCalibratorAdapter + BaseCalibrationResult (marker, H-0130)
 │   ├── cross_fit.py                cross_fit_calibrate + CalibrationResult
+│   ├── _optimizer.py               scipy の最適化を使う calibrator の共通の約束
 │   ├── registry.py                 _SCHEMA + get_calibrator / calibrator_names / validate_calibrator_params
 │   ├── platt.py                    PlattCalibrator
 │   ├── isotonic.py                 IsotonicCalibrator
@@ -765,22 +785,35 @@ lizyml/
 │   ├── refit_trainer.py            RefitTrainer + RefitResult
 │   ├── results.py                  RefitResultView (Protocol, Layer 2 IF, H-0130)
 │   ├── oof_assembly.py             fill_oof / get_fold_pred (+ compute_oof_valid_mask を再公開)
-│   ├── train_components.py         TrainComponents (frozen dataclass)
 │   └── inner_valid.py              BaseInnerValidStrategy + 6 concrete
 │
 ├── evaluation/                     ── Layer 2: Evaluation ──
 │   ├── evaluator.py                Evaluator (structured metrics)
 │   ├── table_formatter.py          evaluate_table 整形
+│   ├── thresholding.py             二値分類のしきい値の最適化
 │   └── confusion.py                confusion_matrix_table
 │
 ├── tuning/                         ── Layer 2: Tuning ──
 │   ├── tuner.py                    Tuner (Optuna study management)
+│   ├── rounds.py                   study の系譜から TuningResult を組み立てる (H-0068, H-0122)
+│   ├── lineage.py                  study の属性に置く記録 (H-0122)
+│   ├── lineage_records.py          3 つの記録とその符号化 (H-0122)
+│   ├── lineage_codec.py            study の属性に書く値の符号化 (H-0122)
+│   ├── lineage_digest.py           objective の同一性に使う値の digest (H-0122)
+│   ├── study_lineage.py            read_study_lineage: study に書かずに状態を読む (H-0122)
+│   ├── trial_failure.py            失敗した round が trial について報告する内容 (H-0128)
+│   ├── _space_format.py            探索次元の書式 (H-0123)
+│   ├── _step_grid.py               刻みのある探索次元の格子 (H-0124)
+│   ├── _value_text.py              拒否した値を例外を出さずに文字にする (H-0150, H-0153)
 │   └── search_space.py             SearchDim, parse/suggest/split_by_category
 │
 ├── explain/                        ── Layer 3: Explain (optional) ──
 │   └── shap_explainer.py           compute_shap_values / importance
 │
 ├── plots/                          ── Layer 3: Plots (optional) ──
+│   ├── _deps.py                    plotly の有無の検査
+│   ├── _helpers.py                 データ収集の共通部品
+│   ├── _theme.py                   見た目の共通部品 (#123)
 │   ├── importance.py               feature importance bar chart
 │   ├── learning_curve.py           training/validation loss curve
 │   ├── oof_distribution.py         OOF prediction distribution
@@ -799,19 +832,47 @@ lizyml/
 │   ├── generator.py                generate_code() (Model.export_code から)
 │   ├── artifact_writer.py          pipeline_state.json / model.txt 書き出し
 │   ├── config_writer.py            config.json 書き出し
+│   ├── column_names.py             export_code が作る列名の別名 (H-0141)
+│   ├── column_name_template.py     生成コードに写す列名の別名 (H-0141)
+│   ├── values.py                   生成するファイルに書く値の変換
 │   ├── identity_template.py        生成コードに写すカテゴリの同一性 (H-0138)
-│   └── templates.py                train.py / predict.py / test_equivalence.py テンプレ
+│   └── templates.py                学習・予測・同値の確認のスクリプトのテンプレート
 │
 └── core/                           ── Layer 4: Facade ──
     ├── model.py                    Model (組み立てと委譲のみ)
-    ├── _model_factories.py          互換 import
-    ├── _model_splitters.py          outer CV / calibration splitter 構築
-    ├── _model_inner_valid.py        inner validation 構築
-    ├── _model_provider.py           estimator provider 選択
-    ├── _model_param_checks.py       パラメーター名・上書きの検査
-    ├── _model_calibration.py        calibration パラメーター準備・cross-fit
-    ├── _model_training_data.py      学習データの準備
-    ├── _model_run.py                RunMeta・出力先の準備
+    ├── _model_factories.py         互換 import
+    ├── _model_splitters.py         outer CV / calibration splitter 構築
+    ├── _model_inner_valid.py       inner validation 構築
+    ├── _model_provider.py          estimator provider 選択
+    ├── _model_param_checks.py      パラメーター名・上書きの検査
+    ├── _model_calibration.py       calibration パラメーター準備・cross-fit
+    ├── _model_training_data.py     学習データの準備
+    ├── _model_run.py               RunMeta・出力先の準備
+    ├── _model_tuning.py            ModelTuningMixin: tune() の進行 (H-0091)
+    ├── _model_memory.py            Model.estimate_memory (H-0150)
+    ├── _model_tune_memory.py       Model.estimate_tune_memory (H-0150)
+    ├── _seed_range.py              学習と見積もりの入口の seed の範囲の検査 (H-0155)
+    ├── _feature_name_check.py      学習の前に拒否する列名 (H-0148)
+    ├── _codegen_inputs.py          export_code が refit に合わせて渡す入力 (H-0120)
+    ├── _tune_planning.py           tune() の計画の段階、見積もりと共有 (H-0150)
+    ├── _tuning_admission.py        tune の受け付けの検査 (H-0093, H-0122)
+    ├── _tuning_training_values.py  training の次元の選択肢の検査 (H-0151)
+    ├── _tuning_validation.py       実際に使う metric と次元の検査
+    ├── _tuning_space.py            round の探索空間の決定 (H-0122)
+    ├── _tuning_plan.py             round の計画 (H-0122)
+    ├── _tuning_resume.py           tune() の呼び出しの組み合わせと study の記録の照合 (H-0122)
+    ├── _tuning_restore.py          保存した study から結果を戻す (H-0122)
+    ├── _tuning_identity.py         resume で照合する objective の同一性 (H-0122)
+    ├── _smart_values.py            smart parameter が tune で取れる値 (H-0121)
+    ├── _smart_combinations.py      smart の値の組み合わせごとの検査 (H-0121)
+    ├── _trial_inputs.py            1 つの trial の学習のパラメーター (H-0094, H-0150)
+    ├── _tune_budget.py             tune の opt-in のメモリの予算 (H-0150)
+    ├── _tune_memory_envelope.py    round のメモリの上限の見積もり (H-0150)
+    ├── _tune_waiting.py            WAITING の trial とそれを走らせる round (H-0152)
+    ├── _tune_round_close.py        round の終わりの記録 (H-0128, H-0150)
+    ├── _tune_support.py            tune の小さい補助 (H-0150)
+    ├── train_components.py         TrainComponents (frozen dataclass)
+    ├── seed.py                     seed の補助関数
     ├── _model_metrics.py           metric filtering + calibrated assembly
     ├── _model_predict.py           predict/calibration/SHAP 本体 (#172)
     ├── _model_state.py             FitState / TuningState (facade snapshot, #171)
@@ -850,17 +911,17 @@ lizyml/
 | 5 | `splitters/` ↔ `specs/` 循環 | 死んだ Spec 層を削除（H-0051） | ✅ 解消 |
 | 6 | デッドコード多数 | 8 ファイル + Registry + Spec 変換関数を削除（H-0051） | ✅ 解消 |
 
-### H-0054: EstimatorProvider 完全化（作業中）
+### H-0054: EstimatorProvider 完全化（完了 ✅）
 
-2つ目のアルゴリズム追加を阻む残存 LGBM 固有依存:
+2つ目のアルゴリズム追加を阻んでいた LGBM 固有依存。以下はすべて解消済み:
 
-| # | 問題 | Layer ルール違反 | 修正方針 |
+| # | 問題 | 修正内容 | 状態 |
 |---|---|---|---|
-| 1 | `estimators/provider.py` が `tuning/search_space.py` の `SearchDim` を import | L1 → L2 逆依存 | `SearchDim` 型を `core/types/search_dim.py` に移動 |
-| 2 | `cv_trainer.py` に `categorical_feature=` kwarg 直書き | L2 に LGBM 固有知識 | `BaseEstimatorAdapter.set_categorical_features()` に移動 |
-| 3 | `_model_tables.py` が `LGBMConfig` を isinstance チェック | Facade に LGBM 具象依存 | `EstimatorProvider.params_summary()` 経由に |
-| 4 | `_build_run_meta` に `"lightgbm"` ハードコード | Facade に LGBM 文字列 | `EstimatorProvider.runtime_deps()` 経由に |
-| 5 | `shap_explainer.py` が `NativeFeaturePipeline` を直 import | L3 → L1 具象依存 | `pipeline_factory` を引数で受け取る。✅ 解消（H-0130: `pipeline_factory` を必須にし、代わりの経路を消した） |
+| 1 | `estimators/provider.py` が `tuning/search_space.py` の `SearchDim` を import（L1 → L2 逆依存） | `SearchDim` 型を `core/types/search_dim.py` に移動 | ✅ 解消 |
+| 2 | `cv_trainer.py` に `categorical_feature=` kwarg 直書き（L2 に LGBM 固有知識） | `BaseEstimatorAdapter.set_categorical_features()` に移動 | ✅ 解消 |
+| 3 | `_model_tables.py` が `LGBMConfig` を isinstance チェック | `EstimatorProvider.params_summary()` 経由 | ✅ 解消 |
+| 4 | `_build_run_meta` に `"lightgbm"` ハードコード | `EstimatorProvider.runtime_deps()` 経由 | ✅ 解消 |
+| 5 | `shap_explainer.py` が `NativeFeaturePipeline` を直 import（L3 → L1 具象依存） | `pipeline_factory` を必須の引数にし、代わりの経路を消した（H-0130） | ✅ 解消 |
 
 ### H-0088: 宣言済み横断エッジ（#211 — 循環なし・型移動は follow-up）
 

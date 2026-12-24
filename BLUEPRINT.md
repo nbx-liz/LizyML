@@ -2244,10 +2244,10 @@ Config の各フィールドが最終的なコンポーネント（Booster param
 
 Artifact の保存・復元が `format_version` 管理のもとで安全に動作することを検証する。
 
-- **Frozen artifact fixture**: `tests/fixtures/` に CI 生成の artifact スナップショットを格納し、`Model.load()` → `predict()` の結果が既知の期待値と一致することを検証する。将来の `format_version` bump 時に migration テストの基盤となる。
+- **Frozen artifact fixture**: `tests/test_persistence/data/v0_17_1_platt/` に、v0.17.1 で保存した成果物（`format_version` 2、二値分類、platt）と期待値 `expected.json` を置き、`Model.load()` → `predict()` の結果が期待値と一致することを検証する（`tests/test_calibration/test_i298_pr3c_evidence.py`）。
 - **Legacy calibration path**: `oof_raw_scores=None` の旧形式 artifact が probability 入力で calibrate される経路を検証する。
 - **format_version rejection**: 未知の version（`0`, `5`, `99`, `-1`, `None`）で `DESERIALIZATION_FAILED`。`{1, 2}` だけを受理する loader（模擬）は v3 を拒否する。
-- **v1 と v2 の形（H-0133 P8）**: 旧版で保存した成果物はリポジトリに無いので、テストは今の成果物を書き直して作る（`tests/test_persistence/_artifact_versions.py` の `to_v2_shape`: `stand_in_columns` を除き、`format_version` を 2 にして checksums を書き直す。v1 はさらに `target_encoder` を除く）。v4 の形は `to_v4_shape` で、エンコーダの `category_identity_version` と `identity_columns` を除いて `format_version` を 4 にする（H-0138）。v3 の形はそれに続けて作る。今の版を「v2」と呼ぶテストは置かない。
+- **v1 と v2 の形（H-0133 P8）**: 旧版で保存した成果物は上の 1 つだけなので、ほかの形のテストは今の成果物を書き直して作る（`tests/test_persistence/_artifact_versions.py` の `to_v2_shape`: `stand_in_columns` を除き、`format_version` を 2 にして checksums を書き直す。v1 はさらに `target_encoder` を除く）。v4 の形は `to_v4_shape` で、エンコーダの `category_identity_version` と `identity_columns` を除いて `format_version` を 4 にする（H-0138）。v3 の形はそれに続けて作る。今の版を「v2」と呼ぶテストは置かない。
 - **metadata 部分欠損**: 必須フィールドを 1 つずつ削除し、各欠損で正しいエラーメッセージを検証。
 - **Booster string roundtrip**: `model_to_string()` → `model_from_string()` 往復で predict 結果が一致。
 
@@ -2294,9 +2294,9 @@ LightGBM/XGBoost が `all_x_types` / `all_y_types` で実施しているコン�
 
 - **共通ヘルパーの集約**: データ生成ヘルパー（`make_regression_df()`, `make_binary_df()`, `make_multiclass_df()`, `make_config()` 等）は `tests/_helpers.py` に集約する。各テストファイルでのローカル重複定義を排除する。データ多様性 fixture（`dense_float_20col`, `mixed_dtype`, `with_missing` 等）も同ファイルに追加する。
 - **parametrize の活用**: タスク横断テスト（regression/binary/multiclass）は `@pytest.mark.parametrize` で統合し、テストロジックの重複を削減する。Provider 適合性テストは `@pytest.mark.parametrize("check", ALL_CHECKS)` で自動展開する。
-- **slow テストの分離**: `@pytest.mark.slow` 付きテスト（notebook 実行等）はローカル開発時にデフォルトスキップする（`addopts = "-m 'not slow'"`）。CI の main PR では全テストを実行し、develop PR では slow を除外する。
-- **カバレッジ閾値**: CI で `--cov-fail-under=95` を設定し、カバレッジ回帰を防止する。
-- **Frozen artifact の管理**: `tests/fixtures/` に格納する artifact スナップショットは、`format_version` bump 時に新旧両方を保持し migration テストに使用する。生成スクリプトを `tests/fixtures/generate_fixtures.py` に置く。
+- **slow テストの分離**: `@pytest.mark.slow` 付きテスト（notebook 実行等）はローカル開発時にデフォルトスキップする（`addopts = "-m 'not slow'"`）。CI は `develop` と `main` のどちらの PR でも slow を含む全テストを実行する（H-0143、§18.2）。
+- **カバレッジ閾値**: CI で `--cov-fail-under=96`（H-0043 の `--cov-fail-under=95` を引き上げた値）を設定し、カバレッジ回帰を防止する。
+- **Frozen artifact の管理**: 旧版で保存した成果物は `tests/test_persistence/data/` に置き、`format_version` を上げても消さない。旧版の形の成果物は `tests/test_persistence/_artifact_versions.py` が今の成果物を書き直して作る（§18.1.4）。
 
 ## 18.2 CI（推奨）
 
@@ -2319,7 +2319,7 @@ LightGBM/XGBoost が `all_x_types` / `all_y_types` で実施しているコン�
 
 # 19. ディレクトリ構成
 
-5 層カテゴリアーキテクチャ（§2.1）に基づく。各ディレクトリの所属 Layer を明示する。
+5 層カテゴリアーキテクチャ（§2.1）に基づく。各ディレクトリの所属 Layer を明示する。ファイルは主なものだけを載せる。全てのモジュールの一覧は `ARCHITECTURE.md` の「モジュール構成」にある。
 
 ```text
 lizyml/
@@ -2388,7 +2388,8 @@ lizyml/
 │   ├── group_kfold.py              GroupKFoldSplitter, StratifiedGroupKFoldSplitter
 │   ├── time_series.py              TimeSeriesSplitter
 │   ├── purged_time_series.py       PurgedTimeSeriesSplitter
-│   └── group_time_series.py        GroupTimeSeriesSplitter
+│   ├── group_time_series.py        GroupTimeSeriesSplitter
+│   └── blocked_group_kfold.py      BlockedGroupKFoldSplitter (H-0060)
 │
 ├── features/                       ── Layer 1: Features ──
 │   ├── pipeline_base.py            BaseFeaturePipeline
