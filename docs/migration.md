@@ -9,17 +9,21 @@ release from v0.5.0 onward.
 
 ### Seeds outside `0` to `2**32 - 1` are refused (H-0155)
 
-No action is needed for a seed from `0` to `2**32 - 1`: its results do not
-change.
+No action is needed for an `int` seed from `0` to `2**32 - 1`: its results do
+not change.
 
 - `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and
   `restore_tuning` raise `CONFIG_INVALID` (`reason: "seed_out_of_range"`) for
   a seed below `0` or above `2**32 - 1` in `training.seed`, `split.random_state`,
   `training.early_stopping.inner_valid.random_state` or, with isotonic
   calibration, `calibration.params.seed` (also as `random_state` or
-  `random_seed`). The calibration seed is judged after `int()`, so `-0.5` is
-  read as `0` and accepted. Many of these calls raised a bare `ValueError` or
-  `TypeError`, or `TUNING_FAILED`.
+  `random_seed`). Many of these calls raised a bare exception such as
+  `ValueError` or `TypeError`, or `TUNING_FAILED`.
+- The last three methods still refuse an `int` of more than 640 digits first,
+  with `reason: "int_too_long"` (H-0153).
+- A calibration seed of another type than `int` is judged by the table in
+  [Seed range](config-reference.md#seed-range). For example, `-0.5` and
+  `Path("7")` are accepted, and `None` and `"x"` are refused.
 - These calls used to work and are refused now. Choose a seed in the range.
   - `fit` with such a `training.seed` and a split that uses no seed
     (`group_kfold`, `time_series` and the like), and the two estimates.
@@ -28,13 +32,14 @@ change.
     `group_holdout`.
   - `inner_valid.random_state` (with `stratify: false`) or
     `calibration.params.seed` of `2**32` or more.
-  - The tune calls and the estimates with a `calibration.params.seed` that is
-    out of the range or cannot be read as an integer. Only `fit` used to read
-    it.
+  - The tune calls and the estimates with a `calibration.params.seed` such as
+    `-1`, `"x"` or `None`. Only `fit` used to read it. A type that the check of
+    the calibration parameters does not accept, such as `bytes`, was already
+    refused, except by `restore_tuning`, which does not run that check.
   - `fit` with a `calibration.params.seed` that `int()` reads as a negative
     number, and fewer than 20 rows to calibrate on.
-  - `fit` with a `calibration.params.seed` given as a string or `Path` of more
-    than 640 characters.
+  - Any call with a `calibration.params.seed` given as a string or `Path` of
+    more than 640 characters, even when it spells a number in the range.
 - A model saved with such a seed still loads, predicts, evaluates and exports.
   Its `fit` and tune calls are refused.
 - A stored study made from a config with an unused `random_state` out of the
