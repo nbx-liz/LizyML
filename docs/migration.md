@@ -5,6 +5,40 @@ release from v0.5.0 onward.
 
 ---
 
+## Unreleased
+
+### Seeds outside `0` to `2**32 - 1` are refused (H-0155)
+
+No action is needed for a seed from `0` to `2**32 - 1`: its results do not
+change.
+
+- `Model.fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and
+  `restore_tuning` raise `CONFIG_INVALID` (`reason: "seed_out_of_range"`) for
+  such a value in `training.seed`, `split.random_state`,
+  `training.early_stopping.inner_valid.random_state` or, with isotonic
+  calibration, `calibration.params.seed` (also as `random_state` or
+  `random_seed`). Many of these calls raised a bare `ValueError` or
+  `TypeError`, or `TUNING_FAILED`.
+- These calls used to work and are refused now. Choose a seed in the range.
+  - `fit` with such a `training.seed` and a split that uses no seed
+    (`group_kfold`, `time_series` and the like), and the two estimates.
+  - Any call with such a `random_state` that the config leaves unused, for
+    example under `shuffle: false`, with early stopping off, or in
+    `group_holdout`.
+  - `inner_valid.random_state` (with `stratify: false`) or
+    `calibration.params.seed` of `2**32` or more.
+  - The tune calls and the estimates with a `calibration.params.seed` that is
+    out of the range or cannot be read as an integer. Only `fit` used to read
+    it.
+  - `fit` with a negative `calibration.params.seed` and fewer than 20 rows to
+    calibrate on.
+  - `fit` with a `calibration.params.seed` given as a string or `Path` of more
+    than 640 characters.
+- A model saved with such a seed still loads, predicts, evaluates and exports.
+  Its `fit` and tune calls are refused.
+- A stored study made from a config with an unused `random_state` out of the
+  range cannot be resumed with that config.
+
 ## v0.25.0
 
 ### Ints above 640 digits are refused by the tune entry points (H-0153)

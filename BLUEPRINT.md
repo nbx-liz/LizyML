@@ -410,7 +410,7 @@ config = {
 - 3 メソッドは共通で `train_size_max` / `test_size_max` を受け取り、学習窓・検証窓の上限を制御する。
 - `purged_time_series` の 2 つ目の gap の綴り `embargo` / `embargo_pct` / `gap` は、移行期間のみ旧キーとして受理し、値を `purge_gap` に**加算**する（H-0115）。`embargo` は `purge_gap` と同じ位置（学習の末尾）を引いていたため、つまみは `purge_gap` 1 つである。3 つの綴りは同時に 1 つまで（2 つ以上は `CONFIG_INVALID`）。値はキーがあれば `0` でも `DeprecationWarning`（文面は `purge_gap` を名指す）。値の読み方は綴りごとに以前と同じで、`embargo` は pydantic の int（bool は拒否）、`embargo_pct` / `gap` は観測数（下記）。`purge_gap` と 2 つ目の gap はそれぞれ 0 以上でなければならず（負は `CONFIG_INVALID`）、検査の後に加算する。`model_dump()` は `embargo` を書かず、`purge_gap` が合計を持つ。
 - `purged_time_series` の旧キーは移行期間のみ警告付きで受理し（`DeprecationWarning`、v1.0 で削除、H-0076）、正規化する: `purge_window` → `purge_gap`（H-0038）。`embargo` / `embargo_pct` / `gap` は上記のとおり `purge_gap` に加算する（H-0115）。それ以前の正規化は `embargo_pct` → `embargo`（H-0040）、`gap` → `embargo`（H-0038 は `embargo_pct` に写すと決めたが、H-0040 で `embargo` が観測数の単位になってからは `embargo` に写した）だった。
-- `random_state` の型は `int | None`（`KFoldConfig` / `StratifiedKFoldConfig` / `StratifiedGroupKFoldConfig`）。`null`（既定）なら splitter を構築するときに `training.seed` を継承し、明示した値はそれに勝つ。継承した値は Config に書き戻さない（`model_dump()` は `null` のまま、H-0080）。
+- `random_state` の型は `int | None`（`KFoldConfig` / `StratifiedKFoldConfig` / `StratifiedGroupKFoldConfig`）。`null`（既定）なら splitter を構築するときに `training.seed` を継承し、明示した値はそれに勝つ。継承した値は Config に書き戻さない（`model_dump()` は `null` のまま、H-0080）。明示した値は `0`〜`2**32 - 1`（§11.5、H-0155）。
 - `blocked_group_kfold` は2軸交差検証（期間 × グループ）。`blocks.col` で期間を `cutoffs` で区切り、`groups.col` で KFold する。詳細は §10.6 参照。
 
 ### model（LightGBM）
@@ -429,7 +429,7 @@ config = {
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `seed` | `int` | No | `42` | グローバルシード |
+| `seed` | `int` | No | `42` | グローバルシード。`0`〜`2**32 - 1`（§11.5、H-0155） |
 | `early_stopping.enabled` | `bool` | No | `True` | |
 | `early_stopping.rounds` | `int` | No | `150` | |
 | `early_stopping.validation_ratio` | `float` (read-only) | — | `inner_valid.ratio` から派生 | `inner_valid.ratio` の computed alias（H-0069）。入力は `inner_valid` 経由を推奨。legacy YAML での入力は受理 |
@@ -1114,7 +1114,20 @@ resume の round は前回の最良値を評価し直さない（前回の最良
 - 調べる根は、config（型が `LizyMLConfig` そのもののとき。`model_dump()` を通さず生の欄を読む）と、`data`・`memory_budget_bytes` を除く全ての引数（signature の順、渡されたままの object）。
 - 型は `type(x) is T` で比べる。`int`（`bool` は調べない）、`dict`（key、次に value）、`list`・`tuple`・`set`・`frozenset`、`lizyml/config/schema.py` の model（`__dict__` の value。private 属性と computed field は読まない）だけに入り、ほかの型には入らない。利用者の method は呼ばない。根の順、各 container の順で深さ優先に歩き（再帰しない）、同じ container は 1 度だけ調べ、最初の違反で止まる。
 - `context` は `surface`（method の名前）、`root`（`"config"` か引数の名前）、`reason`、`path`（`str` の key はそのまま、添字は `int`、`int` の key は 10 進か bit 数の表記、set の要素は `"<set member>"`、`float`・`bool`・`NoneType`・`tuple`・`frozenset` の key は `"<key of type T>"`、ほかは `"<key of another type>"`。key の中の違反は、その key で path が終わる）、`max_digits`（640）、`value`（bit 数の表記）。文も `context` も値の 10 進を含まない。
-- 対象外（約束しない）: `fit` などほかの入口、組み込みの型の subclass などの object、データ、保存した記録を読む側、受け付けた値から算出した値、config の model の private 属性。`training.seed` の範囲は別に扱う。
+- 対象外（約束しない）: `fit` などほかの入口、組み込みの型の subclass などの object、データ、保存した記録を読む側、受け付けた値から算出した値、config の model の private 属性。seed の範囲は次の節で扱う。
+
+### seed の範囲（H-0155）
+
+`Model.fit`、`Model.estimate_memory`、`Model.tune`、`Model.estimate_tune_memory`、`Model.restore_tuning` は、config の seed が `0` 以上 `2**32 - 1` 以下でなければ `CONFIG_INVALID`（`reason: "seed_out_of_range"`）で拒否する。scikit-learn・NumPy の `RandomState`・Optuna の sampler が受け付ける範囲と同じである。
+
+- 時期: `fit` と `estimate_memory` では最初に行う（run の directory も作らない）。tune の系統の 3 つでは、640 桁の検査（H-0153）のすぐ後に行う（`memory_budget_bytes` の検査、データの読み込み、storage を開くことより前）。
+- 欄と順: `training.seed`、`split.random_state`（`null` は継承なので調べない）、`training.early_stopping.inner_valid.random_state`（`holdout`・`group_holdout`）、`calibration.params.seed`（`isotonic` だけ。`seed`・`random_state`・`random_seed` のどの綴りも）。使われない設定でも調べ、最初の違反で止まる。
+- 型: `training.seed` と 2 つの `random_state` は、型が `int` そのもののときだけ調べる。config の入れ物が schema の型そのものでなければ、その中は調べない。
+- `calibration.params.seed` の値は型（`type(v) is T`）で決める。`int`・`bool` は範囲の中、`float` は `int(v)` が範囲の中、`str` は 640 文字以下で `int(v)` ができて範囲の中なら受け付ける。ほかの型は `normalise_value`（H-0095）の結果を同じ規則で判定し、直せない値は拒否する。Python の桁数の上限の設定には依らない。
+- `context` は `reason`、`field`（上の 4 つの名前のどれか。校正の別名も `calibration.params.seed`）、`min`（`0`）、`max`（`2**32 - 1`）、`value`（渡されたままの値の表記。64 bit を超える `int` は bit 数）。
+- schema には範囲を置かない。範囲の外の seed を持つ保存済みのモデルは読み込め、`predict`・`evaluate`・`export`・`export_code` は今までどおり動く。その Model の `fit` と tune の系統は拒否される。
+- LightGBM は `seed` の下位 31 bit だけを使うように見える（`7` と `2**31 + 7` で同じ木になった）。分割と sampler は区別するので、`2**31` 以上も受け付ける。
+- 対象外: `model.params` の LightGBM だけが読む seed（`bagging_seed` など）、splitter・`Tuner`・calibrator を直接使う場合、`export_code` が書いた `train.py`。
 
 ### Model.tune() の拡張パラメーター
 
@@ -1567,7 +1580,7 @@ H-0100 までは `LogisticRegression(C=1.0)`（L2・目標値 0/1）で、原典
 #### ユーザー上書き
 
 - `calibration.params` で上記デフォルト（`monotone_constraints` 以外）を上書き可能。
-- `validation_ratio` と `seed` も `calibration.params` 経由で指定可能。
+- `validation_ratio` と `seed` も `calibration.params` 経由で指定可能。`seed`（別名の `random_state`・`random_seed` も）の範囲は `fit`・見積もり・tune の系統の入口で調べる（§11.5、H-0155）。
 - **名前は fit 開始前に検査される（H-0093）。** `calibration.params` の中身は `lgb.train` にほぼそのまま渡るため、LightGBM が知らない名前は黙って捨てられる。Facade は LightGBM 自身の登録表に照らして不明な名前を `CONFIG_INVALID` で拒否する。calibrator 自身が消費する `num_boost_round` / `validation_ratio` / `min_data_in_leaf_ratio` は受理される（`seed` は LightGBM のネイティブ名なので登録表側で受理される）。この検査は LightGBM を使う calibrator（現在は `isotonic` のみ）に対してのみ働く。**発火は外側 CV が始まる前**であり、拒否される config で Booster が 1 本でも学習されることはない。
 - **上記の LightGBM 固有の名前検査は isotonic 限定のまま。** `platt` / `beta` の `calibration.params` は、それぞれの calibrator が宣言する受理契約で検査される（上の Platt / Beta の節、H-0100）。H-0100 までは両者とも受理して無視していた（[#277](https://github.com/nbx-liz/LizyML/issues/277)）。
 
@@ -2159,7 +2172,7 @@ LizyMLError(code, user_message, *, debug_message=None, cause=None, context=None)
 - `TARGET_NOT_NUMERIC`
 - `TARGET_UNSEEN_LABEL`
 
-tune の系統（`Model.tune`・`Model.estimate_tune_memory`・`Model.restore_tuning`）は、config か引数の 640 桁を超える `int` を `CONFIG_INVALID`（`reason: "int_too_long"`）で拒否する（§11.5、H-0153）。
+tune の系統（`Model.tune`・`Model.estimate_tune_memory`・`Model.restore_tuning`）は、config か引数の 640 桁を超える `int` を `CONFIG_INVALID`（`reason: "int_too_long"`）で拒否する（§11.5、H-0153）。`Model.fit`・`Model.estimate_memory` と tune の系統は、`0`〜`2**32 - 1` の外の seed を `CONFIG_INVALID`（`reason: "seed_out_of_range"`）で拒否する（§11.5、H-0155）。
 
 # 17. Logging / Run 管理（`core/logging.py`）
 
@@ -2354,6 +2367,7 @@ lizyml/
 │   ├── _model_persistence.py       ModelPersistenceMixin
 │   ├── _model_tuning.py            ModelTuningMixin (tune orchestration、唯一の writer mixin、H-0091)
 │   ├── _resource_warning.py        fit / tune の学習前のメモリの警告 (H-0140)
+│   ├── _seed_range.py              学習と見積もりの入口の seed の範囲の検査 (H-0155)
 │   ├── _model_state.py             FitState / TuningState frozen snapshot (H-0074/H-0084)
 │   ├── train_components.py         TrainComponents (frozen dataclass)
 │   └── seed.py                     seed 固定ユーティリティ

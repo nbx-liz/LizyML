@@ -90,6 +90,8 @@ Default when `split` is omitted:
 `training.seed` (H-0080). An explicit `random_state` overrides it. Because
 `training.seed` also defaults to `42`, a fully-default config reproduces the
 historical seed; only changing `training.seed` now also changes the CV folds.
+An explicit value must be from `0` to `2**32 - 1` (see
+[Seed range](#seed-range)).
 
 Time-series notes:
 
@@ -378,7 +380,7 @@ Runtime-injected default:
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `seed` | `int` | No | `42` | Global training seed. |
+| `seed` | `int` | No | `42` | Global training seed, from `0` to `2**32 - 1` (see [Seed range](#seed-range)). |
 | `early_stopping` | `object` | No | `{}` | Early stopping behavior. |
 
 `training.early_stopping`:
@@ -409,6 +411,27 @@ Resolution rules:
   - `blocked_group_kfold` -> `blocked_group_inner_valid` (group-isolated + time-ordered + stratified for classification; falls back to row-level split when < 4 groups)
   - otherwise -> `holdout(stratify=False)`
 - `validation_ratio` and `inner_valid` should not be explicitly set together (except round-trip-equivalent holdout dump values).
+
+### Seed range
+
+`fit`, `estimate_memory`, `tune`, `estimate_tune_memory` and `restore_tuning`
+refuse a seed outside `0` to `2**32 - 1` with `CONFIG_INVALID`
+(`reason: "seed_out_of_range"`), before they load data or write anything. The
+context names the `field` and carries `min`, `max` and `value`. The fields are:
+
+- `training.seed`
+- `split.random_state` (`null` inherits `training.seed`)
+- `training.early_stopping.inner_valid.random_state`
+- `calibration.params.seed` with `method="isotonic"`, also written as
+  `random_state` or `random_seed`. A number, or a string of at most 640
+  characters, that `int()` maps into the range is accepted.
+
+A field is checked even when the rest of the config leaves it unused. Building
+or loading a model does not check it, so a saved model with such a seed still
+loads and predicts.
+
+LightGBM appears to use only the low 31 bits of `seed`: `7` and `2**31 + 7`
+grew the same trees. The CV splits and the tuning sampler tell them apart.
 
 ## `tuning`
 
