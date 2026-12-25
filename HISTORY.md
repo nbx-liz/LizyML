@@ -19449,8 +19449,12 @@ Gate-category: none
   - 教訓: 呼び出し側が任意の関数を渡す API では、条件を並べて結果の一致を約束しない。API が決めるもの（ここでは sampler の seed）だけを約束する。
 - **実装で決めたこと**（Proposal の範囲の中）:
   - 規則は `lizyml/tuning/tuner.py` の `reseed_loaded_study(study, seed, trials)` だけに置き、3 つの経路が呼ぶ。`lizyml.tuning` の公開の名前には入れない。
-  - 呼ぶのは、どの経路でも最後の拒否の後である。数えるのは、その経路が既に読んだ trial の list で、`Study.trials` を読む回数は増えない。
+  - 呼ぶのは、`restore_tuning` では `read_restorable` の、`Tuner.tune` では方向の検査の、`Model.tune` では計画（`_plan_tune`）の、それぞれ最後の拒否の後である。`Model.tune` では、その後に WAITING の行と memory budget の検査がある。どちらも study に書き込む前に拒否し、sampler を作り直した object は捨てるので、保存した study は変わらない。数えるのは、その経路が既に読んだ trial の list で、`Study.trials` を読む回数は増えない。
   - 開始済みの trial が無ければ、読み込んだ時の sampler を作り直さない。
   - `estimate_tune_memory` は `Model.tune` と同じ計画を通るので、読み込んだ study の object の sampler も作り直す。その object は捨てるので、見積もりも保存した study も変わらない。
   - `Tuner` の `seed` に、型の宣言 `int` 以外の値を渡す呼び出し: 今まで動いていたものは動かし続ける（管理者の決定、#482 issuecomment-8058013982 と issuecomment-8058094390）。整数（NumPy の整数を含む）は Python の `int` にして数を足す。`None`・list・配列には足さず、今までと同じ sampler を使う。最初の実装は NumPy の狭い整数・`None`・list で例外になった（実装のレビュー round 1 の質問から測定した）。
+- **実装のレビュー**（lizy-reviewer、Codex。実装は Codex maker）:
+  - `i482-impl-review`: round 1（`9de57d8`）で APPROVE。ただし `Tuner` の整数以外の `seed` について質問が 1 件付き、管理者の決定の後に直した。
+  - `i482-impl-review-2`（PR 全体を最初から）: round 1（`b639a23`）で APPROVE、minor 2 件。どちらも文書で、CHANGELOG の範囲と、この節の拒否の順序を v0.27.0 の準備で直した。
+  - merge: PR #490 で develop に squash merge した（`2afbe7e`）。
 - **テスト**: `tests/test_tuning/test_h0156_resume_sampler_seed.py`（受け入れ基準 1〜9）。基準 8 の「書き込まない」と基準 10 は既存のテストで確かめる。

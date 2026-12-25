@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-25
+
 ### Fixed
 
-- **A continued stored study no longer repeats its first trials** (H-0156, [#482](https://github.com/nbx-liz/LizyML/issues/482)). `tune(resume=True, storage=..., study_name=...)` in a new `Model`, `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored study built the sampler from the configured seed again, so while the sampler was still drawing at random they spent the budget on parameters the study already had. The sampler of a loaded study is now seeded with `(seed + n) % 2**32`, where `n` is the number of trials that have started. When `n` is not 0, the trials added to a stored study can therefore differ from those of earlier versions, and so can its best value. New studies, and later rounds of a `Model` that created its study itself, give the same trials as before. A `Tuner.tune` caller that changes `seed` between calls on one study can still repeat trials; the migration guide has an example.
+- **A continued stored study no longer starts the random sequence of its first trials again** (H-0156, [#482](https://github.com/nbx-liz/LizyML/issues/482)). `tune(resume=True, storage=..., study_name=...)` in a new `Model`, `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored study built the sampler from the configured seed again, so while the sampler was still drawing at random they spent the budget on parameters the study already had. The sampler of a loaded study is now seeded with `(seed + n) % 2**32`, where `n` is the number of trials that have started. `Tuner.tune` adds `n` only to an integer `seed`; with any other value, such as `None` or a list, the sampler is built from that value, as before. When `n` is not 0, the trials added to a stored study can therefore differ from those of earlier versions, and so can its best value. New studies, and later rounds of a `Model` that created its study itself, give the same trials as before. Equal values can still occur, for example in a dimension with one choice, and a `Tuner.tune` caller that changes `seed` between calls on one study can still repeat trials; the migration guide has an example.
 
 ## [0.26.0] - 2026-12-24
 

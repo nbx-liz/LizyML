@@ -5,7 +5,7 @@ release from v0.5.0 onward.
 
 ---
 
-## Unreleased
+## v0.27.0
 
 ### A continued stored study uses another sampler seed (H-0156)
 
