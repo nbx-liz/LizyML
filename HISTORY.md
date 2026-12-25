@@ -19312,6 +19312,7 @@ Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tu
   - 値がたまたま一致すること。整数やカテゴリだけの空間では、違う乱数でも同じ組が出うる。重複を調べて引き直すことはしない。
   - 中断しなかった場合と同じ trial の列を、再開した後にも出すこと。
   - 1 つの study に、複数の process か複数の Model が並行して、または交互に trial を足す場合（H-0122 の前提のまま）。
+  - 同じ study につなぐたびに `Tuner` の `seed` を変える場合の、繰り返しの防止（互換性の節に書く）。`Model` では、`training.seed` を変えた再開は今も `CONFIG_INVALID` になる。
 
 Gate-category: none
 
@@ -19323,7 +19324,7 @@ Gate-category: none
 
 「今」は出荷している code、「案」は方針 1 の規則を process の中だけで当てたものである。
 
-**公開の API。** 連続な 2 次元、seed 42、SQLite。前にある trial と同じ組になった trial の数。Optuna 3.1.0・4.7.0・5.1.0 で同じ数だった（`model-*.txt`）。
+**公開の API。** 連続な 2 次元、SQLite。seed は `Model` の行で 0、`Tuner` の行で 42。前にある trial と同じ組になった trial の数。Optuna 3.1.0・4.7.0・5.1.0 で同じ数だった（`model-*.txt`）。
 
 | 操作 | 今 | 案 |
 |---|---|---|
@@ -19340,6 +19341,21 @@ Gate-category: none
 - 中断なしと、1 つの Model の round では、今と案で trial の列が同じだった。
 - 止まった study のファイルを写して 2 回続けると、どちらの規則でも 2 回の trial の列は同じだった。
 - WAITING も数える規則では、上から 7 行目の繰り返しが 1 個残った。WAITING の trial が始まっても総数は変わらず、2 回の読み込みが同じ seed になるためである。
+
+**trial を引いた sampler の seed。** `Study.optimize` を呼んだ時点の sampler の seed を記録した。3 つの版で同じだった（`seed-*.txt`）。
+
+| 呼び出し | 今 | 案 |
+|---|---|---|
+| `Model.tune`: 新規、3 trial の study の読み込み、その Model の次の round | 0, 0, 0 | 0, 3, 3 |
+| 3 trial の study の `restore_tuning` の後の 2 round | 0, 0 | 3, 3 |
+| `Model.tune`: trial の無い study の読み込み | 0 | 0 |
+| `Tuner.tune`: COMPLETE・PRUNED・FAIL・RUNNING・WAITING が 1 個ずつの study | 42 | 46 |
+| `Tuner.tune`: WAITING が 1 個の study | 42 | 42 |
+| `Tuner.tune`: seed `2**32 - 1`、COMPLETE が 1 個 | `2**32 - 1` | 0 |
+| `Tuner.tune`: 新規、1 trial の study の読み込み、その study を `study=` で渡す | 42, 42, 42 | 42, 43, 43 |
+| `Tuner.tune`: 同じ study に seed 42・41・40 で 1 trial ずつ | 42, 41, 40（繰り返し 0） | 42, 42, 42（繰り返し 2） |
+
+`resume=False` で既にある study を指した拒否は、どちらでも `Study.trials` を 1 回も読まなかった。
 
 **sampler だけ。** 5 次元の合成の目的関数、10 seed（`sampler-*.txt`）。繰り返しは、10 個が COMPLETE になる前に止まったときに起きた（5 個の後で 5 個、8 個の後で 2 個、10 個の後で 0 個）。FAIL は 10 個に数えないので、12 個が FAIL になった後に止まると 10 個が繰り返された。Optuna 3.1.0 では、13 個の後に止まっても 1 個繰り返した seed があった。案ではどれも 0 個だった。
 
@@ -19361,7 +19377,7 @@ Gate-category: none
 - 止まった process が残した RUNNING は、後で FAIL にしても数が変わらない。どちらの時点で数えても同じになる。
 - `2**32` で割るのは、H-0155 の範囲の上端の seed でも Optuna が受け付ける値にするためである。
 
-乱数は、RUNNING になった trial の中でだけ引かれる。読み込みから次の読み込みまでに乱数を使ったなら `n` は増えているので、2 つの sampler の seed は違う。乱数を使わなかったなら、同じ seed で構わない。
+乱数は、RUNNING になった trial の中でだけ引かれる。設定の seed が同じなら、読み込みから次の読み込みまでに乱数を使えば `n` が増えているので、2 つの sampler の seed は違う（数の差が `2**32` の倍数になる study は考えない）。乱数を使わなかったなら、同じ seed で構わない。設定の seed を変えてつなぐと、和が前と同じになりうる。
 
 **2. 経路。**
 
@@ -19380,23 +19396,24 @@ Gate-category: none
 
 **4. 契約の文。** BLUEPRINT §18 と §18.1.6 の「同一 config + seed を同じ Optuna の版で使えば trial の順序が一致」に、次を足す。
 
-- 保存した study を読み込んで続けると、続きの trial は、中断しなかった場合と違う。
-- 同じ保存の状態から、同じ config・引数・Optuna の版で続ければ、続きの trial は一致する。
+- 保存した study を読み込んで続けたとき、続きの trial が、中断しなかった場合と一致することは保証しない。
+- 同じ保存の状態から、同じ config・引数・Optuna の版で続ければ、続きの trial は一致する。条件は、目的関数が同じ値を返すことと、round が trial の数で終わることである。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
 - 読み込んだ study の sampler の seed の式と、`restore_tuning` も読み込みに当たること。
 
 `docs/api.md` の Storage の節、移行ガイド、CHANGELOG にも書く。
 
 ### 互換性
 
-- **変わる結果**: 開始済みの trial が 1 個以上ある study を storage から読み込んで続けたとき、続きの trial が前の版と変わる。最良値も変わりうる。無作為に引く段階が終わった study でも変わる。前の版の続きを再現するには、前の版で走らせる。
-- **変わらない結果**: 1 回の `tune` で終わる tune、前の `tune` が終わって study を持っている Model の次の round（`restore_tuning` で持った study を除く）、study を渡す `Tuner.tune`、保存した study の結果を読むだけの呼び出し。
+- **変わる結果**: 開始済みの trial が 1 個以上ある study を storage から読み込んで続けたとき、続きの trial が前の版と変わる。最良値も変わりうる。読み込んだ study を持つ `Model` の、その後の round も変わる（`tune(resume=True, storage=...)` でつながった場合と、`restore_tuning` で持った場合）。`Tuner.tune` がつながって返した study を `study=` で渡す続きも同じである。どちらも、seed をずらした sampler をそのまま使い続けるためである。無作為に引く段階が終わった study でも変わる。前の版の続きを再現するには、前の版で走らせる。
+- **変わらない結果**: 1 回の `tune` で終わる tune、自分で新しく作った study を持つ Model の次の round、新しく作って一度も読み直していない study を渡す `Tuner.tune`、保存した study の結果を読むだけの呼び出し。
+- **`Tuner.tune` に、つなぐたびに違う `seed` を渡す場合**: 渡した seed と開始済みの数の和が前と同じになると、無作為に引く段階で前の trial を繰り返す。例えば 1 trial ずつ seed を 42・41・40 と下げると、今は繰り返さないが、案では 3 回とも seed 42 になり 2 個が繰り返しになる（実測）。seed を変えずにつなげば繰り返さない。`Tuner.tune` の docstring と移行ガイドに書く。
 - 前の版で作った study も、そのまま続けられる。既に入っている重複した trial は残る。
 - 公開の API の形、Config、`TuningResult`、保存の形式と `format_version` は変わらない。sampler の seed は study に記録しない。
 - 設定の seed が近い 2 つの study では、一方の続きと他方の始まりが同じ seed になりうる（例: seed 42 で 3 個の後に続けた sampler と、seed 45 の新しい study の sampler）。別の study なので、1 つの study の中の繰り返しにはならない。
 
 ### 代替案
 
-- **保存した trial を引き直し、乱数を続きまで進める**: 中断しなかった場合と同じ列になりうる。SQLite の study では、sampler の非公開の属性（`_search_space`）を差し替えないと Optuna が例外を出す。差し替えると 4.7.0 と 5.1.0 では 3 seed とも一致し、3.1.0 では 1 つも一致しなかった。300 trial の引き直しに 3〜4 秒かかった。管理者が退けた。
+- **保存した trial を引き直し、乱数を続きまで進める**: 中断しなかった場合と同じ列になりうる。SQLite の study では、sampler の非公開の属性（`_search_space`）を差し替えないと Optuna が例外を出す。差し替えると 4.7.0 と 5.1.0 では 3 seed とも一致し、3.1.0 では 1 つも一致しなかった。300 trial の引き直しに 1〜4 秒かかった。管理者が退けた。
 - **sampler の状態を study に保存する**: 続きは正確になりうるが、保存の形式が増え、Optuna と NumPy の版に依存する object を保存することになる。退けた。
 - **全ての trial を数える**: WAITING がある study で同じ seed に戻る（実測）。退けた。
 - **seed と数を hash で混ぜる**（`numpy.random.SeedSequence` など）: 近い seed の study の間の一致は減るが、1 つの study の中で seed が違うことを式だけでは保証できない。退けた。
@@ -19405,18 +19422,19 @@ Gate-category: none
 
 ### 受け入れ基準（テストの観点）
 
-「赤」は今の code で落ちるテスト、「対照」は今も通るテストである。繰り返しのテストは、実測と同じ連続な 2 次元の空間と seed 42 で行う。
+「赤」は今の code で落ちるテスト、「対照」は今も通るテストである。繰り返しのテストは、実測と同じ連続な 2 次元の空間と seed で行う。基準 1〜7 の今と案の結果は、実測の節の 2 つの表と、写した study の項にある。
 
 1. （赤）`Model.tune` の再開で、同じ組の trial が 0 個になる。場合は、trial 4 の途中で止まった後（新しい Model と同じ Model）、trial 4 と trial 9 の途中で止まった後、round ごとに新しい Model、WAITING の trial を 2 個足してその 1 個目の途中で止まった後、の 5 つである。
 2. （赤）round ごとに新しい Model で `restore_tuning` してから `tune(resume=True)` を呼んでも、同じ組の trial が 0 個になる。
 3. （赤）範囲を広げた `space=` を新しい Model に渡した round で、範囲の中の位置が前の trial と同じになるものが 0 個になる。
 4. （赤）`Tuner.tune` を同じ `storage` と `study_name` で 3 回呼んでも、同じ組の trial が 0 個になる。
-5. （赤）方針 2 の表の最初の 3 つの経路で、trial を引く sampler の seed が方針 1 の値になる。状態ごとの数え方は、5 つの状態の trial を持つ study を作れる `Tuner.tune` で確かめる（COMPLETE・PRUNED・FAIL・RUNNING は 1 個ずつ数え、WAITING は数えない）。seed が `2**32 - 1` で開始済みが 1 個なら `0` になる。
-6. （対照）中断なしの `tune` と、1 つの Model の 3 round は、今と同じ trial の列を出す。開始済みの trial が無い study を読み込んだ sampler の seed は、設定の値のままである。
-7. （対照）止まった study のファイルを写し、それぞれを続けると、trial の列が一致する。
-8. （対照）`restore_tuning`・`read_study_lineage`・`estimate_tune_memory` は study に書き込まない。`resume=False` で既にある study を指した拒否は、study の trial を読まない。
-9. （対照）`test_h0149_sampler_sequence.py` の参照の列と 3 か所の配線のテストを含め、既存のテストが全て通る。
+5. （赤）方針 2 の表の最初の 3 つの経路で、trial を引く sampler の seed が方針 1 の値になる。状態ごとの数え方は、5 つの状態の trial を持つ study を作れる `Tuner.tune` で確かめる（COMPLETE・PRUNED・FAIL・RUNNING は 1 個ずつ数え、WAITING は数えない）。seed が `2**32 - 1` で開始済みが 1 個なら `0` になる。読み込んだ study を持つ Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の seed の sampler を使い続ける（2 つ目の表の 1・2・7 行目）。
+6. （対照）中断なしの `tune` と、1 つの Model の 3 round は、今と同じ trial の列を出す。開始済みの trial が無い study（空の study と、WAITING だけの study）を読み込んだ sampler の seed は、設定の値のままである。
+7. （対照）止まった study のファイルを写し、それぞれを `timeout` の無い round で続けると、trial の列が一致する。
+8. （対照）`restore_tuning`・`read_study_lineage`・`estimate_tune_memory` は study に書き込まない（今のテストが確かめている）。`resume=False` で既にある study を指した拒否は、`Study.trials` を読まない（新しいテスト）。`Tuner.tune` は、次元の拒否を storage を読む前に、方向の拒否を trial を読む前に出す（新しいテスト）。
+9. （赤）`Tuner.tune` を同じ study に seed 42・41・40 で 1 trial ずつ呼ぶと、sampler の seed は 3 回とも 42 になる（互換性の節の例。今は 42・41・40）。繰り返しを防ぐことは求めない。
+10. （対照）`test_h0149_sampler_sequence.py` の参照の列と 3 か所の配線のテストを含め、既存のテストが全て通る。
 
-基準 9 の見込み: 案の規則を当てて、`storage` か `study_name` を含む 49 個のテストのファイルを走らせると、2657 件が通り、2 件が skip、1 件が落ちた。落ちた `test_the_version_drift_warning_names_the_caller` は警告が指すファイルの名前を見るテストで、測定用の差し込みが呼び出しを 1 段増やしたことが原因である（規則を今のままにした差し込みでも落ち、差し込みが無ければ通る）。実装では、警告の `stacklevel` を今と同じ呼び出し元に向ける。その中で保存した study を読み込んだ 1638 回（見積もりの呼び出しを含む）のうち、1619 回で seed が変わった。残りのテストは、実装の PR で全て走らせる。
+基準 10 の見込み: 案の規則を当てて、`storage` か `study_name` を含む 49 個のテストのファイルを走らせると、2657 件が通り、2 件が skip、1 件が落ちた。落ちた `test_the_version_drift_warning_names_the_caller` は警告が指すファイルの名前を見るテストで、測定用の差し込みが呼び出しを 1 段増やしたことが原因である（規則を今のままにした差し込みでも落ち、差し込みが無ければ通る）。実装では、警告の `stacklevel` を今と同じ呼び出し元に向ける。その中で保存した study を読み込んだ 1638 回（見積もりの呼び出しを含む）のうち、1619 回で seed が変わった。この測定が示すのはこの 49 個のファイルだけである。基準 10 の全体は、実装の PR で確かめる。
 
 この変更は、作業を省く・選ぶ・許すための条件を足さない。読み込んだ study には必ず方針 1 の式を使う。そのため `Firing rate:` の行は置かない。

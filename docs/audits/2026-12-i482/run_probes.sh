@@ -3,7 +3,7 @@
 # the same time, one thread each.
 #
 #   run_probes.sh versions <output-dir> <version>=<site-dir>...
-#       probe_model.py and probe_sampler.py on each Optuna. <site-dir> goes first on
+#       probe_model.py, probe_sampler.py and probe_seed.py on each Optuna. <site-dir> goes first on
 #       PYTHONPATH; it holds that Optuna (and cmaes, which 3.1.0 imports).
 #   run_probes.sh quality <output-dir>
 #   run_probes.sh suite <output-dir>
@@ -21,10 +21,11 @@ pids=()
 status=0
 case "$PART" in
 versions)
+    [ "$#" -gt 0 ] || { echo "versions needs <version>=<site-dir>" >&2; exit 2; }
     for item in "$@"; do
         version="${item%%=*}"
         path="${item#*=}:$HERE:."
-        for probe in model sampler; do
+        for probe in model sampler seed; do
             PYTHONPATH="$path" $PY -W ignore "$HERE/probe_$probe.py" \
                 >"$OUT/$probe-$version.txt" 2>"$OUT/$probe-$version.err" &
             pids+=("$!")
@@ -61,6 +62,8 @@ esac
 for pid in "${pids[@]}"; do
     wait "$pid" || status=1
 done
-[ "$PART" = quality ] && $PY "$HERE/probe_quality.py" report "$OUT"/quality-*.json
+if [ "$PART" = quality ]; then
+    $PY "$HERE/probe_quality.py" report "$OUT"/quality-*.json || status=1
+fi
 [ "$PART" = suite ] && tail -n 4 "$OUT"/suite-*.log
 exit "$status"

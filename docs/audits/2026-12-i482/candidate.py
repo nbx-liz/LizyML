@@ -24,6 +24,7 @@ counts = {"attached": 0, "seed_changed": 0}
 _locate = _tune_planning.locate_study
 _restore = _model_tuning.read_restorable
 _tune = tuner.Tuner.tune
+_check_direction = tuner.check_study_direction
 
 
 def derived_seed(seed: int, trials: Any, rule: str) -> int:
@@ -55,17 +56,27 @@ def install(rule: str) -> None:
         reseed(restored.study, cfg.training.seed, rule)
         return restored
 
+    attaching: list[int] = []
+
     def tune(self: Any, *args: Any, **kw: Any) -> Any:
         if kw.get("study") is None and self.storage is not None:
-            study = tuner.load_stored_study(self.storage, self.study_name, self.seed)
-            if study is not None:
-                reseed(study, self.seed, rule)
-                kw["study"] = study
-        return _tune(self, *args, **kw)
+            attaching.append(self.seed)
+        try:
+            return _tune(self, *args, **kw)
+        finally:
+            attaching.clear()
+
+    def check_study_direction(study: Any, direction: Any) -> None:
+        """``Tuner.tune`` calls this right after it attaches the study, so the rule
+        applies after its refusals and before it reads the trials."""
+        _check_direction(study, direction)
+        if attaching:
+            reseed(study, attaching.pop(), rule)
 
     _tune_planning.locate_study = locate_study
     _model_tuning.read_restorable = read_restorable
     tuner.Tuner.tune = tune
+    tuner.check_study_direction = check_study_direction
 
 
 if "SEED_RULE" in os.environ:

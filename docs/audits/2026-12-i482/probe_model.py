@@ -1,6 +1,7 @@
 """Repeated trials through Model.tune, Model.restore_tuning and Tuner.tune on SQLite.
 
-Trains 3-tree models on 80 rows, 2 folds; two continuous dimensions, seed 42.
+Trains 3-tree models on 80 rows, 2 folds; two continuous dimensions. The seed
+is 0 for Model (the test config) and 42 for Tuner (its default).
 """
 
 from __future__ import annotations
