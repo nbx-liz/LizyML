@@ -19454,7 +19454,7 @@ Gate-category: none
   - `estimate_tune_memory` は `Model.tune` と同じ計画を通るので、読み込んだ study の object の sampler も作り直す。その object は捨てるので、見積もりも保存した study も変わらない。
   - `Tuner` の `seed` に、型の宣言 `int` 以外の値を渡す呼び出し: 今まで動いていたものは動かし続ける（管理者の決定、#482 issuecomment-8058013982 と issuecomment-8058094390）。整数（NumPy の整数を含む）は Python の `int` にして数を足す。`None`・list・配列には足さず、今までと同じ sampler を使う。最初の実装は NumPy の狭い整数・`None`・list で例外になった（実装のレビュー round 1 の質問から測定した）。
 - **実装のレビュー**（lizy-reviewer、Codex。実装は Codex maker）:
-  - `i482-impl-review`: round 1（`9de57d8`）で APPROVE。ただし `Tuner` の整数以外の `seed` について質問が 1 件付き、管理者の決定の後に直した。
+  - `i482-impl-review`: round 1（`9de57d8`）で APPROVE。ただし、`Tuner` の `seed` に Python の `int` 以外の値（`np.int32(42)` のような NumPy の整数と `None`）を渡す呼び出しを支えるかという質問が 1 件付き、管理者の決定の後に直した。
   - `i482-impl-review-2`（PR 全体を最初から）: round 1（`b639a23`）で APPROVE、minor 2 件。どちらも文書で、CHANGELOG の範囲と、この節の拒否の順序を v0.27.0 の準備で直した。
   - merge: PR #490 で develop に squash merge した（`2afbe7e`）。
 - **テスト**: `tests/test_tuning/test_h0156_resume_sampler_seed.py`（受け入れ基準 1〜9）。基準 8 の「書き込まない」と基準 10 は既存のテストで確かめる。

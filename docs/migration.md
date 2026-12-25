@@ -20,8 +20,13 @@ so can its best value.
   trials that have started. With `n = 0` the seed is `training.seed`, as before.
   `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored
   study, do the same.
-- A `tune` that is not continued from storage gives the same trials as before,
-  and so does the next round of a `Model` that created its study itself.
+- A `Model` keeps the sampler of the study it loaded. Its later
+  `tune(resume=True)` calls use the same offset seed, also when they name no
+  storage.
+- A `tune` that creates its study gives the same trials as before, and so do the
+  later rounds of the same `Model` on that study, as long as the `Model` did not
+  load it. A `Model` whose first `tune` was interrupted holds no study, so it
+  loads the stored one when it resumes.
 - A study made by an earlier version can be continued. Repeated trials that it
   already holds stay. To reproduce a continuation of the earlier version, run it
   with that version.
