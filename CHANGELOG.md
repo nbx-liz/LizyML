@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Python 3.13 and 3.14 are tested** ([#493](https://github.com/nbx-liz/LizyML/issues/493)). CI runs the full suite on both, and the package metadata lists Python 3.10 to 3.14. They could be installed before, but nothing tested them. The library code and the dependency ranges are unchanged.
 
+### Fixed
+
+- **`load_config` raises `CONFIG_INVALID` for a config file it cannot read or parse** ([#495](https://github.com/nbx-liz/LizyML/issues/495)). A file that is not UTF-8, a JSON file whose top level is not an object, a YAML value such as the date `2024-13-45`, an integer above Python's digit limit and a very deeply nested config raised bare Python exceptions. So did a config whose `model.name` is a list or a dict, or whose nested `model.lgbm.params` is not a mapping. All of them are now a `LizyMLError`, also through `Model(...)`. When reading or parsing the file fails, the original exception is its `cause`. Code that caught the bare exceptions must catch `LizyMLError` instead. A `source` that is neither a dict nor a path still raises `TypeError`, and a valid config loads as before.
+
 ## [0.27.0] - 2026-12-25
 
 ### Fixed

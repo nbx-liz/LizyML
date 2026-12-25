@@ -825,10 +825,9 @@ are applied over it (see the [Config Reference](config-reference.md)). The
 result can be passed to `Model(config=...)`.
 
 **Raises:**
-- `LizyMLError(CONFIG_INVALID)` — the file cannot be opened, its suffix is not supported, its text is not valid JSON or YAML, the top level of a YAML file is not a mapping, or validation refuses a key or value.
+- `LizyMLError(CONFIG_INVALID)` — the file cannot be read as UTF-8 text, its suffix is not supported, its text cannot be parsed as JSON or YAML, its top level is not a mapping, the config is nested too deeply, or validation refuses a key or value. For a problem with the file, `context` holds `config_path`; for a refused key or value, it holds `validation_errors`.
 - `LizyMLError(CONFIG_VERSION_UNSUPPORTED)` — `config_version` is not supported.
-
-Not every malformed input is a `LizyMLError`. For example, a file that is not UTF-8 raises `UnicodeDecodeError`, a JSON file whose top level is an array raises `AttributeError`, and a list as `model.name` raises `TypeError`.
+- `TypeError` — `source` is neither a dict nor a path, for example `None` or a list.
 
 ---
 
