@@ -5,7 +5,7 @@ release from v0.5.0 onward.
 
 ---
 
-## Unreleased
+## v0.27.0
 
 ### A continued stored study uses another sampler seed (H-0156)
 
@@ -20,8 +20,12 @@ so can its best value.
   trials that have started. With `n = 0` the seed is `training.seed`, as before.
   `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored
   study, do the same.
-- A `tune` that is not continued from storage gives the same trials as before,
-  and so does the next round of a `Model` that created its study itself.
+- A `Model` keeps the sampler of the study it loaded. Its later
+  `tune(resume=True)` calls use the same offset seed, also when they name no
+  storage.
+- A `tune` that creates its study gives the same trials as before, and so do the
+  later rounds of the same `Model` on that study, as long as the `Model` did not
+  load it.
 - A study made by an earlier version can be continued. Repeated trials that it
   already holds stay. To reproduce a continuation of the earlier version, run it
   with that version.
