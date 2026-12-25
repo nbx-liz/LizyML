@@ -19397,7 +19397,8 @@ Gate-category: none
 **4. 契約の文。** BLUEPRINT §18 と §18.1.6 の「同一 config + seed を同じ Optuna の版で使えば trial の順序が一致」に、次を足す。
 
 - 保存した study を読み込んで続けたとき、続きの trial が、中断しなかった場合と一致することは保証しない。
-- 同じ保存の状態から、同じ config・引数・Optuna の版で続ければ、続きの trial は一致する。条件は 2 つである。(1) 2 回の続きで、同じ番号の trial が、同じ名前・分布の parameter を同じ順で引き、同じ引いた値に対して同じ結果（状態と値）で終わること。`Model.tune` の目的関数は、同じデータと固定の `(num_threads, CPU)` でこれを満たす。`Tuner.tune` では、渡す関数が満たす必要がある。(2) round が trial の数で終わること。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
+- `Model.tune`: 同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial は一致する。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
+- `Tuner.tune`: 同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになる。約束するのはここまでで、続きの trial の一致は約束しない。目的関数は呼び出し側が渡す任意の関数で、引く parameter や予約する trial を自分で決められるためである。
 - 読み込んだ study の sampler の seed の式と、`restore_tuning` も読み込みに当たること。
 
 `docs/api.md` の Storage の節、移行ガイド、CHANGELOG にも書く。
@@ -19430,7 +19431,7 @@ Gate-category: none
 4. （赤）`Tuner.tune` を同じ `storage` と `study_name` で 3 回呼んでも、同じ組の trial が 0 個になる。
 5. （赤）方針 2 の表の最初の 3 つの経路で、trial を引く sampler の seed が方針 1 の値になる。状態ごとの数え方は、5 つの状態の trial を持つ study を作れる `Tuner.tune` で確かめる（COMPLETE・PRUNED・FAIL・RUNNING は 1 個ずつ数え、WAITING は数えない）。seed が `2**32 - 1` で開始済みが 1 個なら `0` になる。読み込んだ study を持つ Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の seed の sampler を使い続ける（2 つ目の表の 1・2・7 行目）。
 6. （対照）中断なしの `tune` と、1 つの Model の 3 round は、今と同じ trial の列を出す。開始済みの trial が無い study（空の study と、WAITING だけの study）を読み込んだ sampler の seed は、設定の値のままである。
-7. （対照）止まった study のファイルを写し、それぞれを方針 4 の 2 つの条件を満たす形（同じ config とデータの `Model.tune`、`timeout` なし）で続けると、trial の列が一致する。
+7. （対照）止まった study のファイルを写し、それぞれを同じ config とデータの `Model.tune`（`timeout` なし）で続けると、trial の列が一致する。（赤）COMPLETE が 1 個の study のファイルを写し、それぞれに `Tuner.tune` を seed 42 でつなぐと、sampler の seed はどちらも 43 になる（今は 42）。
 8. （対照）`restore_tuning`・`read_study_lineage`・`estimate_tune_memory` は study に書き込まない（今のテストが確かめている）。`resume=False` で既にある study を指した拒否は、`Study.trials` を読まない（新しいテスト）。`Tuner.tune` は、次元の拒否を storage を読む前に、方向の拒否を trial を読む前に出す（新しいテスト）。
 9. （赤）`Tuner.tune` を同じ study に seed 42・41・40 で 1 trial ずつ呼ぶと、sampler の seed は 3 回とも 42 になる（互換性の節の例。今は 42・41・40）。繰り返しを防ぐことは求めない。
 10. （対照）`test_h0149_sampler_sequence.py` の参照の列と 3 か所の配線のテストを含め、既存のテストが全て通る。
