@@ -114,7 +114,10 @@ SAMPLES: dict[type, list[Any]] = {
         _nested(MAX_DEPTH),
     ],
     frozenset: [
-        frozenset({1, "a", b"c", 2.5}),
+        # From a list: on Python 3.14 the iteration order of the set literal
+        # differs between fresh and cached bytecode, and pandas orders a
+        # tuple beside a frozenset by it (#493).
+        frozenset([1, 2.5, "a", b"c"]),
         frozenset(),
         frozenset({(1, 2), frozenset({3})}),
     ],

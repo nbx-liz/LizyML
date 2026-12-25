@@ -12,6 +12,11 @@ license = "MIT"
 authors = [{ name = "nbx" }]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: MIT License",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -94,7 +99,12 @@ workflow-lint = [
 # with no Python 3.12 wheel that fails to build. Flooring numba keeps the
 # numba/llvmlite/numpy chain modern so the lane surfaces real upstream breakage
 # instead of resolver-backtracking noise. numba (via shap) is transitive-only.
-constraint-dependencies = ["numba>=0.60"]
+# shap: the locked 0.49.1 has no Python 3.14 wheel, so 3.14 alone takes a newer
+# one instead of building it from source (#493).
+constraint-dependencies = [
+    "numba>=0.60",
+    "shap>=0.51; python_version >= '3.14'",
+]
 
 [tool.hatch.version]
 source = "vcs"

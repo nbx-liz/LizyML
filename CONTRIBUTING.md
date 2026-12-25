@@ -104,6 +104,9 @@ upper caps**. LizyML already runs the current major releases (numpy 2.x,
 pandas 3.x), so a conservative cap such as `pandas<3` would be regressive.
 Forward compatibility is protected by CI rather than by pinning:
 
+- **`Quality (3.10)` to `Quality (3.14)`** — the locked dependencies on each
+  Python version the package metadata lists. Add a version to the `quality`
+  matrix and to the classifiers in `pyproject.toml` together.
 - **`Quality (latest deps, non-blocking)`** — a CI lane that resolves
   dependencies *upward* (`uv sync --upgrade`) and runs the suite. It is
   **non-blocking**: it surfaces an upstream breaking change (pandas / numpy /
