@@ -25,8 +25,7 @@ so can its best value.
   storage.
 - A `tune` that creates its study gives the same trials as before, and so do the
   later rounds of the same `Model` on that study, as long as the `Model` did not
-  load it. A `Model` whose first `tune` was interrupted holds no study, so it
-  loads the stored one when it resumes.
+  load it.
 - A study made by an earlier version can be continued. Repeated trials that it
   already holds stay. To reproduce a continuation of the earlier version, run it
   with that version.
