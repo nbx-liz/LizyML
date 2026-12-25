@@ -125,7 +125,7 @@ def test_o6_long_integer(tmp_path, suffix, default_digit_limit):
 @pytest.mark.parametrize(("suffix", "depth"), [(".json", 100_000), (".yaml", 3000)])
 def test_o7_deeply_nested_file(tmp_path, suffix, depth):
     path = tmp_path / f"config{suffix}"
-    path.write_text("[" * depth + "0" + "]" * depth, encoding="utf-8")
+    path.write_text('{"x": ' + "[" * depth + "0" + "]" * depth + "}", encoding="utf-8")
     with pytest.raises(LizyMLError) as exc:
         load_config(path)
     _assert_file_error(exc.value, path, RecursionError)
