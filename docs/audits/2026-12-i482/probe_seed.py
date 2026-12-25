@@ -122,7 +122,9 @@ def scenarios(root: Path, rule: str) -> None:
     for seed in (42, 41, 40):
         study = direct(at("h"), seed)
     points = [t.params["a"] for t in study.trials]
-    label = f"Tuner.tune: seeds 42, 41, 40; repeats {3 - len(set(points))}"
+    repeats = 3 - len(set(points))
+    assert repeats == (0 if rule == "current" else 2), (rule, points)
+    label = f"Tuner.tune: seeds 42, 41, 40; repeats {repeats}"
     check(label, rule, [42, 41, 40], [42, 42, 42])
 
     code = "not refused"
@@ -131,8 +133,9 @@ def scenarios(root: Path, rule: str) -> None:
         fresh(3).tune(**at("a"))
     except LizyMLError as exc:
         code = exc.code.name
-    print(f"  resume=False on a stored study: {code}, reads of the trials:",
-          reads["trials"] - before)
+    read = reads["trials"] - before
+    assert (code, read) == ("CONFIG_INVALID", 0), (rule, code, read)
+    print(f"  resume=False on a stored study: {code}, reads of the trials: {read}")
 
 
 def main() -> None:

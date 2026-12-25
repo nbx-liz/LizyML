@@ -19397,7 +19397,7 @@ Gate-category: none
 **4. 契約の文。** BLUEPRINT §18 と §18.1.6 の「同一 config + seed を同じ Optuna の版で使えば trial の順序が一致」に、次を足す。
 
 - 保存した study を読み込んで続けたとき、続きの trial が、中断しなかった場合と一致することは保証しない。
-- 同じ保存の状態から、同じ config・引数・Optuna の版で続ければ、続きの trial は一致する。条件は、目的関数が同じ値を返すことと、round が trial の数で終わることである。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
+- 同じ保存の状態から、同じ config・引数・Optuna の版で続ければ、続きの trial は一致する。条件は 2 つである。(1) 2 回の続きで、同じ番号の trial が、同じ名前・分布の parameter を同じ順で引き、同じ引いた値に対して同じ結果（状態と値）で終わること。`Model.tune` の目的関数は、同じデータと固定の `(num_threads, CPU)` でこれを満たす。`Tuner.tune` では、渡す関数が満たす必要がある。(2) round が trial の数で終わること。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
 - 読み込んだ study の sampler の seed の式と、`restore_tuning` も読み込みに当たること。
 
 `docs/api.md` の Storage の節、移行ガイド、CHANGELOG にも書く。
@@ -19406,14 +19406,14 @@ Gate-category: none
 
 - **変わる結果**: 開始済みの trial が 1 個以上ある study を storage から読み込んで続けたとき、続きの trial が前の版と変わる。最良値も変わりうる。読み込んだ study を持つ `Model` の、その後の round も変わる（`tune(resume=True, storage=...)` でつながった場合と、`restore_tuning` で持った場合）。`Tuner.tune` がつながって返した study を `study=` で渡す続きも同じである。どちらも、seed をずらした sampler をそのまま使い続けるためである。無作為に引く段階が終わった study でも変わる。前の版の続きを再現するには、前の版で走らせる。
 - **変わらない結果**: 1 回の `tune` で終わる tune、自分で新しく作った study を持つ Model の次の round、新しく作って一度も読み直していない study を渡す `Tuner.tune`、保存した study の結果を読むだけの呼び出し。
-- **`Tuner.tune` に、つなぐたびに違う `seed` を渡す場合**: 渡した seed と開始済みの数の和が前と同じになると、無作為に引く段階で前の trial を繰り返す。例えば 1 trial ずつ seed を 42・41・40 と下げると、今は繰り返さないが、案では 3 回とも seed 42 になり 2 個が繰り返しになる（実測）。seed を変えずにつなげば繰り返さない。`Tuner.tune` の docstring と移行ガイドに書く。
+- **`Tuner.tune` に、つなぐたびに違う `seed` を渡す場合**: 渡した seed と開始済みの数の和が前と同じになると、無作為に引く段階で前の trial を繰り返す。例えば 1 trial ずつ seed を 42・41・40 と下げると、今は繰り返さないが、案では 3 回とも seed 42 になり 2 個が繰り返しになる（実測）。その study に trial を足した全ての呼び出しで設定の seed が同じなら、方針 1 のとおり読み込みごとに sampler の seed が違う。途中で一度でも変えた study では、その後に変えなくても前と同じ seed になりうる。`Tuner.tune` の docstring と移行ガイドに書く。
 - 前の版で作った study も、そのまま続けられる。既に入っている重複した trial は残る。
 - 公開の API の形、Config、`TuningResult`、保存の形式と `format_version` は変わらない。sampler の seed は study に記録しない。
 - 設定の seed が近い 2 つの study では、一方の続きと他方の始まりが同じ seed になりうる（例: seed 42 で 3 個の後に続けた sampler と、seed 45 の新しい study の sampler）。別の study なので、1 つの study の中の繰り返しにはならない。
 
 ### 代替案
 
-- **保存した trial を引き直し、乱数を続きまで進める**: 中断しなかった場合と同じ列になりうる。SQLite の study では、sampler の非公開の属性（`_search_space`）を差し替えないと Optuna が例外を出す。差し替えると 4.7.0 と 5.1.0 では 3 seed とも一致し、3.1.0 では 1 つも一致しなかった。300 trial の引き直しに 1〜4 秒かかった。管理者が退けた。
+- **保存した trial を引き直し、乱数を続きまで進める**: 中断しなかった場合と同じ列になりうる。SQLite の study では、sampler の非公開の属性（`_search_space`）を差し替えないと Optuna が例外を出す。差し替えると 4.7.0 と 5.1.0 では 3 seed とも一致し、3.1.0 では 1 つも一致しなかった。メモリ上の study の 300 trial の引き直しに、3 つの版で 3.3〜4.2 秒かかった。管理者が退けた。
 - **sampler の状態を study に保存する**: 続きは正確になりうるが、保存の形式が増え、Optuna と NumPy の版に依存する object を保存することになる。退けた。
 - **全ての trial を数える**: WAITING がある study で同じ seed に戻る（実測）。退けた。
 - **seed と数を hash で混ぜる**（`numpy.random.SeedSequence` など）: 近い seed の study の間の一致は減るが、1 つの study の中で seed が違うことを式だけでは保証できない。退けた。
@@ -19430,7 +19430,7 @@ Gate-category: none
 4. （赤）`Tuner.tune` を同じ `storage` と `study_name` で 3 回呼んでも、同じ組の trial が 0 個になる。
 5. （赤）方針 2 の表の最初の 3 つの経路で、trial を引く sampler の seed が方針 1 の値になる。状態ごとの数え方は、5 つの状態の trial を持つ study を作れる `Tuner.tune` で確かめる（COMPLETE・PRUNED・FAIL・RUNNING は 1 個ずつ数え、WAITING は数えない）。seed が `2**32 - 1` で開始済みが 1 個なら `0` になる。読み込んだ study を持つ Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の seed の sampler を使い続ける（2 つ目の表の 1・2・7 行目）。
 6. （対照）中断なしの `tune` と、1 つの Model の 3 round は、今と同じ trial の列を出す。開始済みの trial が無い study（空の study と、WAITING だけの study）を読み込んだ sampler の seed は、設定の値のままである。
-7. （対照）止まった study のファイルを写し、それぞれを `timeout` の無い round で続けると、trial の列が一致する。
+7. （対照）止まった study のファイルを写し、それぞれを方針 4 の 2 つの条件を満たす形（同じ config とデータの `Model.tune`、`timeout` なし）で続けると、trial の列が一致する。
 8. （対照）`restore_tuning`・`read_study_lineage`・`estimate_tune_memory` は study に書き込まない（今のテストが確かめている）。`resume=False` で既にある study を指した拒否は、`Study.trials` を読まない（新しいテスト）。`Tuner.tune` は、次元の拒否を storage を読む前に、方向の拒否を trial を読む前に出す（新しいテスト）。
 9. （赤）`Tuner.tune` を同じ study に seed 42・41・40 で 1 trial ずつ呼ぶと、sampler の seed は 3 回とも 42 になる（互換性の節の例。今は 42・41・40）。繰り返しを防ぐことは求めない。
 10. （対照）`test_h0149_sampler_sequence.py` の参照の列と 3 か所の配線のテストを含め、既存のテストが全て通る。
