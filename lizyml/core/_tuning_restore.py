@@ -179,6 +179,8 @@ def read_restorable(
     RUNNING. In order: the state (:func:`refuse_unrestorable`), then for a
     ``completed`` study its direction, config space, objective identity and
     versions, which only warn (``judge_existing``, as for ``resume=True``).
+    The returned study's sampler uses the configured seed offset by the
+    number of started trials (H-0156).
     """
     study = _tuner.load_stored_study(storage, study_name, cfg.training.seed)
     trials: list[Any] = list(study.trials) if study is not None else []
@@ -208,6 +210,7 @@ def read_restorable(
         direction=direction,
     )
     refuse_recorded_smart_values(restored.result, provider, cfg.task, study_name)
+    _tuner.reseed_loaded_study(study, cfg.training.seed, trials)
     return replace(restored, study=study)
 
 

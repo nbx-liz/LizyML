@@ -291,6 +291,8 @@ class TunePlanningMixin:
             else None
         )
         round_payload = round_record_payload(plan) if plan.kind != "open" else None
+        if target.kind == "reattach":
+            _tuner.reseed_loaded_study(target.study, cfg.training.seed, trials)
         # INV-R4: nothing above writes, and nothing below refuses.
         return TunePlan(
             direction=direction,

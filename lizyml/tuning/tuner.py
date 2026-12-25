@@ -16,6 +16,7 @@ from __future__ import annotations
 import time
 import warnings
 from collections.abc import Iterable
+from numbers import Integral
 from typing import TYPE_CHECKING, Any, Literal
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
@@ -119,6 +120,19 @@ def make_tpe_sampler(seed: int) -> Any:
         )
 
 
+_SAMPLER_SEED_MODULUS = 2**32
+
+
+def reseed_loaded_study(study: Any, seed: int, trials: Iterable[Any]) -> None:
+    """Offset an integer sampler seed by the number of started trials (H-0156)."""
+    waiting = _require_optuna().trial.TrialState.WAITING
+    n_started = sum(trial.state != waiting for trial in trials)
+    if n_started and isinstance(seed, Integral):
+        study.sampler = make_tpe_sampler(
+            (int(seed) + n_started) % _SAMPLER_SEED_MODULUS
+        )
+
+
 def precheck_study_args(
     storage: str | BaseStorage | None,
     study_name: str | None,
@@ -189,7 +203,8 @@ def load_stored_study(
 
     Loading writes nothing to the study (verified on Optuna 3.1.0, 4.7.0 and
     5.0.0; see docs/audits/2026-11-i419/README.md). The sampler is freshly
-    constructed by ``make_tpe_sampler(seed)``, as for a created study.
+    constructed by ``make_tpe_sampler(seed)`` with the configured seed.
+    A caller adding trials reseeds it with :func:`reseed_loaded_study`.
     """
     optuna_ = _require_optuna()
     if not stored_study_exists(storage, study_name):
@@ -357,6 +372,12 @@ class Tuner:
         The result holds the values the trials recorded, as the objective
         sampled them: a stepped dim is not rounded here (H-0124 policy 6).
 
+        On reattach through storage, an integer seed (including bool and NumPy
+        integer scalars) becomes ``(int(seed) + number of non-WAITING trials)
+        % 2**32`` (H-0156). Other seeds accepted by Optuna keep the loaded sampler.
+        Changing the configured seed between calls on the same study can
+        produce a sampler seed used earlier. A supplied study keeps its sampler.
+
         Raises:
             LizyMLError with OPTIONAL_DEP_MISSING if optuna is not installed.
             LizyMLError with CONFIG_INVALID for a stepped dim
@@ -365,6 +386,7 @@ class Tuner:
         """
         check_tuner_dims(self.dims)
         optuna_ = _require_optuna()
+        attaching = study is None and self.storage is not None
         if study is None:
             sampler = make_tpe_sampler(self.seed)
             if self.storage is None:
@@ -382,7 +404,10 @@ class Tuner:
 
         # This call's trials: numbered from the study's size before anything
         # is enqueued, whatever the caller passes as prior_trials (H-0128).
-        boundary = len(study.trials)
+        stored_trials = study.trials
+        boundary = len(stored_trials)
+        if attaching:
+            reseed_loaded_study(study, self.seed, stored_trials)
 
         # Enqueue previous best as initial trial (H-0068).
         if enqueue_params is not None:

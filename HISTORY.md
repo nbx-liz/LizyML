@@ -19439,3 +19439,18 @@ Gate-category: none
 基準 10 の見込み: 案の規則を当てて、`storage` か `study_name` を含む 49 個のテストのファイルを走らせると、2657 件が通り、2 件が skip、1 件が落ちた。落ちた `test_the_version_drift_warning_names_the_caller` は警告が指すファイルの名前を見るテストで、測定用の差し込みが呼び出しを 1 段増やしたことが原因である（規則を今のままにした差し込みでも落ち、差し込みが無ければ通る）。実装では、警告の `stacklevel` を今と同じ呼び出し元に向ける。その中で保存した study を読み込んだ 1638 回（見積もりの呼び出しを含む）のうち、1619 回で seed が変わった。この測定が示すのはこの 49 個のファイルだけである。基準 10 の全体は、実装の PR で確かめる。
 
 この変更は、作業を省く・選ぶ・許すための条件を足さない。読み込んだ study には必ず方針 1 の式を使う。そのため `Firing rate:` の行は置かない。
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0156-proposal-review`: round 1（`45d3004`）は major 3 件・minor 2 件、round 2（`204b45b`）は major 2 件・minor 2 件、round 3（`9226b66`、run の最後）は major 1 件。
+  - `h0156-proposal-confirm`（loop round 4、`f7dd9e0`）: APPROVE。
+  - merge: PR #489 で develop に squash merge した（`46aa62d`）。
+  - 教訓: 呼び出し側が任意の関数を渡す API では、条件を並べて結果の一致を約束しない。API が決めるもの（ここでは sampler の seed）だけを約束する。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 規則は `lizyml/tuning/tuner.py` の `reseed_loaded_study(study, seed, trials)` だけに置き、3 つの経路が呼ぶ。`lizyml.tuning` の公開の名前には入れない。
+  - 呼ぶのは、どの経路でも最後の拒否の後である。数えるのは、その経路が既に読んだ trial の list で、`Study.trials` を読む回数は増えない。
+  - 開始済みの trial が無ければ、読み込んだ時の sampler を作り直さない。
+  - `estimate_tune_memory` は `Model.tune` と同じ計画を通るので、読み込んだ study の object の sampler も作り直す。その object は捨てるので、見積もりも保存した study も変わらない。
+  - `Tuner` の `seed` に、型の宣言 `int` 以外の値を渡す呼び出し: 今まで動いていたものは動かし続ける（管理者の決定、#482 issuecomment-8058013982 と issuecomment-8058094390）。整数（NumPy の整数を含む）は Python の `int` にして数を足す。`None`・list・配列には足さず、今までと同じ sampler を使う。最初の実装は NumPy の狭い整数・`None`・list で例外になった（実装のレビュー round 1 の質問から測定した）。
+- **テスト**: `tests/test_tuning/test_h0156_resume_sampler_seed.py`（受け入れ基準 1〜9）。基準 8 の「書き込まない」と基準 10 は既存のテストで確かめる。

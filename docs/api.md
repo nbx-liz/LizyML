@@ -136,7 +136,23 @@ its recorded space and remaining budget instead of starting a new one, and
 marks the trials a dead process left RUNNING as FAIL, counting them in the
 budget. `resume=False` always starts a new study, so its `study_name` must be
 new in the storage. One process adds trials to a study at a time; this is
-assumed, not enforced. To inspect a stored study without adding to it, use
+assumed, not enforced.
+
+**The sampler of a loaded study (H-0156).** When `tune(resume=True, storage=...)`
+or `restore_tuning` loads a study, its sampler is seeded with `training.seed`
+plus the number of trials that have started (every state but WAITING), modulo
+`2**32`. So, with the same `training.seed`, a continued study does not start
+the random sequence of its first trials again; equal values can still occur, for
+example in a dimension with one choice. The Model keeps that sampler for its
+later rounds. The continued trials are not
+promised to equal those of an uninterrupted `tune`. Continuing the same stored
+state twice with the same config, data, arguments and Optuna version, on the
+same CPU with a fixed `num_threads` and without a `timeout`, gives equal trials.
+`Tuner.tune` follows the same rule with its own integer `seed` when it attaches
+to a stored study, but promises only the seed of the sampler, since the caller
+supplies the objective.
+
+To inspect a stored study without adding to it, use
 [`read_study_lineage`](#study-lineage-lizymltuning); to get a closed round's
 result back without adding trials, use [`restore_tuning`](#restore_tuning).
 
