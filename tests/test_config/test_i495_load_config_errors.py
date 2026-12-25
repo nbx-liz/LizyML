@@ -282,3 +282,17 @@ def test_o17_valid_merge(monkeypatch, variant):
         model["lgbm"] = {"params": inner_params}
     config = load_config(_config(model))
     assert config.model.params == {"max_bin": 63, "num_leaves": 7}
+
+
+def test_r1_model_name_override_after_merge(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "config_version: 1\n"
+        "task: regression\n"
+        "data: {target: y}\n"
+        "model: {name: 7, 7: {params: {max_bin: 63}}}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LIZYML__MODEL__NAME", "lgbm")
+    config = load_config(path)
+    assert config.model.params == {"max_bin": 63}

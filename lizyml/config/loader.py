@@ -100,13 +100,12 @@ def _merge_env_stray_key(model: dict[str, Any]) -> dict[str, Any]:
     This merges the nested dict back into the top level.
     """
     name = model["name"]
-    if (
-        not isinstance(name, str)
-        or name not in model
-        or not isinstance(model[name], dict)
-    ):
+    try:
+        inner = model.get(name)
+    except TypeError:
         return model
-    inner: dict[str, Any] = model[name]
+    if not isinstance(inner, dict):
+        return model
     merged = {k: v for k, v in model.items() if k != name}
     # Deep merge params
     if "params" in inner:
