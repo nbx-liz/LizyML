@@ -635,6 +635,10 @@ anchors = ["recorded_trial_params", "malformed round keys", "MemoryError", "10**
 disposition = "specified"
 anchors = ["seed_out_of_range", "split.random_state", "training.early_stopping.inner_valid.random_state", "calibration.params.seed", "normalise_value"]
 
+[proposals."H-0156"]
+disposition = "pending"
+reason = "Proposed (#482): BLUEPRINT is updated by the implementation PR"
+
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.
 

@@ -1,0 +1,41 @@
+optuna 4.7.0 python 3.12.3
+current
+  uninterrupted                              CCCCCCCCCCCC  repeats 0
+  3 rounds of 3, one Model                   CCCCCCCCC     repeats 0
+  die in trial 4, resume                     CCCCFCCCCCCC  repeats 5
+  that stored state continued again: same trials True
+  die in trial 4, resume in the same Model   CCCCFCCCCCCC  repeats 5
+  die in trial 4 and in trial 9              CCCCFCCCCFCC  repeats 7
+  3 rounds of 3, new Model each              CCCCCCCCC     repeats 6
+  3 rounds of 3, restore_tuning each         CCCCCCCCC     repeats 6
+  2 WAITING trials, die in the first         CCFC          repeats 2
+  round 2 in a new Model, wider space=       CCCCCC        repeats 0
+    the same points inside the ranges: 3
+  Tuner.tune 3 times, 3 trials each          CCCCCCCCC     repeats 6
+started
+  uninterrupted                              CCCCCCCCCCCC  repeats 0
+  3 rounds of 3, one Model                   CCCCCCCCC     repeats 0
+  die in trial 4, resume                     CCCCFCCCCCCC  repeats 0
+  that stored state continued again: same trials True
+  die in trial 4, resume in the same Model   CCCCFCCCCCCC  repeats 0
+  die in trial 4 and in trial 9              CCCCFCCCCFCC  repeats 0
+  3 rounds of 3, new Model each              CCCCCCCCC     repeats 0
+  3 rounds of 3, restore_tuning each         CCCCCCCCC     repeats 0
+  2 WAITING trials, die in the first         CCFC          repeats 0
+  round 2 in a new Model, wider space=       CCCCCC        repeats 0
+    the same points inside the ranges: 0
+  Tuner.tune 3 times, 3 trials each          CCCCCCCCC     repeats 0
+all
+  uninterrupted                              CCCCCCCCCCCC  repeats 0
+  3 rounds of 3, one Model                   CCCCCCCCC     repeats 0
+  die in trial 4, resume                     CCCCFCCCCCCC  repeats 0
+  that stored state continued again: same trials True
+  die in trial 4, resume in the same Model   CCCCFCCCCCCC  repeats 0
+  die in trial 4 and in trial 9              CCCCFCCCCFCC  repeats 0
+  3 rounds of 3, new Model each              CCCCCCCCC     repeats 0
+  3 rounds of 3, restore_tuning each         CCCCCCCCC     repeats 0
+  2 WAITING trials, die in the first         CCFC          repeats 1
+  round 2 in a new Model, wider space=       CCCCCC        repeats 0
+    the same points inside the ranges: 0
+  Tuner.tune 3 times, 3 trials each          CCCCCCCCC     repeats 0
+first two scenarios give the same trials under every rule: True

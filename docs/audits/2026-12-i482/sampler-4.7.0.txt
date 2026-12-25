@@ -1,0 +1,22 @@
+optuna 4.7.0 python 3.12.3, 10 seeds
+restarts / exact, min-max over the seeds
+  no stop                            current 0-0 / 0-0 | started 0-0 / 0-0
+  stop after 0                       current 0-0 / 0-0 | started 0-0 / 0-0
+  stop after 1                       current 1-1 / 1-1 | started 0-0 / 0-0
+  stop after 4                       current 4-4 / 4-4 | started 0-0 / 0-0
+  stop after 5                       current 5-5 / 5-5 | started 0-0 / 0-0
+  stop after 8                       current 2-2 / 2-2 | started 0-0 / 0-0
+  stop after 9                       current 1-1 / 1-1 | started 0-0 / 0-0
+  stop after 10                      current 0-0 / 0-0 | started 0-0 / 0-0
+  stop after 13                      current 0-0 / 0-0 | started 0-0 / 0-0
+  stop after 4 and 8                 current 6-6 / 6-6 | started 0-0 / 0-0
+  first 12 fail, stop after 12       current 10-10 / 10-10 | started 0-0 / 0-0
+  stop after 5, then a wider range   current 5-5 / 0-0 | started 0-0 / 0-0
+stop after 4, the same trials as with no reload (3 seeds)
+  started        memory 0/3
+  started        SQLite 0/3
+  replay         memory 3/3
+  replay         SQLite ValueError: `IntersectionSearchSpace` cannot handle multiple studies.
+  replay+reset   memory 3/3
+  replay+reset   SQLite 3/3
+replay of 300 trials: 3.3 s
