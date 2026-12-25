@@ -21,7 +21,7 @@ from lizyml.training.inner_valid import NoInnerValid
 from tests._helpers import make_config, make_pairwise_df
 
 _MESSAGE = (
-    "The split yields no fold for 120 rows. Reduce the gap (purge_gap) or n_splits, "
+    "The split yields no fold for 120 rows. Reduce the gap (purge_gap), "
     "check the block cutoffs and the minimum rows per fold, or use more data."
 )
 

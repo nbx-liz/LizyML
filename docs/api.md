@@ -870,6 +870,21 @@ except LizyMLError as e:
 | `TARGET_NOT_NUMERIC` | `task: regression` with a non-numeric target column. |
 | `TARGET_UNSEEN_LABEL` | The target encoder is given a classification label it was not fitted on, or a class code outside the fitted classes to decode. |
 
+### Very long integers
+
+Python refuses to convert an `int` above its digit limit (4300 decimal digits
+by default) to text. LizyML promises a `LizyMLError` for such an `int` in
+two places only: the config and the arguments of `tune`, `estimate_tune_memory` and
+`restore_tuning` (above 640 digits, `reason: "int_too_long"`), and a config
+file that `load_config` cannot parse. Elsewhere, in the arguments of other
+methods and in the cells, categories, column names and labels of a DataFrame,
+Python's own `ValueError` can come through, or an `OverflowError` where the
+value is converted to a `float` (from 310 digits). `export` and `export_code`
+can then leave files in the output directory.
+
+`repr()` of a `LizyMLError` still works when its `context` or `cause` holds such
+a value: that part appears as `<unprintable int>`, or with the name of its type.
+
 ## Leakage validators (`lizyml.data`)
 
 Optional, explicitly-called leakage checks (they are **not** auto-run by

@@ -106,7 +106,7 @@ class CVTrainer:
                 code=ErrorCode.CONFIG_INVALID,
                 user_message=(
                     f"The split yields no fold for {n_samples} rows. "
-                    "Reduce the gap (purge_gap) or n_splits, check the block cutoffs "
+                    "Reduce the gap (purge_gap), check the block cutoffs "
                     "and the minimum rows per fold, or use more data."
                 ),
                 context={
