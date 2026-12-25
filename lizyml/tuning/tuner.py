@@ -16,6 +16,7 @@ from __future__ import annotations
 import time
 import warnings
 from collections.abc import Iterable
+from numbers import Integral
 from typing import TYPE_CHECKING, Any, Literal
 
 from lizyml.core.exceptions import ErrorCode, LizyMLError
@@ -123,11 +124,13 @@ _SAMPLER_SEED_MODULUS = 2**32
 
 
 def reseed_loaded_study(study: Any, seed: int, trials: Iterable[Any]) -> None:
-    """Offset the sampler seed by the number of started trials (H-0156)."""
+    """Offset an integer sampler seed by the number of started trials (H-0156)."""
     waiting = _require_optuna().trial.TrialState.WAITING
     n_started = sum(trial.state != waiting for trial in trials)
-    if n_started:
-        study.sampler = make_tpe_sampler((seed + n_started) % _SAMPLER_SEED_MODULUS)
+    if n_started and isinstance(seed, Integral):
+        study.sampler = make_tpe_sampler(
+            (int(seed) + n_started) % _SAMPLER_SEED_MODULUS
+        )
 
 
 def precheck_study_args(
@@ -369,8 +372,9 @@ class Tuner:
         The result holds the values the trials recorded, as the objective
         sampled them: a stepped dim is not rounded here (H-0124 policy 6).
 
-        On reattach through storage, the sampler seed is
-        ``(seed + number of non-WAITING trials) % 2**32`` (H-0156).
+        On reattach through storage, an integer seed (including bool and NumPy
+        integer scalars) becomes ``(int(seed) + number of non-WAITING trials)
+        % 2**32`` (H-0156). Other seeds accepted by Optuna keep the loaded sampler.
         Changing the configured seed between calls on the same study can
         produce a sampler seed used earlier. A supplied study keeps its sampler.
 

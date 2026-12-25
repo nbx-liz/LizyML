@@ -2268,6 +2268,7 @@ Optuna の seed 固定ポリシーに準拠し、tuning 結果の再現性と失
 - **再現性**: 同一 config + seed を同じ Optuna の版で使えば `best_params`, `best_score`, trial 順序が一致（H-0149）。sampler は内部の `make_tpe_sampler(seed)` で `TPESampler(seed=seed, multivariate=True, constant_liar=True)` を作り、ほかの引数は既定に任せる。構築の間だけ Optuna の `ExperimentalWarning` を無視し、ほかの警告は通す。新規作成・storage からの読み直し・`Tuner.tune` の study 作成の 3 か所がこの関数を使う。同じ Model が持つ study の継続は、その sampler をそのまま使う。
 - **保存した study の続き**（H-0156、[#482](https://github.com/nbx-liz/LizyML/issues/482)）: 保存した study に trial を足すために読み込むとき、sampler の seed は `(seed + n) % 2**32` にする。`n` は、読み込んだ時点で study にある trial のうち WAITING でないもの（COMPLETE・PRUNED・FAIL・RUNNING）の数で、`n = 0` なら設定の seed のままである。同じ設定の seed で続ける限り、読み込みのたびに同じ乱数の列から始まって前の trial を繰り返すことがない。値がたまたま一致することは防がない。
   - 対象は `Model.tune(resume=True, storage=..., study_name=...)` の読み込み、`Model.restore_tuning`、`Tuner.tune` が `study=` 無しで `storage` の study につながる場合の 3 つで、`reseed_loaded_study` が行う。その study を持ち続ける Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の sampler を使い続ける。sampler の seed は study に記録しない。
+  - 数を足すのは、seed が整数（`int`・`bool`・NumPy の整数）のときだけで、Python の `int` の値で計算する。`Tuner` に渡したほかの値（`None`・配列など）には足さず、読み込んだ時の sampler を使い続ける。
   - 続きの trial が、中断しなかった場合と一致することは保証しない。
   - `Model.tune` は、同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial が一致する。`timeout` で終わる round は、走る trial の数が実行の速さで変わるので含めない。
   - `Tuner.tune` は、同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになることだけを約束する。目的関数は呼び出し側が渡す任意の関数なので、続きの trial の一致は約束しない。つなぐたびに `seed` を変えると、和が前と同じになって trial を繰り返すことがある。

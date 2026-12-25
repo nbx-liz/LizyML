@@ -141,13 +141,15 @@ assumed, not enforced.
 **The sampler of a loaded study (H-0156).** When `tune(resume=True, storage=...)`
 or `restore_tuning` loads a study, its sampler is seeded with `training.seed`
 plus the number of trials that have started (every state but WAITING), modulo
-`2**32`. So a continued study does not draw its first random trials again. The
-Model keeps that sampler for its later rounds. The continued trials are not
+`2**32`. So, with the same `training.seed`, a continued study does not start
+the random sequence of its first trials again; equal values can still occur, for
+example in a dimension with one choice. The Model keeps that sampler for its
+later rounds. The continued trials are not
 promised to equal those of an uninterrupted `tune`. Continuing the same stored
 state twice with the same config, data, arguments and Optuna version, on the
 same CPU with a fixed `num_threads` and without a `timeout`, gives equal trials.
-`Tuner.tune` follows the same rule with its own `seed` when it attaches to a
-stored study, but promises only the seed of the sampler, since the caller
+`Tuner.tune` follows the same rule with its own integer `seed` when it attaches
+to a stored study, but promises only the seed of the sampler, since the caller
 supplies the objective.
 
 To inspect a stored study without adding to it, use

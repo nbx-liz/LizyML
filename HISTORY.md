@@ -19452,4 +19452,5 @@ Gate-category: none
   - 呼ぶのは、どの経路でも最後の拒否の後である。数えるのは、その経路が既に読んだ trial の list で、`Study.trials` を読む回数は増えない。
   - 開始済みの trial が無ければ、読み込んだ時の sampler を作り直さない。
   - `estimate_tune_memory` は `Model.tune` と同じ計画を通るので、読み込んだ study の object の sampler も作り直す。その object は捨てるので、見積もりも保存した study も変わらない。
+  - `Tuner` の `seed` に、型の宣言 `int` 以外の値を渡す呼び出し: 今まで動いていたものは動かし続ける（管理者の決定、#482 issuecomment-8058013982 と issuecomment-8058094390）。整数（NumPy の整数を含む）は Python の `int` にして数を足す。`None`・list・配列には足さず、今までと同じ sampler を使う。最初の実装は NumPy の狭い整数・`None`・list で例外になった（実装のレビュー round 1 の質問から測定した）。
 - **テスト**: `tests/test_tuning/test_h0156_resume_sampler_seed.py`（受け入れ基準 1〜9）。基準 8 の「書き込まない」と基準 10 は既存のテストで確かめる。

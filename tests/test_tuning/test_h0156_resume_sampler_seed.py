@@ -8,6 +8,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import optuna
 import pytest
 from optuna.trial import TrialState
@@ -145,6 +146,72 @@ def test_tuner_seed_wraps(at: dict[str, str], seeds: list[int]) -> None:
     stored(at, TrialState.COMPLETE)
     direct(at, seed=2**32 - 1)
     assert seeds == [0]
+
+
+@pytest.mark.parametrize(
+    ("seed", "expected"),
+    [
+        pytest.param(np.int32(42), 43, id="int32"),
+        pytest.param(np.uint32(42), 43, id="uint32"),
+        pytest.param(np.uint8(42), 43, id="uint8"),
+        pytest.param(np.int64(42), 43, id="int64"),
+        pytest.param(np.uint64(42), 43, id="uint64"),
+        pytest.param(np.uint8(255), 256, id="uint8-max"),
+        pytest.param(np.uint32(2**32 - 1), 0, id="uint32-max"),
+        pytest.param(True, 2, id="bool"),
+    ],
+)
+def test_tuner_offsets_integer_seeds_as_python_int(
+    at: dict[str, str], seeds: list[int], seed: Any, expected: int
+) -> None:
+    stored(at, TrialState.COMPLETE)
+    direct(at, seed=seed)
+    assert seeds == [expected]
+    assert type(seeds[0]) is int
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        pytest.param(None, id="none"),
+        pytest.param([1, 2], id="list"),
+        pytest.param(np.array([1, 2]), id="array"),
+        pytest.param(np.array(42), id="scalar-array"),
+    ],
+)
+def test_tuner_keeps_sampler_for_non_integer_seeds(
+    at: dict[str, str], seeds: list[int], monkeypatch: pytest.MonkeyPatch, seed: Any
+) -> None:
+    stored(at, TrialState.COMPLETE)
+    calls: list[Any] = []
+    make = tuner.make_tpe_sampler
+
+    def record_call(seed: Any) -> Any:
+        calls.append(seed)
+        return make(seed)
+
+    monkeypatch.setattr(tuner, "make_tpe_sampler", record_call)
+    direct(at, seed=seed)
+    assert len(calls) == 1
+    assert calls[0] is seed
+    assert seeds[0] is seed
+
+
+@pytest.mark.parametrize(
+    ("seed", "error"),
+    [
+        pytest.param(42.0, TypeError, id="float"),
+        pytest.param("42", TypeError, id="string"),
+        pytest.param(-1, ValueError, id="negative"),
+        pytest.param(2**32, ValueError, id="too-large"),
+    ],
+)
+def test_control_tuner_rejects_invalid_seeds(
+    at: dict[str, str], seed: Any, error: type[Exception]
+) -> None:
+    stored(at, TrialState.COMPLETE)
+    with pytest.raises(error):
+        direct(at, seed=seed)
 
 
 def test_tuner_keeps_loaded_sampler_when_study_is_passed(
