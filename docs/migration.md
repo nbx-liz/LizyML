@@ -5,6 +5,29 @@ release from v0.5.0 onward.
 
 ---
 
+## Unreleased
+
+### A continued stored study draws new trials (H-0156)
+
+No code change is needed. The trials that are added to a stored study differ
+from those of the previous version, and its best value can differ too.
+
+- Before, `tune(resume=True, storage=..., study_name=...)` in a new `Model`
+  started the sampler again from `training.seed`, so a study that was stopped
+  early repeated its first random trials. The sampler of a loaded study now
+  starts from `training.seed` plus the number of its trials that have started.
+  `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored
+  study, do the same.
+- A `tune` that is not continued from storage gives the same trials as before,
+  and so does the next round of a `Model` that created its study itself.
+- A study made by an earlier version can be continued. Repeated trials that it
+  already holds stay. To reproduce a continuation of the earlier version, run it
+  with that version.
+- `Tuner.tune` with another `seed` on each call can meet an earlier sampler seed
+  again: one trial each with the seeds 42, 41 and 40 on one study runs with
+  sampler seed 42 three times and repeats two trials. Pass the same `seed` on
+  every call.
+
 ## v0.26.0
 
 ### Seeds outside `0` to `2**32 - 1` are refused (H-0155)

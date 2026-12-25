@@ -2194,7 +2194,7 @@ tune の系統（`Model.tune`・`Model.estimate_tune_memory`・`Model.restore_tu
 ### 18.1.1 基本テストカテゴリ
 
 - **Golden test（契約固定）**: `FitResult / PredictionResult / RunMeta / SplitIndices` のフィールド名・型・構造を固定し、意図しない破壊的変更を検知する。
-- **再現性テスト**: 同一 config + seed で `oof_pred`, `predict`, `metrics`, `split indices` が bit 一致する。`tune()` も同一 config + seed を同じ Optuna の版で使えば `best_params` / `best_score` / trial 順序が一致する（H-0149、§18.1.6）。bit 一致は**固定 `(num_threads, CPU)` 環境**（同一スレッド数の同一プロセス / マシン）を前提とする。LightGBM の histogram 構築がスレッド数依存のため、クロス環境 bit 一致は保証範囲外（H-0081）。
+- **再現性テスト**: 同一 config + seed で `oof_pred`, `predict`, `metrics`, `split indices` が bit 一致する。`tune()` も同一 config + seed を同じ Optuna の版で使えば `best_params` / `best_score` / trial 順序が一致する（H-0149、§18.1.6）。保存した study を読み込んで続けたときの約束は §18.1.6 に書く（H-0156）。bit 一致は**固定 `(num_threads, CPU)` 環境**（同一スレッド数の同一プロセス / マシン）を前提とする。LightGBM の histogram 構築がスレッド数依存のため、クロス環境 bit 一致は保証範囲外（H-0081）。
 - **リーク防止テスト**: OOF が held-out データのみから生成されること、calibration が cross-fit で分離されていること、feature pipeline が train fold のみで fit されることを検証する。
 - **列ズレテスト**: 余剰 / 不足 / unseen category のポリシー通り動く。カテゴリ順序ずれ（学習時と推論時で同一カテゴリだが出現順が異なる）もカバーする。
 - **例外テスト**: 全 `ErrorCode` に対して少なくとも 1 テストが存在し、`context` dict の必須キーを検証する。
@@ -2266,6 +2266,11 @@ scikit-learn の `check_estimator` に相当する、EstimatorProvider / BaseEst
 Optuna の seed 固定ポリシーに準拠し、tuning 結果の再現性と失敗系パスを網羅する。
 
 - **再現性**: 同一 config + seed を同じ Optuna の版で使えば `best_params`, `best_score`, trial 順序が一致（H-0149）。sampler は内部の `make_tpe_sampler(seed)` で `TPESampler(seed=seed, multivariate=True, constant_liar=True)` を作り、ほかの引数は既定に任せる。構築の間だけ Optuna の `ExperimentalWarning` を無視し、ほかの警告は通す。新規作成・storage からの読み直し・`Tuner.tune` の study 作成の 3 か所がこの関数を使う。同じ Model が持つ study の継続は、その sampler をそのまま使う。
+- **保存した study の続き**（H-0156、[#482](https://github.com/nbx-liz/LizyML/issues/482)）: 保存した study に trial を足すために読み込むとき、sampler の seed は `(seed + n) % 2**32` にする。`n` は、読み込んだ時点で study にある trial のうち WAITING でないもの（COMPLETE・PRUNED・FAIL・RUNNING）の数で、`n = 0` なら設定の seed のままである。同じ設定の seed で続ける限り、読み込みのたびに同じ乱数の列から始まって前の trial を繰り返すことがない。値がたまたま一致することは防がない。
+  - 対象は `Model.tune(resume=True, storage=..., study_name=...)` の読み込み、`Model.restore_tuning`、`Tuner.tune` が `study=` 無しで `storage` の study につながる場合の 3 つで、`reseed_loaded_study` が行う。その study を持ち続ける Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の sampler を使い続ける。sampler の seed は study に記録しない。
+  - 続きの trial が、中断しなかった場合と一致することは保証しない。
+  - `Model.tune` は、同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial が一致する。`timeout` で終わる round は、走る trial の数が実行の速さで変わるので含めない。
+  - `Tuner.tune` は、同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになることだけを約束する。目的関数は呼び出し側が渡す任意の関数なので、続きの trial の一致は約束しない。つなぐたびに `seed` を変えると、和が前と同じになって trial を繰り返すことがある。
 - **Optuna の版と列**（H-0149）: Optuna の版が違えば trial の列が変わりうる。明示した引数でも版の違いを戻せない（5.0 の bandwidth の計算の変更など）。3.2→3.3 と 3.4→3.5 でも列が変わるので、同じ major だけでは再現性を保証しない。Optuna 4.x 以前の利用者も multivariate TPE になり、従来の列から変わる。
 - **sampler の列の参照**（H-0149）: `test_h0149_sampler_sequence.py` が LightGBM の `default_space("binary")` と `suggest_params` を使い、学習しない決まった目的関数で seed 42・40 trial の列を固定する。float は有効数字 12 桁、int と categorical はそのままで比べる。`h0149_tpe_sequences.json` は Optuna minor の帯（3.1〜3.2、3.3〜3.4、3.5〜4.7、5.0〜5.1）ごとの列と生成時の Optuna・NumPy・Python の版を持つ。知らない minor は生成スクリプト `docs/audits/2026-11-i419/capture_sequences.py` の使い方を示して落ちる。生成は各帯の全 minor の列の一致を確かめ、同じ環境でバイトが一致する。Quality（3.10・3.11・3.12、lowest-direct、latest-deps）と smoke（ubuntu・macos・windows）の全レーンで skip せずに走らせ、`multivariate=False` の列がどの帯にも一致しないことも確かめる。
 - **全 trial 失敗**: objective が常に例外 → `TUNING_FAILED` + 正しい context。

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A continued stored study no longer repeats its first trials** (H-0156, [#482](https://github.com/nbx-liz/LizyML/issues/482)). `tune(resume=True, storage=..., study_name=...)` in a new `Model`, `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored study built the sampler from the configured seed again, so while the sampler was still drawing at random they spent the budget on parameters the study already had. The sampler of a loaded study is now seeded with the configured seed plus the number of trials that have started. The trials added to a stored study therefore differ from those of earlier versions, and its best value can differ. New studies, and later rounds of a `Model` that created its study itself, give the same trials as before. A `Tuner.tune` caller that changes `seed` between calls on one study can still repeat trials; the migration guide has an example.
+
 ## [0.26.0] - 2026-12-24
 
 ### Changed
