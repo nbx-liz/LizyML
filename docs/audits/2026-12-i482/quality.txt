@@ -1,0 +1,14 @@
+optuna 5.1.0, stop after 5 of 20, 300 seeds
+  held     mean 0.0949
+  current  mean 0.1157
+  started  mean 0.0983
+  current - held: +0.0208 [+0.0120, +0.0298]
+  started - held: +0.0034 [-0.0053, +0.0123]
+  started - current: -0.0174 [-0.0260, -0.0087]
+optuna 5.1.0, stop after 9 of 20, 300 seeds
+  held     mean 0.0949
+  current  mean 0.1004
+  started  mean 0.0944
+  current - held: +0.0055 [+0.0008, +0.0105]
+  started - held: -0.0005 [-0.0072, +0.0064]
+  started - current: -0.0060 [-0.0122, +0.0002]

@@ -2194,7 +2194,7 @@ tune の系統（`Model.tune`・`Model.estimate_tune_memory`・`Model.restore_tu
 ### 18.1.1 基本テストカテゴリ
 
 - **Golden test（契約固定）**: `FitResult / PredictionResult / RunMeta / SplitIndices` のフィールド名・型・構造を固定し、意図しない破壊的変更を検知する。
-- **再現性テスト**: 同一 config + seed で `oof_pred`, `predict`, `metrics`, `split indices` が bit 一致する。`tune()` も同一 config + seed を同じ Optuna の版で使えば `best_params` / `best_score` / trial 順序が一致する（H-0149、§18.1.6）。bit 一致は**固定 `(num_threads, CPU)` 環境**（同一スレッド数の同一プロセス / マシン）を前提とする。LightGBM の histogram 構築がスレッド数依存のため、クロス環境 bit 一致は保証範囲外（H-0081）。
+- **再現性テスト**: 同一 config + seed で `oof_pred`, `predict`, `metrics`, `split indices` が bit 一致する。`tune()` も同一 config + seed を同じ Optuna の版で使えば `best_params` / `best_score` / trial 順序が一致する（H-0149、§18.1.6）。保存した study を読み込んで続けたときの約束は §18.1.6 に書く（H-0156）。bit 一致は**固定 `(num_threads, CPU)` 環境**（同一スレッド数の同一プロセス / マシン）を前提とする。LightGBM の histogram 構築がスレッド数依存のため、クロス環境 bit 一致は保証範囲外（H-0081）。
 - **リーク防止テスト**: OOF が held-out データのみから生成されること、calibration が cross-fit で分離されていること、feature pipeline が train fold のみで fit されることを検証する。
 - **列ズレテスト**: 余剰 / 不足 / unseen category のポリシー通り動く。カテゴリ順序ずれ（学習時と推論時で同一カテゴリだが出現順が異なる）もカバーする。
 - **例外テスト**: 全 `ErrorCode` に対して少なくとも 1 テストが存在し、`context` dict の必須キーを検証する。
@@ -2244,10 +2244,10 @@ Config の各フィールドが最終的なコンポーネント（Booster param
 
 Artifact の保存・復元が `format_version` 管理のもとで安全に動作することを検証する。
 
-- **Frozen artifact fixture**: `tests/fixtures/` に CI 生成の artifact スナップショットを格納し、`Model.load()` → `predict()` の結果が既知の期待値と一致することを検証する。将来の `format_version` bump 時に migration テストの基盤となる。
+- **Frozen artifact fixture**: `tests/test_persistence/data/v0_17_1_platt/` に、v0.17.1 で保存した成果物（`format_version` 2、二値分類、platt）と期待値 `expected.json` を置き、`Model.load()` → `predict()` の結果が期待値と一致することを検証する（`tests/test_calibration/test_i298_pr3c_evidence.py`）。
 - **Legacy calibration path**: `oof_raw_scores=None` の旧形式 artifact が probability 入力で calibrate される経路を検証する。
 - **format_version rejection**: 未知の version（`0`, `5`, `99`, `-1`, `None`）で `DESERIALIZATION_FAILED`。`{1, 2}` だけを受理する loader（模擬）は v3 を拒否する。
-- **v1 と v2 の形（H-0133 P8）**: 旧版で保存した成果物はリポジトリに無いので、テストは今の成果物を書き直して作る（`tests/test_persistence/_artifact_versions.py` の `to_v2_shape`: `stand_in_columns` を除き、`format_version` を 2 にして checksums を書き直す。v1 はさらに `target_encoder` を除く）。v4 の形は `to_v4_shape` で、エンコーダの `category_identity_version` と `identity_columns` を除いて `format_version` を 4 にする（H-0138）。v3 の形はそれに続けて作る。今の版を「v2」と呼ぶテストは置かない。
+- **v1 と v2 の形（H-0133 P8）**: 旧版で保存した成果物は上の 1 つだけなので、ほかの形のテストは今の成果物を書き直して作る（`tests/test_persistence/_artifact_versions.py` の `to_v2_shape`: `stand_in_columns` を除き、`format_version` を 2 にして checksums を書き直す。v1 はさらに `target_encoder` を除く）。v4 の形は `to_v4_shape` で、エンコーダの `category_identity_version` と `identity_columns` を除いて `format_version` を 4 にする（H-0138）。v3 の形はそれに続けて作る。今の版を「v2」と呼ぶテストは置かない。
 - **metadata 部分欠損**: 必須フィールドを 1 つずつ削除し、各欠損で正しいエラーメッセージを検証。
 - **Booster string roundtrip**: `model_to_string()` → `model_from_string()` 往復で predict 結果が一致。
 
@@ -2266,6 +2266,12 @@ scikit-learn の `check_estimator` に相当する、EstimatorProvider / BaseEst
 Optuna の seed 固定ポリシーに準拠し、tuning 結果の再現性と失敗系パスを網羅する。
 
 - **再現性**: 同一 config + seed を同じ Optuna の版で使えば `best_params`, `best_score`, trial 順序が一致（H-0149）。sampler は内部の `make_tpe_sampler(seed)` で `TPESampler(seed=seed, multivariate=True, constant_liar=True)` を作り、ほかの引数は既定に任せる。構築の間だけ Optuna の `ExperimentalWarning` を無視し、ほかの警告は通す。新規作成・storage からの読み直し・`Tuner.tune` の study 作成の 3 か所がこの関数を使う。同じ Model が持つ study の継続は、その sampler をそのまま使う。
+- **保存した study の続き**（H-0156、[#482](https://github.com/nbx-liz/LizyML/issues/482)）: 保存した study に trial を足すために読み込むとき、sampler の seed は `(seed + n) % 2**32` にする。`n` は、読み込んだ時点で study にある trial のうち WAITING でないもの（COMPLETE・PRUNED・FAIL・RUNNING）の数で、`n = 0` なら設定の seed のままである。同じ設定の seed で続ける限り、読み込みのたびに同じ乱数の列から始まって前の trial を繰り返すことがない。値がたまたま一致することは防がない。
+  - 対象は `Model.tune(resume=True, storage=..., study_name=...)` の読み込み、`Model.restore_tuning`、`Tuner.tune` が `study=` 無しで `storage` の study につながる場合の 3 つで、`reseed_loaded_study` が行う。その study を持ち続ける Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の sampler を使い続ける。sampler の seed は study に記録しない。
+  - 数を足すのは、seed が整数（`int`・`bool`・NumPy の整数）のときだけで、Python の `int` の値で計算する。`Tuner` に渡したほかの値（`None`・配列など）には足さず、読み込んだ時の sampler を使い続ける。
+  - 続きの trial が、中断しなかった場合と一致することは保証しない。
+  - `Model.tune` は、同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial が一致する。`timeout` で終わる round は、走る trial の数が実行の速さで変わるので含めない。
+  - `Tuner.tune` は、同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになることだけを約束する。目的関数は呼び出し側が渡す任意の関数なので、続きの trial の一致は約束しない。つなぐたびに `seed` を変えると、和が前と同じになって trial を繰り返すことがある。
 - **Optuna の版と列**（H-0149）: Optuna の版が違えば trial の列が変わりうる。明示した引数でも版の違いを戻せない（5.0 の bandwidth の計算の変更など）。3.2→3.3 と 3.4→3.5 でも列が変わるので、同じ major だけでは再現性を保証しない。Optuna 4.x 以前の利用者も multivariate TPE になり、従来の列から変わる。
 - **sampler の列の参照**（H-0149）: `test_h0149_sampler_sequence.py` が LightGBM の `default_space("binary")` と `suggest_params` を使い、学習しない決まった目的関数で seed 42・40 trial の列を固定する。float は有効数字 12 桁、int と categorical はそのままで比べる。`h0149_tpe_sequences.json` は Optuna minor の帯（3.1〜3.2、3.3〜3.4、3.5〜4.7、5.0〜5.1）ごとの列と生成時の Optuna・NumPy・Python の版を持つ。知らない minor は生成スクリプト `docs/audits/2026-11-i419/capture_sequences.py` の使い方を示して落ちる。生成は各帯の全 minor の列の一致を確かめ、同じ環境でバイトが一致する。Quality（3.10・3.11・3.12、lowest-direct、latest-deps）と smoke（ubuntu・macos・windows）の全レーンで skip せずに走らせ、`multivariate=False` の列がどの帯にも一致しないことも確かめる。
 - **全 trial 失敗**: objective が常に例外 → `TUNING_FAILED` + 正しい context。
@@ -2294,9 +2300,9 @@ LightGBM/XGBoost が `all_x_types` / `all_y_types` で実施しているコン�
 
 - **共通ヘルパーの集約**: データ生成ヘルパー（`make_regression_df()`, `make_binary_df()`, `make_multiclass_df()`, `make_config()` 等）は `tests/_helpers.py` に集約する。各テストファイルでのローカル重複定義を排除する。データ多様性 fixture（`dense_float_20col`, `mixed_dtype`, `with_missing` 等）も同ファイルに追加する。
 - **parametrize の活用**: タスク横断テスト（regression/binary/multiclass）は `@pytest.mark.parametrize` で統合し、テストロジックの重複を削減する。Provider 適合性テストは `@pytest.mark.parametrize("check", ALL_CHECKS)` で自動展開する。
-- **slow テストの分離**: `@pytest.mark.slow` 付きテスト（notebook 実行等）はローカル開発時にデフォルトスキップする（`addopts = "-m 'not slow'"`）。CI の main PR では全テストを実行し、develop PR では slow を除外する。
-- **カバレッジ閾値**: CI で `--cov-fail-under=95` を設定し、カバレッジ回帰を防止する。
-- **Frozen artifact の管理**: `tests/fixtures/` に格納する artifact スナップショットは、`format_version` bump 時に新旧両方を保持し migration テストに使用する。生成スクリプトを `tests/fixtures/generate_fixtures.py` に置く。
+- **slow テストの分離**: `@pytest.mark.slow` 付きテスト（notebook 実行等）はローカル開発時にデフォルトスキップする（`addopts = "-m 'not slow'"`）。CI は `develop` と `main` のどちらの PR でも slow を含む全テストを実行する（H-0143、§18.2）。
+- **カバレッジ閾値**: CI で `--cov-fail-under=96`（H-0043 の `--cov-fail-under=95` を引き上げた値）を設定し、カバレッジ回帰を防止する。
+- **Frozen artifact の管理**: 旧版で保存した成果物は `tests/test_persistence/data/` に置き、`format_version` を上げても消さない。旧版の形の成果物は `tests/test_persistence/_artifact_versions.py` が今の成果物を書き直して作る（§18.1.4）。
 
 ## 18.2 CI（推奨）
 
@@ -2319,7 +2325,7 @@ LightGBM/XGBoost が `all_x_types` / `all_y_types` で実施しているコン�
 
 # 19. ディレクトリ構成
 
-5 層カテゴリアーキテクチャ（§2.1）に基づく。各ディレクトリの所属 Layer を明示する。
+5 層カテゴリアーキテクチャ（§2.1）に基づく。各ディレクトリの所属 Layer を明示する。ファイルは主なものだけを載せる。全てのモジュールの一覧は `ARCHITECTURE.md` の「モジュール構成」にある。
 
 ```text
 lizyml/
@@ -2388,7 +2394,8 @@ lizyml/
 │   ├── group_kfold.py              GroupKFoldSplitter, StratifiedGroupKFoldSplitter
 │   ├── time_series.py              TimeSeriesSplitter
 │   ├── purged_time_series.py       PurgedTimeSeriesSplitter
-│   └── group_time_series.py        GroupTimeSeriesSplitter
+│   ├── group_time_series.py        GroupTimeSeriesSplitter
+│   └── blocked_group_kfold.py      BlockedGroupKFoldSplitter (H-0060)
 │
 ├── features/                       ── Layer 1: Features ──
 │   ├── pipeline_base.py            BaseFeaturePipeline

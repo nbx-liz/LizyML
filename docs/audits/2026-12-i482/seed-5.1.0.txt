@@ -1,0 +1,21 @@
+optuna 5.1.0 python 3.12.3
+current: sampler seed of each optimize call
+  Model.tune: new, loaded with 3 trials, then held     [0, 0, 0]
+  Model.restore_tuning with 3 trials, then 2 rounds    [0, 0, 0]
+  Model.tune: loaded with no trial                     [0]
+  Tuner.tune: loaded with one trial of each state      [42]
+  Tuner.tune: loaded with one WAITING trial            [42]
+  Tuner.tune: seed 2**32 - 1, one COMPLETE trial       [4294967295]
+  Tuner.tune: new, loaded, then study=                 [42, 42, 42]
+  Tuner.tune: seeds 42, 41, 40; repeats 0              [42, 41, 40]
+  resume=False on a stored study: CONFIG_INVALID, reads of the trials: 0
+started: sampler seed of each optimize call
+  Model.tune: new, loaded with 3 trials, then held     [0, 3, 3]
+  Model.restore_tuning with 3 trials, then 2 rounds    [0, 3, 3]
+  Model.tune: loaded with no trial                     [0]
+  Tuner.tune: loaded with one trial of each state      [46]
+  Tuner.tune: loaded with one WAITING trial            [42]
+  Tuner.tune: seed 2**32 - 1, one COMPLETE trial       [0]
+  Tuner.tune: new, loaded, then study=                 [42, 43, 43]
+  Tuner.tune: seeds 42, 41, 40; repeats 2              [42, 42, 42]
+  resume=False on a stored study: CONFIG_INVALID, reads of the trials: 0

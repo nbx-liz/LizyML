@@ -1,6 +1,7 @@
 # Public API Reference
 
-This document covers the `Model` class — LizyML's primary public interface.
+This document covers the `Model` class — LizyML's primary public interface —
+with its result types, [`load_config`](#load_config) and the error codes.
 
 ## Model
 
@@ -135,7 +136,23 @@ its recorded space and remaining budget instead of starting a new one, and
 marks the trials a dead process left RUNNING as FAIL, counting them in the
 budget. `resume=False` always starts a new study, so its `study_name` must be
 new in the storage. One process adds trials to a study at a time; this is
-assumed, not enforced. To inspect a stored study without adding to it, use
+assumed, not enforced.
+
+**The sampler of a loaded study (H-0156).** When `tune(resume=True, storage=...)`
+or `restore_tuning` loads a study, its sampler is seeded with `training.seed`
+plus the number of trials that have started (every state but WAITING), modulo
+`2**32`. So, with the same `training.seed`, a continued study does not start
+the random sequence of its first trials again; equal values can still occur, for
+example in a dimension with one choice. The Model keeps that sampler for its
+later rounds. The continued trials are not
+promised to equal those of an uninterrupted `tune`. Continuing the same stored
+state twice with the same config, data, arguments and Optuna version, on the
+same CPU with a fixed `num_threads` and without a `timeout`, gives equal trials.
+`Tuner.tune` follows the same rule with its own integer `seed` when it attaches
+to a stored study, but promises only the seed of the sampler, since the caller
+supplies the objective.
+
+To inspect a stored study without adding to it, use
 [`read_study_lineage`](#study-lineage-lizymltuning); to get a closed round's
 result back without adding trials, use [`restore_tuning`](#restore_tuning).
 
@@ -224,6 +241,74 @@ no trial, and a trial left RUNNING stays RUNNING.
 - `LizyMLError(CONFIG_INVALID)` — no `tuning` section in config; `storage` or `study_name` missing; the study has no LizyML record, an unreadable one, or one that disagrees with its trials, or a trial LizyML cannot read; the last round is open (interrupted: finish it with `tune(resume=True)`, a part-finished round's result is not restored); the study's direction, objective or config space differs from this Model's.
 - `LizyMLError(OPTIONAL_DEP_MISSING)` — `optuna` not installed; raised before data is loaded or the storage is contacted.
 - `UserWarning` — the study was created with other library versions.
+
+---
+
+#### `estimate_memory`
+
+```python
+def estimate_memory(
+    self,
+    data: pd.DataFrame | None = None,
+    params: dict | None = None,
+) -> MemoryEstimate
+```
+
+Returns the extra CPU memory `fit(data=data, params=params)` would need
+(H-0150). Nothing is trained and the Model is unchanged. The estimate covers the
+outer fold models and the refit model. It is not a bound on the process's
+resident set: it leaves out the boosters of isotonic calibration and the
+process's base memory, and it does not cover a GPU run.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `data` | `pd.DataFrame \| None` | Training DataFrame, as for `fit`. |
+| `params` | `dict \| None` | Parameter overrides, as for `fit`. |
+
+**Returns:** [`MemoryEstimate`](#memoryestimate)
+
+**Raises:**
+- `LizyMLError(CONFIG_INVALID)` — the estimator provider cannot estimate (`reason: "memory_estimate_unsupported"`); a seed outside the [seed range](config-reference.md#seed-range) (`reason: "seed_out_of_range"`).
+- The refusals `fit` raises for its parameters, calibration parameter names and feature names. The splitter is not built, so a refusal `fit` raises there, for example `stratified_kfold` on a regression task, is not raised here.
+
+---
+
+#### `estimate_tune_memory`
+
+```python
+def estimate_tune_memory(
+    self,
+    data: pd.DataFrame | None = None,
+    *,
+    resume: bool = False,
+    n_trials: int | None = None,
+    expand_boundary: bool | None = None,
+    boundary_threshold: float = 0.05,
+    storage: str | BaseStorage | None = None,
+    study_name: str | None = None,
+    space: Mapping[str, Any] | None = None,
+) -> TuneMemoryEstimate
+```
+
+Returns the largest estimate over the candidate points of the round that `tune`
+with the same arguments would run next (H-0150), or no estimate (`envelope` is
+`None`) when no point was evaluated. The arguments mean what they
+mean for [`tune`](#tune). Only the next round is covered: with
+`expand_boundary`, a later round's range may be larger. Nothing is written to
+the study and the Model is unchanged, but opening an SQLite URL can create the
+file, so do not call it when the storage file should not exist.
+
+Check `status` before you use the number. While the study does not change, a
+`"complete"` envelope is at least the estimate of every CPU trial sampled from
+the round's ranges. An `"incomplete"` one is not an upper bound. To refuse each
+trial whose own estimate is over a limit, pass `memory_budget_bytes` to `tune`.
+
+**Returns:** [`TuneMemoryEstimate`](#tunememoryestimate)
+
+**Raises:**
+- `LizyMLError(CONFIG_INVALID)` — an `int` of more than 640 digits (`reason: "int_too_long"`, checked first); a seed outside the seed range (`"seed_out_of_range"`); a provider that cannot estimate (`"memory_estimate_unsupported"`).
+- What `tune` raises while it plans the round, for example `TUNING_FAILED` for `resume=True` with neither a held study nor a `storage`. The refusals `tune` makes after planning, those of the memory budget and of queued WAITING trials (`reason` `waiting_trial_*`), are not raised here.
+- `LizyMLError(CONFIG_INVALID)` with `context["state"] == "inconsistent"` — a WAITING trial holds a parameter its round never declared, even when `space=` declares it now.
 
 ---
 
@@ -595,6 +680,34 @@ Per-dimension boundary analysis (H-0068).
 | `expanded` | `bool` | Whether this dim was expanded. |
 | `new_low` / `new_high` | `float \| int \| None` | New bounds after expansion (`None` if not expanded). |
 
+### MemoryEstimate
+
+Result of `estimate_memory()` (H-0150). Import it from
+`lizyml.core.types.memory_estimate`; it is not in the top-level `lizyml`
+namespace.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `num_leaves` | `int` | The `num_leaves` LightGBM receives. |
+| `cause` | `str` | Why `num_leaves` has that value: `"derived"` (`auto_num_leaves`, from `max_depth`), `"explicit"` (set in the parameters) or `"default"` (LightGBM's own). |
+| `max_depth` | `int \| None` | The `max_depth` LightGBM receives. |
+| `estimate_bytes` | `int` | The approximate extra CPU memory, in bytes. |
+| `n_boosters` | `int` | How many trained models kept alive at once the estimate counts (outer folds + 1 for a fit). |
+
+### TuneMemoryEstimate
+
+Result of `estimate_tune_memory()` (H-0150), from the same module.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `status` | `str` | `"complete"` or `"incomplete"`. Only a `"complete"` envelope is an upper bound, and only for the round's ordinary CPU trials. |
+| `envelope` | `MemoryEstimate \| None` | The largest estimate over the evaluated points; `None` when no point was evaluated: the round runs no trial (`status` is `"complete"`), or every point failed (`"incomplete"`, see `failures`). |
+| `unresolved` | `tuple[str, ...]` | Dimensions whose bound could not be decided (`device_type` when the device could not). |
+| `waiting_trials` | `int` | Every WAITING trial in the study. |
+| `round` | `int` | The round estimated. |
+| `n_candidates` | `int` | How many candidate points were evaluated. |
+| `failures` | `tuple[str, ...]` | `"<ExceptionType>: <message>"` of each point that could not be evaluated. |
+
 ### TuneProgressInfo
 
 Progress information emitted after each tuning trial (H-0048, H-0068).
@@ -695,6 +808,27 @@ A study is classified by the first row that applies, from `"legacy"` down.
 | `"open"` | The last round has no end record: it was interrupted. | Finishes that round with its recorded space and remaining budget. | `CONFIG_INVALID` |
 | `"completed"` | The last round closed `completed`. | Starts the next round. | Restores the result. |
 | `"failed"` | The last round closed `failed`: none of its trials completed (earlier rounds may have). | Starts the next round; boundary expansion uses the study's best when there is one. | `TUNING_FAILED`, naming the round and saying that earlier rounds' results are not restored |
+
+---
+
+## `load_config`
+
+```python
+from lizyml import load_config
+
+def load_config(source: dict | str | Path) -> LizyMLConfig
+```
+
+Reads and validates a config without building a `Model`. `source` is a dict or
+the path of a `.json`, `.yaml` or `.yml` file. `LIZYML__` environment variables
+are applied over it (see the [Config Reference](config-reference.md)). The
+result can be passed to `Model(config=...)`.
+
+**Raises:**
+- `LizyMLError(CONFIG_INVALID)` — the file cannot be opened, its suffix is not supported, its text is not valid JSON or YAML, the top level of a YAML file is not a mapping, or validation refuses a key or value.
+- `LizyMLError(CONFIG_VERSION_UNSUPPORTED)` — `config_version` is not supported.
+
+Not every malformed input is a `LizyMLError`. For example, a file that is not UTF-8 raises `UnicodeDecodeError`, a JSON file whose top level is an array raises `AttributeError`, and a list as `model.name` raises `TypeError`.
 
 ---
 

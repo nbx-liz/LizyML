@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-25
+
+### Fixed
+
+- **Loading a stored study to continue it now offsets an integer sampler seed by the number of trials that have started** (H-0156, [#482](https://github.com/nbx-liz/LizyML/issues/482)). `tune(resume=True, storage=..., study_name=...)` in a new `Model`, `restore_tuning` followed by `tune(resume=True)`, and `Tuner.tune` on a stored study built the sampler from the configured seed again, so while the sampler was still drawing at random they spent the budget on parameters the study already had. The sampler of a loaded study is now seeded with `(seed + n) % 2**32`, where `n` is the number of trials that have started. `Tuner.tune` adds `n` only to an integer `seed`; with any other value, such as `None` or a list, the sampler is built from that value, as before. When `n` is not 0, the trials added to a stored study can therefore differ from those of earlier versions, and so can its best value. A `Model` keeps the sampler of the study it loaded, so its later rounds use the offset seed too. A `tune` that creates its study, and later rounds of the same `Model` on that study without loading it, give the same trials as before. Equal values can still occur, for example in a dimension with one choice, and a `Tuner.tune` caller that changes `seed` between calls on one study can still repeat trials; the migration guide has an example.
+
 ## [0.26.0] - 2026-12-24
 
 ### Changed

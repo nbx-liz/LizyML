@@ -635,6 +635,10 @@ anchors = ["recorded_trial_params", "malformed round keys", "MemoryError", "10**
 disposition = "specified"
 anchors = ["seed_out_of_range", "split.random_state", "training.early_stopping.inner_valid.random_state", "calibration.params.seed", "normalise_value"]
 
+[proposals."H-0156"]
+disposition = "specified"
+anchors = ["reseed_loaded_study", "(seed + n) % 2**32", "Model.restore_tuning"]
+
 # Public names #271 found documented nowhere: documented (full token in
 # `where`) or internal with a reason.
 

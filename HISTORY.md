@@ -19297,3 +19297,164 @@ Firing rate: 0/6264 of the calls into Model.fit, Model.estimate_memory, Model.tu
   - `int` の 3 つの欄は、schema の class と欄の名前の表（`INT_SEED_FIELDS`）から読む。受け入れ基準 10 のテストは、この表と schema の model の欄を比べる。
   - config の入れ物は、H-0153 と同じく型が schema の class そのもののときだけ読む。校正の `method` と `params` の key は、型が `str` そのもののときだけ比べる（検証を通った config では必ずそうなる）。
 - **テスト**: `tests/test_core/test_h0155_seed_range.py`（受け入れ基準 1〜3・7〜11）、`tests/test_tuning/test_h0155_tune_seed_range.py`（1・4〜6・8・11 の tune の系統）、`tests/test_calibration/test_h0155_calibration_seed.py`（5・6 の校正の値）。
+
+## H-0156: 保存した study の続きでは、sampler の seed を開始済みの trial の数だけずらす（#482）
+
+- **ステータス**: Accepted
+- **起票日**: 2026-12-25
+- **管理者の判断**: #482 issuecomment-8052815381。保存した study を読み込んで trial を足すとき、sampler の seed を「設定の seed + 開始済みの trial の数」にする。保存した trial を引き直して乱数を進める案は採らない。`Tuner.tune` を対象にするかは、この Proposal で決める。
+- **関連**:
+  - H-0149: sampler を作る関数と、tune の再現性の契約。この Proposal は、保存した study の続きについて H-0149 の「読み直すたびに同じ seed で作り直す」を置き換える。
+  - H-0122: 保存した study の再開と、`restore_tuning`。
+  - H-0152: round に数える WAITING の trial。
+- **スコープ**: 保存した study に trial を足す 3 つの経路の sampler の seed、テスト、BLUEPRINT（§18 の再現性テスト、§18.1.6）、`docs/api.md`、移行ガイド、CHANGELOG。
+- **範囲の外**:
+  - 値がたまたま一致すること。整数やカテゴリだけの空間では、違う乱数でも同じ組が出うる。重複を調べて引き直すことはしない。
+  - 中断しなかった場合と同じ trial の列を、再開した後にも出すこと。
+  - 1 つの study に、複数の process か複数の Model が並行して、または交互に trial を足す場合（H-0122 の前提のまま）。
+  - 同じ study につなぐたびに `Tuner` の `seed` を変える場合の、繰り返しの防止（互換性の節に書く）。`Model` では、`training.seed` を変えた再開は今も `CONFIG_INVALID` になる。
+
+Gate-category: none
+
+### 目的（課題）
+
+`Model.tune(resume=True, storage=..., study_name=...)` を新しい Model で呼ぶと、保存した study を読み込み、sampler を設定の seed で作り直す。TPE は、COMPLETE か PRUNED の trial が 10 個になるまで無作為に引く。作り直した sampler は同じ乱数の列を最初から使うので、study が既に持つ trial と同じ組を引く。その trial は予算を使うが、新しい情報を持たない。
+
+### 実測（`docs/audits/2026-12-i482/`、develop `fcc54a9`、Python 3.12.3）
+
+「今」は出荷している code、「案」は方針 1 の規則を process の中だけで当てたものである。
+
+**公開の API。** 連続な 2 次元、SQLite。seed は `Model` の行で 0、`Tuner` の行で 42。前にある trial と同じ組になった trial の数。Optuna 3.1.0・4.7.0・5.1.0 で同じ数だった（`model-*.txt`）。
+
+| 操作 | 今 | 案 |
+|---|---|---|
+| 12 trial、中断なし | 0 | 0 |
+| 3 trial × 3 round、1 つの Model | 0 | 0 |
+| 12 trial の trial 4 の途中で止まり、新しい Model か同じ Model で再開 | 5 | 0 |
+| 同じ study が trial 4 と trial 9 の途中で止まり、再開 | 7 | 0 |
+| 3 trial × 3 round、round ごとに新しい Model | 6 | 0 |
+| 3 trial × 3 round、round ごとに新しい Model で `restore_tuning` してから `tune(resume=True)` | 6 | 0 |
+| 2 trial の後に WAITING の trial を 2 個足し、その 1 個目の途中で止まり、再開 | 2 | 0 |
+| 3 trial の後、新しい Model で、範囲を広げた `space=` を渡して 3 trial | 0（範囲の中の位置は 3 個が同じ） | 0（位置も 0） |
+| `Tuner.tune` を同じ `storage` と `study_name` で 3 回、3 trial ずつ | 6 | 0 |
+
+- 中断なしと、1 つの Model の round では、今と案で trial の列が同じだった。
+- 止まった study のファイルを写して 2 回続けると、どちらの規則でも 2 回の trial の列は同じだった。
+- WAITING も数える規則では、上から 7 行目の繰り返しが 1 個残った。WAITING の trial が始まっても総数は変わらず、2 回の読み込みが同じ seed になるためである。
+
+**trial を引いた sampler の seed。** `Study.optimize` を呼んだ時点の sampler の seed を記録した。3 つの版で同じだった（`seed-*.txt`）。
+
+| 呼び出し | 今 | 案 |
+|---|---|---|
+| `Model.tune`: 新規、3 trial の study の読み込み、その Model の次の round | 0, 0, 0 | 0, 3, 3 |
+| 3 trial の study の `restore_tuning` の後の 2 round | 0, 0 | 3, 3 |
+| `Model.tune`: trial の無い study の読み込み | 0 | 0 |
+| `Tuner.tune`: COMPLETE・PRUNED・FAIL・RUNNING・WAITING が 1 個ずつの study | 42 | 46 |
+| `Tuner.tune`: WAITING が 1 個の study | 42 | 42 |
+| `Tuner.tune`: seed `2**32 - 1`、COMPLETE が 1 個 | `2**32 - 1` | 0 |
+| `Tuner.tune`: 新規、1 trial の study の読み込み、その study を `study=` で渡す | 42, 42, 42 | 42, 43, 43 |
+| `Tuner.tune`: 同じ study に seed 42・41・40 で 1 trial ずつ | 42, 41, 40（繰り返し 0） | 42, 42, 42（繰り返し 2） |
+
+`resume=False` で既にある study を指した拒否は、どちらでも `Study.trials` を 1 回も読まなかった。
+
+**sampler だけ。** 5 次元の合成の目的関数、10 seed（`sampler-*.txt`）。繰り返しは、10 個が COMPLETE になる前に止まったときに起きた（5 個の後で 5 個、8 個の後で 2 個、10 個の後で 0 個）。FAIL は 10 個に数えないので、12 個が FAIL になった後に止まると 10 個が繰り返された。Optuna 3.1.0 では、13 個の後に止まっても 1 個繰り返した seed があった。案ではどれも 0 個だった。
+
+**最良値への影響。** 同じ合成の目的関数、20 trial、300 seed、Optuna 5.1.0、小さいほど良い（`quality.txt`）。学習した model の metric では測っていない。
+
+| 止まった位置 | 中断なし | 今 | 案 | 今 − 中断なし | 案 − 中断なし | 案 − 今 |
+|---|---|---|---|---|---|---|
+| 5 個の後 | 0.0949 | 0.1157 | 0.0983 | +0.0208 [+0.0120, +0.0298] | +0.0034 [−0.0053, +0.0123] | −0.0174 [−0.0260, −0.0087] |
+| 9 個の後 | 0.0949 | 0.1004 | 0.0944 | +0.0055 [+0.0008, +0.0105] | −0.0005 [−0.0072, +0.0064] | −0.0060 [−0.0122, +0.0002] |
+
+平均と、seed ごとの差の平均の 95 % 区間（bootstrap）である。
+
+### 対応方針
+
+**1. 規則。** 保存した study に trial を足すために読み込むとき、sampler を `make_tpe_sampler((seed + n) % 2**32)` で作る。
+
+- `seed` は、その経路が今 `make_tpe_sampler` に渡す値（`training.seed`、`Tuner` では `seed`）。
+- `n` は、読み込んだ時点で study にある trial のうち、状態が WAITING でないもの（COMPLETE・PRUNED・FAIL・RUNNING）の数。`n = 0` なら seed は今と同じである。
+- 止まった process が残した RUNNING は、後で FAIL にしても数が変わらない。どちらの時点で数えても同じになる。
+- `2**32` で割るのは、H-0155 の範囲の上端の seed でも Optuna が受け付ける値にするためである。
+
+乱数は、RUNNING になった trial の中でだけ引かれる。設定の seed が同じなら、読み込みから次の読み込みまでに乱数を使えば `n` が増えているので、2 つの sampler の seed は違う（数の差が `2**32` の倍数になる study は考えない）。乱数を使わなかったなら、同じ seed で構わない。設定の seed を変えてつなぐと、和が前と同じになりうる。
+
+**2. 経路。**
+
+| 経路 | sampler |
+|---|---|
+| `Model.tune(resume=True, storage=..., study_name=...)` が、保存した study を読み込む | 方針 1 |
+| `Model.restore_tuning` が study を読み込み、Model に持たせる | 方針 1（`n` は復元の時点の数）。続く `tune(resume=True)` はこの sampler を使う |
+| `Tuner.tune` が `study=` 無しで、`storage` に既にある study につながる | 方針 1 |
+| 新しく作る study（`Model.tune`・`Tuner.tune`） | 設定の seed（今と同じ） |
+| Model が持っている study の続き、`Tuner.tune(study=...)` | その study の sampler をそのまま使う（今と同じ）。最初の `tune` が途中で止まった Model は study を持たないので、再開は 1 行目に当たる |
+| `read_study_lineage`・`estimate_tune_memory` | trial を引かない。結果は変わらない |
+
+`Tuner.tune` は `lizyml.tuning` が公開する class の method で、同じ原因の同じ問題を持つ。BLUEPRINT §18.1.6 は sampler を作る 3 か所を 1 つの契約で書いているので、対象に含める。
+
+**3. 変えないこと。** study への書き込み、拒否と警告の種類・順序・文、round の予算と番号。数えるための読み取りが、今より前に例外を出してはならない。例えば `resume=False` で既にある study を指した拒否は、trial を読まずに今と同じに出る。
+
+**4. 契約の文。** BLUEPRINT §18 と §18.1.6 の「同一 config + seed を同じ Optuna の版で使えば trial の順序が一致」に、次を足す。
+
+- 保存した study を読み込んで続けたとき、続きの trial が、中断しなかった場合と一致することは保証しない。
+- `Model.tune`: 同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial は一致する。`timeout` で終わる round では、走る trial の数が実行の速さで変わるので、保証しない（今と同じ）。
+- `Tuner.tune`: 同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになる。約束するのはここまでで、続きの trial の一致は約束しない。目的関数は呼び出し側が渡す任意の関数で、引く parameter や予約する trial を自分で決められるためである。
+- 読み込んだ study の sampler の seed の式と、`restore_tuning` も読み込みに当たること。
+
+`docs/api.md` の Storage の節、移行ガイド、CHANGELOG にも書く。
+
+### 互換性
+
+- **変わる結果**: 開始済みの trial が 1 個以上ある study を storage から読み込んで続けたとき、続きの trial が前の版と変わる。最良値も変わりうる。読み込んだ study を持つ `Model` の、その後の round も変わる（`tune(resume=True, storage=...)` でつながった場合と、`restore_tuning` で持った場合）。`Tuner.tune` がつながって返した study を `study=` で渡す続きも同じである。どちらも、seed をずらした sampler をそのまま使い続けるためである。無作為に引く段階が終わった study でも変わる。前の版の続きを再現するには、前の版で走らせる。
+- **変わらない結果**: 1 回の `tune` で終わる tune、自分で新しく作った study を持つ Model の次の round、新しく作って一度も読み直していない study を渡す `Tuner.tune`、保存した study の結果を読むだけの呼び出し。
+- **`Tuner.tune` に、つなぐたびに違う `seed` を渡す場合**: 渡した seed と開始済みの数の和が前と同じになると、無作為に引く段階で前の trial を繰り返す。例えば 1 trial ずつ seed を 42・41・40 と下げると、今は繰り返さないが、案では 3 回とも seed 42 になり 2 個が繰り返しになる（実測）。その study に trial を足した全ての呼び出しで設定の seed が同じなら、方針 1 のとおり読み込みごとに sampler の seed が違う。途中で一度でも変えた study では、その後に変えなくても前と同じ seed になりうる。`Tuner.tune` の docstring と移行ガイドに書く。
+- 前の版で作った study も、そのまま続けられる。既に入っている重複した trial は残る。
+- 公開の API の形、Config、`TuningResult`、保存の形式と `format_version` は変わらない。sampler の seed は study に記録しない。
+- 設定の seed が近い 2 つの study では、一方の続きと他方の始まりが同じ seed になりうる（例: seed 42 で 3 個の後に続けた sampler と、seed 45 の新しい study の sampler）。別の study なので、1 つの study の中の繰り返しにはならない。
+
+### 代替案
+
+- **保存した trial を引き直し、乱数を続きまで進める**: 中断しなかった場合と同じ列になりうる。SQLite の study では、sampler の非公開の属性（`_search_space`）を差し替えないと Optuna が例外を出す。差し替えると 4.7.0 と 5.1.0 では 3 seed とも一致し、3.1.0 では 1 つも一致しなかった。メモリ上の study の 300 trial の引き直しに、3 つの版で 3.3〜4.2 秒かかった。管理者が退けた。
+- **sampler の状態を study に保存する**: 続きは正確になりうるが、保存の形式が増え、Optuna と NumPy の版に依存する object を保存することになる。退けた。
+- **全ての trial を数える**: WAITING がある study で同じ seed に戻る（実測）。退けた。
+- **seed と数を hash で混ぜる**（`numpy.random.SeedSequence` など）: 近い seed の study の間の一致は減るが、1 つの study の中で seed が違うことを式だけでは保証できない。退けた。
+- **`Tuner.tune` を範囲の外にする**: 同じ原因の問題が公開の method に残り、契約が経路で分かれる。退けた。
+- **seed を渡さない**: 続きが再現できなくなる。退けた。
+
+### 受け入れ基準（テストの観点）
+
+「赤」は今の code で落ちるテスト、「対照」は今も通るテストである。繰り返しのテストは、実測と同じ連続な 2 次元の空間と seed で行う。基準 1〜7 の今と案の結果は、実測の節の 2 つの表と、写した study の項にある。
+
+1. （赤）`Model.tune` の再開で、同じ組の trial が 0 個になる。場合は、trial 4 の途中で止まった後（新しい Model と同じ Model）、trial 4 と trial 9 の途中で止まった後、round ごとに新しい Model、WAITING の trial を 2 個足してその 1 個目の途中で止まった後、の 5 つである。
+2. （赤）round ごとに新しい Model で `restore_tuning` してから `tune(resume=True)` を呼んでも、同じ組の trial が 0 個になる。
+3. （赤）範囲を広げた `space=` を新しい Model に渡した round で、範囲の中の位置が前の trial と同じになるものが 0 個になる。
+4. （赤）`Tuner.tune` を同じ `storage` と `study_name` で 3 回呼んでも、同じ組の trial が 0 個になる。
+5. （赤）方針 2 の表の最初の 3 つの経路で、trial を引く sampler の seed が方針 1 の値になる。状態ごとの数え方は、5 つの状態の trial を持つ study を作れる `Tuner.tune` で確かめる（COMPLETE・PRUNED・FAIL・RUNNING は 1 個ずつ数え、WAITING は数えない）。seed が `2**32 - 1` で開始済みが 1 個なら `0` になる。読み込んだ study を持つ Model の次の round と、返された study を `study=` で渡す `Tuner.tune` は、読み込んだ時の seed の sampler を使い続ける（2 つ目の表の 1・2・7 行目）。
+6. （対照）中断なしの `tune` と、1 つの Model の 3 round は、今と同じ trial の列を出す。開始済みの trial が無い study（空の study と、WAITING だけの study）を読み込んだ sampler の seed は、設定の値のままである。
+7. （対照）止まった study のファイルを写し、それぞれを同じ config とデータの `Model.tune`（`timeout` なし）で続けると、trial の列が一致する。（赤）COMPLETE が 1 個の study のファイルを写し、それぞれに `Tuner.tune` を seed 42 でつなぐと、sampler の seed はどちらも 43 になる（今は 42）。
+8. （対照）`restore_tuning`・`read_study_lineage`・`estimate_tune_memory` は study に書き込まない（今のテストが確かめている）。`resume=False` で既にある study を指した拒否は、`Study.trials` を読まない（新しいテスト）。`Tuner.tune` は、次元の拒否を storage を読む前に、方向の拒否を trial を読む前に出す（新しいテスト）。
+9. （赤）`Tuner.tune` を同じ study に seed 42・41・40 で 1 trial ずつ呼ぶと、sampler の seed は 3 回とも 42 になる（互換性の節の例。今は 42・41・40）。繰り返しを防ぐことは求めない。
+10. （対照）`test_h0149_sampler_sequence.py` の参照の列と 3 か所の配線のテストを含め、既存のテストが全て通る。
+
+基準 10 の見込み: 案の規則を当てて、`storage` か `study_name` を含む 49 個のテストのファイルを走らせると、2657 件が通り、2 件が skip、1 件が落ちた。落ちた `test_the_version_drift_warning_names_the_caller` は警告が指すファイルの名前を見るテストで、測定用の差し込みが呼び出しを 1 段増やしたことが原因である（規則を今のままにした差し込みでも落ち、差し込みが無ければ通る）。実装では、警告の `stacklevel` を今と同じ呼び出し元に向ける。その中で保存した study を読み込んだ 1638 回（見積もりの呼び出しを含む）のうち、1619 回で seed が変わった。この測定が示すのはこの 49 個のファイルだけである。基準 10 の全体は、実装の PR で確かめる。
+
+この変更は、作業を省く・選ぶ・許すための条件を足さない。読み込んだ study には必ず方針 1 の式を使う。そのため `Firing rate:` の行は置かない。
+
+### 決定の記録
+
+- **Proposal のレビュー**（lizy-reviewer、Codex）:
+  - `h0156-proposal-review`: round 1（`45d3004`）は major 3 件・minor 2 件、round 2（`204b45b`）は major 2 件・minor 2 件、round 3（`9226b66`、run の最後）は major 1 件。
+  - `h0156-proposal-confirm`（loop round 4、`f7dd9e0`）: APPROVE。
+  - merge: PR #489 で develop に squash merge した（`46aa62d`）。
+  - 教訓: 呼び出し側が任意の関数を渡す API では、条件を並べて結果の一致を約束しない。API が決めるもの（ここでは sampler の seed）だけを約束する。
+- **実装で決めたこと**（Proposal の範囲の中）:
+  - 規則は `lizyml/tuning/tuner.py` の `reseed_loaded_study(study, seed, trials)` だけに置き、3 つの経路が呼ぶ。`lizyml.tuning` の公開の名前には入れない。
+  - 呼ぶのは、`restore_tuning` では `read_restorable` の、`Tuner.tune` では方向の検査の、`Model.tune` では計画（`_plan_tune`）の、それぞれ最後の拒否の後である。`Model.tune` では、その後に WAITING の行と memory budget の検査がある。どちらも study に書き込む前に拒否し、sampler を作り直した object は捨てるので、保存した study は変わらない。数えるのは、その経路が既に読んだ trial の list で、`Study.trials` を読む回数は増えない。
+  - 開始済みの trial が無ければ、読み込んだ時の sampler を作り直さない。
+  - `estimate_tune_memory` は `Model.tune` と同じ計画を通るので、読み込んだ study の object の sampler も作り直す。その object は捨てるので、見積もりも保存した study も変わらない。
+  - `Tuner` の `seed` に、型の宣言 `int` 以外の値を渡す呼び出し: 今まで動いていたものは動かし続ける（管理者の決定、#482 issuecomment-8058013982 と issuecomment-8058094390）。整数（NumPy の整数を含む）は Python の `int` にして数を足す。`None`・list・配列には足さず、今までと同じ sampler を使う。最初の実装は NumPy の狭い整数・`None`・list で例外になった（実装のレビュー round 1 の質問から測定した）。
+- **実装のレビュー**（lizy-reviewer、Codex。実装は Codex maker）:
+  - `i482-impl-review`: round 1（`9de57d8`）で APPROVE。ただし、`Tuner` の `seed` に Python の `int` 以外の値（`np.int32(42)` のような NumPy の整数と `None`）を渡す呼び出しを支えるかという質問が 1 件付き、管理者の決定の後に直した。
+  - `i482-impl-review-2`（PR 全体を最初から）: round 1（`b639a23`）で APPROVE、minor 2 件。どちらも文書で、CHANGELOG の範囲と、この節の拒否の順序を v0.27.0 の準備で直した。
+  - merge: PR #490 で develop に squash merge した（`2afbe7e`）。
+- **テスト**: `tests/test_tuning/test_h0156_resume_sampler_seed.py`（受け入れ基準 1〜9）。基準 8 の「書き込まない」と基準 10 は既存のテストで確かめる。
