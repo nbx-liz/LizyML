@@ -751,7 +751,7 @@ LizyML 非依存の学習・推論コードを自動生成する。
 - `time_series` / `group_time_series` は `gap`、`purged_time_series` は `purge_gap` を持つ（いずれも train と valid の間のギャップ）。
 - `purged_time_series` は前向き連鎖（expanding window）で、どの fold でも学習の最大 index は検証の最小 index より小さい（H-0115、`tests/test_splitters/test_purged_embargo_merge.py` が固定する）。検証の後ろに学習行が無いので、文献の embargo（検証ブロックの**後ろ**にある学習行の先頭を除く）を置く場所は無い。以前の `embargo` は `purge_gap` と同じ位置を引く 2 つ目のつまみだったので、`purge_gap` に統合した（§5 の旧キーの規則）。後ろ向きの embargo が必要になれば、検証ブロックの後ろに学習行を持つ別の splitter が要る。`PurgedTimeSeriesSplitter(embargo=...)` の引数も非推奨で、指定されれば `0` でも警告して `purge_gap` に加算する（負は `ValueError`、v1.0 で削除）。旧キー `embargo_pct` / `gap` の値は観測数として読む: 整数値（`3` / `3.0`）は受理し、端数のある値（`0.05`）と bool は `CONFIG_INVALID` で拒否する（`int()` で切り捨てると漏洩防止の gap が `0` に潰れるため、#210。H-0040 は `int()` で変換すると書いた。H-0111）。
 - 3 メソッドは共通で `train_size_max` / `test_size_max` を持つ。
-- 条件に合わない fold を飛ばす splitter（`purged_time_series` / `blocked_group_kfold`）は、fold を 1 つも返さないことがある。`CVTrainer.fit` は学習の前に fold の数を調べ、0 なら `LizyMLError(CONFIG_INVALID)`（context `reason: "no_folds"` / `n_samples` / `splitter`）を送出する。splitter 自身は例外にしない。`tune` では各 trial の失敗になり、trial が 1 つでも分割まで進めば `TUNING_FAILED` の文がこの理由を含む（[#497](https://github.com/nbx-liz/LizyML/issues/497)）。
+- 条件に合わない fold を飛ばす splitter（`purged_time_series` / `blocked_group_kfold`）は、fold を 1 つも返さないことがある。`CVTrainer.fit` は学習の前に fold の数を調べ、0 なら `LizyMLError(CONFIG_INVALID)`（context `reason: "no_folds"` / `n_samples` / `splitter`）を送出する。splitter 自身は例外にしない。`tune` では各 trial の失敗になり、`TUNING_FAILED` の文はその呼び出しで最初に起きた trial の例外を引用するので、それが fold なしの拒否ならこの理由を含む（[#497](https://github.com/nbx-liz/LizyML/issues/497)）。
 - `GroupTimeSeries` は group 列の出現順と `time_col` 順を整合させて時系列的にグループを分割する。
 
 ## 10.3 InnerValidStrategy（early stopping 用）

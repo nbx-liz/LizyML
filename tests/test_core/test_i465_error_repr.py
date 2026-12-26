@@ -14,10 +14,17 @@ from lizyml.core.exceptions import ErrorCode, LizyMLError
 from tests._helpers import make_binary_df, make_config
 
 BIG = 10**5000
+HAS_DIGIT_LIMIT = hasattr(sys, "get_int_max_str_digits")
+requires_digit_limit = pytest.mark.skipif(
+    not HAS_DIGIT_LIMIT, reason="this Python has no integer string digit limit"
+)
 
 
 @pytest.fixture(autouse=True)
 def digit_limit() -> Iterator[None]:
+    if not HAS_DIGIT_LIMIT:
+        yield
+        return
     previous = sys.get_int_max_str_digits()
     sys.set_int_max_str_digits(4300)
     try:
@@ -49,9 +56,17 @@ class InterruptedRepr:
 @pytest.mark.parametrize(
     ("context", "expected"),
     [
-        ({"a": 1, "v": BIG}, "{'a': 1, 'v': <unprintable int>}"),
-        ({"a": 1, "v": [{"k": BIG}]}, "{'a': 1, 'v': <unprintable list>}"),
-        ({BIG: 1}, "{<unprintable int>: 1}"),
+        pytest.param(
+            {"a": 1, "v": BIG},
+            "{'a': 1, 'v': <unprintable int>}",
+            marks=requires_digit_limit,
+        ),
+        pytest.param(
+            {"a": 1, "v": [{"k": BIG}]},
+            "{'a': 1, 'v': <unprintable list>}",
+            marks=requires_digit_limit,
+        ),
+        pytest.param({BIG: 1}, "{<unprintable int>: 1}", marks=requires_digit_limit),
         ({"v": RuntimeRepr()}, "{'v': <unprintable RuntimeRepr>}"),
         ({"v": InvalidRepr()}, "{'v': <unprintable InvalidRepr>}"),
         ({"v": RecursiveRepr()}, "{'v': <unprintable RecursiveRepr>}"),
@@ -66,6 +81,7 @@ def test_unprintable_context(context: dict[Any, Any], expected: str) -> None:
     )
 
 
+@requires_digit_limit
 def test_e4_unprintable_cause() -> None:
     err = LizyMLError(ErrorCode.CONFIG_INVALID, "bad", cause=ValueError(BIG))
     assert repr(err) == (
@@ -128,6 +144,7 @@ def test_e8_printable_repr_unchanged(kwargs: dict[str, Any], expected: str) -> N
     assert repr(err) == expected
 
 
+@requires_digit_limit
 def test_e9_invalid_target() -> None:
     cfg = make_config("binary")
     cfg["data"]["target"] = BIG
@@ -137,6 +154,7 @@ def test_e9_invalid_target() -> None:
     assert "CONFIG_INVALID" in repr(caught.value)
 
 
+@requires_digit_limit
 def test_e9_invalid_exclude() -> None:
     cfg = make_config("binary")
     cfg["features"] = {"exclude": [BIG]}
@@ -146,6 +164,7 @@ def test_e9_invalid_exclude() -> None:
     assert "CONFIG_INVALID" in repr(caught.value)
 
 
+@requires_digit_limit
 def test_e9_invalid_metric_parameter() -> None:
     cfg = make_config(
         "binary",
@@ -160,3 +179,58 @@ def test_e9_invalid_metric_parameter() -> None:
         model.evaluate([{"precision_at_k": {"k": BIG}}])
     assert caught.value.code is ErrorCode.CONFIG_INVALID
     assert "CONFIG_INVALID" in repr(caught.value)
+
+
+class NamePropertyMeta(type):
+    @property
+    def __name__(self) -> str:
+        raise RuntimeError("name unavailable")
+
+
+class NameAccessMeta(type):
+    def __getattribute__(self, name: str) -> Any:
+        if name == "__name__":
+            raise RuntimeError("name unavailable")
+        return super().__getattribute__(name)
+
+
+@pytest.mark.parametrize("meta", [NamePropertyMeta, NameAccessMeta], ids=["E10", "E11"])
+def test_unprintable_name(meta: type) -> None:
+    class BadName(str, metaclass=meta):
+        def __repr__(self) -> str:
+            raise RuntimeError("repr unavailable")
+
+    err = LizyMLError(
+        ErrorCode.UNSUPPORTED_METRIC,
+        "bad",
+        context={"metric": BadName("unknown_metric")},
+    )
+    try:
+        actual = repr(err)
+    except RuntimeError as exc:
+        # Pytest's traceback formatter also reads the offending class name.
+        pytest.fail(f"RuntimeError: {exc}", pytrace=False)
+    assert actual == (
+        "LizyMLError(code=<ErrorCode.UNSUPPORTED_METRIC: 'UNSUPPORTED_METRIC'>, "
+        "user_message='bad', context={'metric': <unprintable BadName>})"
+    )
+
+
+def test_e12_repr_str_subclass() -> None:
+    class UnformattableStr(str):
+        def __format__(self, format_spec: str) -> str:
+            raise RuntimeError("format unavailable")
+
+    class SubclassRepr:
+        def __repr__(self) -> str:
+            return UnformattableStr("plain text")
+
+    err = LizyMLError(
+        ErrorCode.CONFIG_INVALID,
+        "bad",
+        context={"v": RuntimeRepr(), "w": SubclassRepr()},
+    )
+    assert repr(err) == (
+        "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
+        "user_message='bad', context={'v': <unprintable RuntimeRepr>, 'w': plain text})"
+    )

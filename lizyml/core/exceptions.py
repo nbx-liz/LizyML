@@ -8,9 +8,10 @@ from typing import Any
 
 def _safe_repr(value: object) -> str:
     try:
-        return repr(value)
+        return str.__str__(repr(value))
     except Exception:
-        return f"<unprintable {type(value).__name__}>"
+        name = type.__dict__["__name__"].__get__(type(value))
+        return f"<unprintable {name}>"
 
 
 class ErrorCode(str, Enum):

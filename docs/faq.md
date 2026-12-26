@@ -162,8 +162,7 @@ Solutions:
 
 - `purged_time_series`: reduce `split.purge_gap`. It must be smaller than
   `n_splits * (rows // (n_splits + 1))`, the rows before the last validation
-  block. With 120 rows that is 80 for 2 splits and 60 for 1, so a smaller
-  `n_splits` does not help.
+  block. With 120 rows that is 80 for 2 splits and 60 for 1.
 - `blocked_group_kfold`: check that rows exist on both sides of each value in
   `split.blocks.cutoffs`, and reduce `split.min_train_rows` or
   `split.min_valid_rows`.
