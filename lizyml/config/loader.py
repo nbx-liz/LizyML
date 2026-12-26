@@ -100,14 +100,20 @@ def _merge_env_stray_key(model: dict[str, Any]) -> dict[str, Any]:
     This merges the nested dict back into the top level.
     """
     name = model["name"]
-    if name not in model or not isinstance(model[name], dict):
+    try:
+        inner = model.get(name)
+    except TypeError:
         return model
-    inner: dict[str, Any] = model[name]
+    if not isinstance(inner, dict):
+        return model
     merged = {k: v for k, v in model.items() if k != name}
     # Deep merge params
     if "params" in inner:
         existing_params: dict[str, Any] = merged.get("params", {})
-        merged["params"] = {**existing_params, **inner["params"]}
+        try:
+            merged["params"] = {**existing_params, **inner["params"]}
+        except TypeError:
+            return model
     for k, v in inner.items():
         if k != "params":
             merged[k] = v
@@ -218,17 +224,29 @@ def load_config(source: dict[str, Any] | str | Path) -> LizyMLConfig:
         Validated ``LizyMLConfig`` instance.
 
     Raises:
-        LizyMLError: With ``CONFIG_INVALID`` when validation fails.
-        LizyMLError: With ``CONFIG_INVALID`` when the file cannot be read or parsed.
+        LizyMLError: With ``CONFIG_INVALID`` when validation fails, the file
+            cannot be read or parsed, or the config is nested too deeply.
+        LizyMLError: With ``CONFIG_VERSION_UNSUPPORTED`` for an unsupported version.
+        TypeError: If source is neither a dict nor a valid path type.
     """
     raw = _read_raw(source)
-    _check_config_version(raw)
-    raw = _normalize_split_default(raw)
-    raw = _normalize_split_method(raw)
-    raw = _normalize_model_config(raw)  # First pass: before env overrides
-    raw = _apply_env_overrides(raw)
-    raw = _normalize_model_config(raw)  # Second pass: env may add model.lgbm.* keys
-    return _validate(raw)
+    try:
+        _check_config_version(raw)
+        raw = _normalize_split_default(raw)
+        raw = _normalize_split_method(raw)
+        raw = _normalize_model_config(raw)  # First pass: before env overrides
+        raw = _apply_env_overrides(raw)
+        raw = _normalize_model_config(raw)  # Second pass: env may add model.lgbm.* keys
+        return _validate(raw)
+    except RecursionError as exc:
+        context = {} if isinstance(source, dict) else {"config_path": str(Path(source))}
+        raise LizyMLError(
+            ErrorCode.CONFIG_INVALID,
+            user_message="Config is nested too deeply.",
+            debug_message=str(exc),
+            cause=exc,
+            context=context,
+        ) from exc
 
 
 def _read_raw(source: dict[str, Any] | str | Path) -> dict[str, Any]:
@@ -239,7 +257,7 @@ def _read_raw(source: dict[str, Any] | str | Path) -> dict[str, Any]:
     suffix = path.suffix.lower()
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise LizyMLError(
             ErrorCode.CONFIG_INVALID,
             user_message=f"Cannot read config file: {path}",
@@ -248,26 +266,17 @@ def _read_raw(source: dict[str, Any] | str | Path) -> dict[str, Any]:
             context={"config_path": str(path)},
         ) from exc
 
-    try:
-        if suffix == ".json":
-            return json.loads(text)  # type: ignore[no-any-return]
-        if suffix in (".yaml", ".yml"):
-            data = yaml.safe_load(text)
-            if not isinstance(data, dict):
-                raise LizyMLError(
-                    ErrorCode.CONFIG_INVALID,
-                    user_message=(
-                        f"YAML file must contain a mapping at the top level: {path}"
-                    ),
-                    context={"config_path": str(path)},
-                )
-            return data
+    if suffix not in (".json", ".yaml", ".yml"):
         raise LizyMLError(
             ErrorCode.CONFIG_INVALID,
             user_message=f"Unsupported config file format '{suffix}': {path}",
             context={"config_path": str(path)},
         )
-    except (json.JSONDecodeError, yaml.YAMLError) as exc:
+
+    try:
+        data = json.loads(text) if suffix == ".json" else yaml.safe_load(text)
+    except Exception as exc:
+        # Parsers can raise arbitrary exceptions from scalar constructors.
         raise LizyMLError(
             ErrorCode.CONFIG_INVALID,
             user_message=f"Failed to parse config file: {path}",
@@ -275,6 +284,16 @@ def _read_raw(source: dict[str, Any] | str | Path) -> dict[str, Any]:
             cause=exc,
             context={"config_path": str(path)},
         ) from exc
+    if not isinstance(data, dict):
+        format_name = "JSON" if suffix == ".json" else "YAML"
+        raise LizyMLError(
+            ErrorCode.CONFIG_INVALID,
+            user_message=(
+                f"{format_name} file must contain a mapping at the top level: {path}"
+            ),
+            context={"config_path": str(path)},
+        )
+    return data
 
 
 def _validate(raw: dict[str, Any]) -> LizyMLConfig:

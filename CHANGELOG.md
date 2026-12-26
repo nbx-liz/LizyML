@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-26
+
+### Changed
+
+- **Python 3.13 and 3.14 are tested** ([#493](https://github.com/nbx-liz/LizyML/issues/493)). CI runs the full suite on both, and the package metadata lists Python 3.10 to 3.14. They could be installed before, but nothing tested them. The library code and the dependency ranges are unchanged.
+
+### Fixed
+
+- **`load_config` raises `CONFIG_INVALID` for a config file it cannot read or parse** ([#495](https://github.com/nbx-liz/LizyML/issues/495)). A file that is not UTF-8, a JSON file whose top level is not an object, a YAML value such as the date `2024-13-45`, a decimal integer that Python refuses to convert because of its digit limit and a very deeply nested config raised bare Python exceptions. So did a config whose `model.name` is a list or a dict, or that has `model.name: lgbm` beside a nested `model.lgbm.params` that is not a mapping. All of them are now a `LizyMLError`, also through `Model(...)`. When reading or parsing the file fails, the original exception is its `cause`. Code that caught the bare exceptions must catch `LizyMLError` instead. A `source` that is neither a dict nor a path still raises `TypeError`, and a valid config loads as before.
+
+- **`fit` raises `CONFIG_INVALID` when the split settings leave no fold** ([#497](https://github.com/nbx-liz/LizyML/issues/497)). A `purge_gap` too large for the data (`purged_time_series`), or minimum rows or block cutoffs that no fold meets (`blocked_group_kfold`), stopped `fit` with a bare `AssertionError: No folds were executed.`, or with an `AttributeError` under `python -O`. It is now a `LizyMLError` with `reason: "no_folds"` (context `n_samples` and `splitter`) that says which settings to change. `tune` still raises `TUNING_FAILED`, but a trial that fails this way no longer stops the round: the next trials run too, within the round's `n_trials` and `timeout`. The message quotes the reason when that is the first error of the call's trials. A split that leaves at least one fold behaves as before.
+
+- **`repr()` of a `LizyMLError` no longer fails on a value that cannot be written** ([#465](https://github.com/nbx-liz/LizyML/issues/465)). When the error's `context` or `cause` held an `int` above Python's digit limit (4300 digits by default), `repr(error)` raised a `ValueError`, so a log or a notebook could not show the error. The context entry or the cause that cannot be written now appears as `<unprintable TYPE>` with the name of its type, for example `<unprintable int>`, or `<unprintable list>` for a list that holds such an `int`. The text of any other error is unchanged. The API reference states what LizyML does with such ints elsewhere.
+
 ## [0.27.0] - 2026-12-25
 
 ### Fixed

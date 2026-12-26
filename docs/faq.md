@@ -153,6 +153,23 @@ Solutions:
 
 ---
 
+### `LizyMLError: CONFIG_INVALID`: `The split yields no fold for N rows`
+
+No fold of the outer split fits the data, so there is nothing to train
+(`e.context["reason"]` is `"no_folds"`).
+
+Solutions:
+
+- `purged_time_series`: reduce `split.purge_gap`. It must be smaller than
+  `n_splits * (rows // (n_splits + 1))`, the rows before the last validation
+  block. With 120 rows that is 80 for 2 splits and 60 for 1.
+- `blocked_group_kfold`: check that rows exist on both sides of each value in
+  `split.blocks.cutoffs`, and reduce `split.min_train_rows` or
+  `split.min_valid_rows`.
+- Use more data.
+
+---
+
 ### `LizyMLError: CONFIG_INVALID`
 
 The config is missing a required field, has an invalid value, or `tune()` was

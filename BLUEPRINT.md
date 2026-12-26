@@ -231,6 +231,7 @@ pred_result = loaded_model.predict(X_new)
     - `split.method` の別名は `config/loader.py` の表で正規化する（大文字小文字は区別しない）: `k-fold` / `stratified-kfold` / `stratifiedkfold` / `group-kfold` / `groupkfold` / `stratified-group-kfold` / `stratifiedgroupkfold`（→ `stratified_group_kfold`、H-0055）/ `time-series` / `timeseries` / `purged-time-series` / `purgedtimeseries`（→ `purged_time_series`）/ `group-time-series` / `grouptimeseries`（→ `group_time_series`、H-0032）。
     - deprecated key は受理して警告を出す（`calibration.n_splits` は `UserWarning`、他の Config キーは `DeprecationWarning`。文面は削除目標の版を明記する）。非推奨の面（`validation_ratio` の入力、`calibration.n_splits`、`purged_time_series` の `purge_window` / `embargo` / `embargo_pct` / `gap`、`PurgedTimeSeriesSplitter(embargo=...)` の引数、`build_calibration_splitter`）はいずれも v1.0 で削除する。削除目標の登録簿は `docs/DEPRECATIONS.md`（§15.2、H-0076）。
 - 不正な Config は pydantic の `ValidationError` を包んだ `LizyMLError(CONFIG_INVALID)` になる（`cause` に元の例外、context `validation_errors`。`config/loader.py`）。どの入口（dict / ファイル / `Model(dict)`）でも同じである。
+  - 設定ファイルを UTF-8 の文字列として読めない、JSON / YAML として解析できない、最上位が辞書でない場合も `CONFIG_INVALID` とし、context に `config_path` を入れる（解析の例外は種類を問わず包み、`cause` に残す。#495）。入れ子が深すぎる Config も `CONFIG_INVALID` とする。`source` が dict でもパスでもない呼び出しは `TypeError` のままとする。
   - smart ratio の範囲バリデーション（`min_data_in_leaf_ratio` / `min_data_in_bin_ratio` は `(0,1)` の開区間、§5.3）に外れた値もこの経路で `CONFIG_INVALID` になる（早期エラー、H-0025）。
 
 ## 5.2 Config 例（dict）
@@ -750,6 +751,7 @@ LizyML 非依存の学習・推論コードを自動生成する。
 - `time_series` / `group_time_series` は `gap`、`purged_time_series` は `purge_gap` を持つ（いずれも train と valid の間のギャップ）。
 - `purged_time_series` は前向き連鎖（expanding window）で、どの fold でも学習の最大 index は検証の最小 index より小さい（H-0115、`tests/test_splitters/test_purged_embargo_merge.py` が固定する）。検証の後ろに学習行が無いので、文献の embargo（検証ブロックの**後ろ**にある学習行の先頭を除く）を置く場所は無い。以前の `embargo` は `purge_gap` と同じ位置を引く 2 つ目のつまみだったので、`purge_gap` に統合した（§5 の旧キーの規則）。後ろ向きの embargo が必要になれば、検証ブロックの後ろに学習行を持つ別の splitter が要る。`PurgedTimeSeriesSplitter(embargo=...)` の引数も非推奨で、指定されれば `0` でも警告して `purge_gap` に加算する（負は `ValueError`、v1.0 で削除）。旧キー `embargo_pct` / `gap` の値は観測数として読む: 整数値（`3` / `3.0`）は受理し、端数のある値（`0.05`）と bool は `CONFIG_INVALID` で拒否する（`int()` で切り捨てると漏洩防止の gap が `0` に潰れるため、#210。H-0040 は `int()` で変換すると書いた。H-0111）。
 - 3 メソッドは共通で `train_size_max` / `test_size_max` を持つ。
+- 条件に合わない fold を飛ばす splitter（`purged_time_series` / `blocked_group_kfold`）は、fold を 1 つも返さないことがある。`CVTrainer.fit` は学習の前に fold の数を調べ、0 なら `LizyMLError(CONFIG_INVALID)`（context `reason: "no_folds"` / `n_samples` / `splitter`）を送出する。splitter 自身は例外にしない。`tune` では各 trial の失敗になり、`TUNING_FAILED` の文はその呼び出しで最初に起きた trial の例外を引用するので、それが fold なしの拒否ならこの理由を含む（[#497](https://github.com/nbx-liz/LizyML/issues/497)）。
 - `GroupTimeSeries` は group 列の出現順と `time_col` 順を整合させて時系列的にグループを分割する。
 
 ## 10.3 InnerValidStrategy（early stopping 用）
@@ -2147,6 +2149,9 @@ estimators/
 LizyMLError(code, user_message, *, debug_message=None, cause=None, context=None)
 ```
 
+- `repr()` は `context` / `cause` に文字にできない値（Python の桁数の上限を超える `int` など）があっても失敗しない。その部分を `<unprintable 型名>` と書き、ほかの項目はそのまま書く（[#465](https://github.com/nbx-liz/LizyML/issues/465)）。
+- **桁数の多い `int` の範囲（管理者の決定、#465・#463）**: 文字にできない `int` を `LizyMLError` で拒否することを約束するのは、tune の系統の入口（H-0153）と、設定ファイルの解析（#495）だけである。ほかの公開の入口の引数・config、それから DataFrame のセル・カテゴリ・列名・label では、Python の `ValueError` / `OverflowError` がそのまま出ることがある。
+
 ## 16.2 例外コード
 
 `ErrorCode` の全メンバー。どのメンバーも本番コードのどこかが、到達できる条件で発生させる（H-0106。`tests/test_core/test_error_code_population.py` が `raise` の存在を、`test_error_code_raising.py` が条件を実行して確かめる。この一覧と `docs/api.md` の表は `tests/test_docs/test_error_code_docs.py` が enum と照合する）。`DATA_FINGERPRINT_MISMATCH` は予測時に照合できる条件が無いため H-0106 で削除した（`DataFingerprint` は来歴の記録として残る）。
@@ -2273,7 +2278,7 @@ Optuna の seed 固定ポリシーに準拠し、tuning 結果の再現性と失
   - `Model.tune` は、同じ保存の状態から、同じ config・データ・引数・Optuna の版で、固定の `(num_threads, CPU)` で続ければ、続きの trial が一致する。`timeout` で終わる round は、走る trial の数が実行の速さで変わるので含めない。
   - `Tuner.tune` は、同じ保存の状態に同じ `seed` でつなげば、sampler の seed が同じになることだけを約束する。目的関数は呼び出し側が渡す任意の関数なので、続きの trial の一致は約束しない。つなぐたびに `seed` を変えると、和が前と同じになって trial を繰り返すことがある。
 - **Optuna の版と列**（H-0149）: Optuna の版が違えば trial の列が変わりうる。明示した引数でも版の違いを戻せない（5.0 の bandwidth の計算の変更など）。3.2→3.3 と 3.4→3.5 でも列が変わるので、同じ major だけでは再現性を保証しない。Optuna 4.x 以前の利用者も multivariate TPE になり、従来の列から変わる。
-- **sampler の列の参照**（H-0149）: `test_h0149_sampler_sequence.py` が LightGBM の `default_space("binary")` と `suggest_params` を使い、学習しない決まった目的関数で seed 42・40 trial の列を固定する。float は有効数字 12 桁、int と categorical はそのままで比べる。`h0149_tpe_sequences.json` は Optuna minor の帯（3.1〜3.2、3.3〜3.4、3.5〜4.7、5.0〜5.1）ごとの列と生成時の Optuna・NumPy・Python の版を持つ。知らない minor は生成スクリプト `docs/audits/2026-11-i419/capture_sequences.py` の使い方を示して落ちる。生成は各帯の全 minor の列の一致を確かめ、同じ環境でバイトが一致する。Quality（3.10・3.11・3.12、lowest-direct、latest-deps）と smoke（ubuntu・macos・windows）の全レーンで skip せずに走らせ、`multivariate=False` の列がどの帯にも一致しないことも確かめる。
+- **sampler の列の参照**（H-0149）: `test_h0149_sampler_sequence.py` が LightGBM の `default_space("binary")` と `suggest_params` を使い、学習しない決まった目的関数で seed 42・40 trial の列を固定する。float は有効数字 12 桁、int と categorical はそのままで比べる。`h0149_tpe_sequences.json` は Optuna minor の帯（3.1〜3.2、3.3〜3.4、3.5〜4.7、5.0〜5.1）ごとの列と生成時の Optuna・NumPy・Python の版を持つ。知らない minor は生成スクリプト `docs/audits/2026-11-i419/capture_sequences.py` の使い方を示して落ちる。生成は各帯の全 minor の列の一致を確かめ、同じ環境でバイトが一致する。Quality（3.10〜3.14、lowest-direct、latest-deps）と smoke（ubuntu・macos・windows）の全レーンで skip せずに走らせ、`multivariate=False` の列がどの帯にも一致しないことも確かめる。
 - **全 trial 失敗**: objective が常に例外 → `TUNING_FAILED` + 正しい context。
 - **部分 trial 失敗**: 一部 trial のみ失敗 → 成功 trial の best が正しく返る。
 - **NaN/inf 返却**: objective の異常値に対する挙動。

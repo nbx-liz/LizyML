@@ -9,6 +9,7 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from lizyml.core.exceptions import ErrorCode, LizyMLError
 from lizyml.core.types.artifacts import DataFingerprint, RunMeta, SplitIndices
 from lizyml.core.types.fit_result import FitResult
 from lizyml.estimators.base import BaseEstimatorAdapter
@@ -79,7 +80,11 @@ class CVTrainer:
         sample_weight: npt.NDArray[Any] | None = None,
         time_values: pd.Series | None = None,
     ) -> FitResult:
-        """Run the CV training loop and return a :class:`FitResult`."""
+        """Run the CV training loop and return a :class:`FitResult`.
+
+        Raises:
+            LizyMLError: CONFIG_INVALID if the splitter yields no folds.
+        """
         n_samples = len(X)
         y_arr = y.to_numpy()
         oof = init_oof(n_samples, self.task, self.n_classes)
@@ -93,11 +98,25 @@ class CVTrainer:
         if_pred_per_fold: list[npt.NDArray[np.float64]] = []
         history: list[dict[str, Any]] = []
         time_ranges: list[dict[str, Any]] = []
-        last_pipeline: BaseFeaturePipeline | None = None
         pipeline_state_per_fold: list[Any] = []
 
         fold_iter = list(self.outer_splitter.split(n_samples, y=y_arr, groups=groups))
+        if not fold_iter:
+            raise LizyMLError(
+                code=ErrorCode.CONFIG_INVALID,
+                user_message=(
+                    f"The split yields no fold for {n_samples} rows. "
+                    "Reduce the gap (purge_gap), check the block cutoffs "
+                    "and the minimum rows per fold, or use more data."
+                ),
+                context={
+                    "reason": "no_folds",
+                    "n_samples": n_samples,
+                    "splitter": type(self.outer_splitter).__name__,
+                },
+            )
 
+        last_pipeline: BaseFeaturePipeline
         for train_idx, valid_idx in fold_iter:
             X_train = X.iloc[train_idx].reset_index(drop=True)
             y_train = y.iloc[train_idx].reset_index(drop=True)
@@ -157,8 +176,6 @@ class CVTrainer:
                         "valid_end": time_values.iloc[valid_idx].max(),
                     }
                 )
-
-        assert last_pipeline is not None, "No folds were executed."  # noqa: S101
 
         return self._build_result(
             X,
