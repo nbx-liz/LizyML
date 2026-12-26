@@ -6,6 +6,14 @@ from enum import Enum
 from typing import Any
 
 
+def _safe_repr(value: object) -> str:
+    try:
+        return str.__str__(repr(value))
+    except Exception:
+        name = str.__str__(type.__dict__["__name__"].__get__(type(value)))
+        return f"<unprintable {name}>"
+
+
 class ErrorCode(str, Enum):
     """Standardized error codes for all LizyML exceptions."""
 
@@ -63,12 +71,23 @@ class LizyMLError(Exception):
         return f"[{self.code.value}] {self.user_message}"
 
     def __repr__(self) -> str:
+        """Use type names for unprintable context entries and causes."""
         parts = [f"LizyMLError(code={self.code!r}, user_message={self.user_message!r}"]
         if self.debug_message:
             parts.append(f", debug_message={self.debug_message!r}")
         if self.context:
-            parts.append(f", context={self.context!r}")
-        if self.cause:
-            parts.append(f", cause={self.cause!r}")
+            try:
+                parts.append(f", context={self.context!r}")
+            except Exception:
+                entries = ", ".join(
+                    f"{_safe_repr(key)}: {_safe_repr(value)}"
+                    for key, value in self.context.items()
+                )
+                parts.append(", context={" + entries + "}")
+        try:
+            if self.cause:
+                parts.append(f", cause={self.cause!r}")
+        except Exception:
+            parts.append(f", cause={_safe_repr(self.cause)}")
         parts.append(")")
         return "".join(parts)

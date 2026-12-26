@@ -160,9 +160,9 @@ No fold of the outer split fits the data, so there is nothing to train
 
 Solutions:
 
-- `purged_time_series`: reduce `split.purge_gap` or `split.n_splits`. The first
-  training block has about `rows / (n_splits + 1)` rows, and the last one
-  `n_splits` times as many; the gap must be smaller than the last one.
+- `purged_time_series`: reduce `split.purge_gap`. It must be smaller than
+  `n_splits * (rows // (n_splits + 1))`, the rows before the last validation
+  block. With 120 rows that is 80 for 2 splits and 60 for 1.
 - `blocked_group_kfold`: check that rows exist on both sides of each value in
   `split.blocks.cutoffs`, and reduce `split.min_train_rows` or
   `split.min_valid_rows`.
