@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-26
+
 ### Changed
 
 - **Python 3.13 and 3.14 are tested** ([#493](https://github.com/nbx-liz/LizyML/issues/493)). CI runs the full suite on both, and the package metadata lists Python 3.10 to 3.14. They could be installed before, but nothing tested them. The library code and the dependency ranges are unchanged.
