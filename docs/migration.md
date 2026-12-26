@@ -5,6 +5,25 @@ release from v0.5.0 onward.
 
 ---
 
+## v0.27.1
+
+### Some bare exceptions are a `LizyMLError` now (#495, #497)
+
+No action is needed unless your code catches one of the former exceptions. Catch
+`LizyMLError` instead. Examples:
+
+| Call | v0.27.0 raised | Now |
+|---|---|---|
+| `load_config` with a file that is not UTF-8 | `UnicodeDecodeError` | `CONFIG_INVALID`, with that exception as `cause` |
+| `load_config` with a file that holds a decimal integer Python refuses to convert because of its digit limit, or a YAML date such as `2024-13-45` | `ValueError` | `CONFIG_INVALID`, with that exception as `cause` |
+| `load_config` with a JSON file whose top level is a list | `AttributeError` | `CONFIG_INVALID` |
+| `Model(config)` with a list as `model.name`, or with `model.name: lgbm` beside a nested `model.lgbm.params` that is a list | `TypeError` | `CONFIG_INVALID` |
+| `fit` with split settings that leave no fold | `AssertionError` | `CONFIG_INVALID`, `reason: "no_folds"` |
+
+`tune` with split settings that leave no fold still raises `TUNING_FAILED`.
+Before, the first trial that failed this way stopped the round. Now the next
+trials run too, within the round's `n_trials` and `timeout`.
+
 ## v0.27.0
 
 ### A continued stored study uses another sampler seed (H-0156)
