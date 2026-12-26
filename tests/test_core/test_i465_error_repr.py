@@ -234,3 +234,104 @@ def test_e12_repr_str_subclass() -> None:
         "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
         "user_message='bad', context={'v': <unprintable RuntimeRepr>, 'w': plain text})"
     )
+
+
+def test_e14_unformattable_class_name() -> None:
+    class NameText(str):
+        def __format__(self, format_spec: str) -> str:
+            raise RuntimeError("class name cannot be formatted")
+
+    def failing_repr(self: str) -> str:
+        raise RuntimeError("repr unavailable")
+
+    BadMetric = type(NameText("BadMetric"), (str,), {"__repr__": failing_repr})
+    err = LizyMLError(
+        ErrorCode.UNSUPPORTED_METRIC,
+        "bad",
+        context={"metric": BadMetric("unknown_metric")},
+    )
+    try:
+        actual = repr(err)
+    except RuntimeError as exc:
+        # Pytest's traceback formatter also reads the offending class name.
+        pytest.fail(f"RuntimeError: {exc}", pytrace=False)
+    assert actual == (
+        "LizyMLError(code=<ErrorCode.UNSUPPORTED_METRIC: 'UNSUPPORTED_METRIC'>, "
+        "user_message='bad', context={'metric': <unprintable BadMetric>})"
+    )
+
+
+def test_e15_printable_cause_format() -> None:
+    class FormattedText(str):
+        def __format__(self, format_spec: str) -> str:
+            return "displayed cause"
+
+    class Cause(RecursionError):
+        def __repr__(self) -> str:
+            return FormattedText("raw cause")
+
+    class BadConfig(dict[str, Any]):
+        def get(self, *args: Any, **kwargs: Any) -> Any:
+            raise Cause("recursed")
+
+    with pytest.raises(LizyMLError) as caught:
+        load_config(BadConfig())
+    assert repr(caught.value) == (
+        "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
+        "user_message='Config is nested too deeply.', debug_message='recursed', "
+        "cause=displayed cause)"
+    )
+
+
+def test_e16_unformattable_cause() -> None:
+    class UnformattableText(str):
+        def __format__(self, format_spec: str) -> str:
+            raise RuntimeError("format unavailable")
+
+    class Cause(RecursionError):
+        def __repr__(self) -> str:
+            return UnformattableText("plain cause")
+
+    err = LizyMLError(ErrorCode.CONFIG_INVALID, "bad", cause=Cause())
+    try:
+        actual = repr(err)
+    except RuntimeError as exc:
+        pytest.fail(f"RuntimeError: {exc}", pytrace=False)
+    assert actual == (
+        "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
+        "user_message='bad', cause=plain cause)"
+    )
+
+
+def test_e17_unreadable_cause_truth() -> None:
+    class Cause(RecursionError):
+        def __bool__(self) -> bool:
+            raise RuntimeError("truth unavailable")
+
+    class BadConfig(dict[str, Any]):
+        def get(self, *args: Any, **kwargs: Any) -> Any:
+            raise Cause("recursed")
+
+    with pytest.raises(LizyMLError) as caught:
+        load_config(BadConfig())
+    try:
+        actual = repr(caught.value)
+    except RuntimeError as exc:
+        pytest.fail(f"RuntimeError: {exc}", pytrace=False)
+    assert actual == (
+        "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
+        "user_message='Config is nested too deeply.', debug_message='recursed', "
+        "cause=Cause('recursed'))"
+    )
+
+
+def test_e18_false_cause() -> None:
+    class Cause(RecursionError):
+        def __bool__(self) -> bool:
+            return False
+
+    err = LizyMLError(ErrorCode.CONFIG_INVALID, "bad", cause=Cause("recursed"))
+    assert repr(err) == (
+        "LizyMLError(code=<ErrorCode.CONFIG_INVALID: 'CONFIG_INVALID'>, "
+        "user_message='bad')"
+    )

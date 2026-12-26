@@ -10,7 +10,7 @@ def _safe_repr(value: object) -> str:
     try:
         return str.__str__(repr(value))
     except Exception:
-        name = type.__dict__["__name__"].__get__(type(value))
+        name = str.__str__(type.__dict__["__name__"].__get__(type(value)))
         return f"<unprintable {name}>"
 
 
@@ -77,15 +77,17 @@ class LizyMLError(Exception):
             parts.append(f", debug_message={self.debug_message!r}")
         if self.context:
             try:
-                context_repr = repr(self.context)
+                parts.append(f", context={self.context!r}")
             except Exception:
                 entries = ", ".join(
                     f"{_safe_repr(key)}: {_safe_repr(value)}"
                     for key, value in self.context.items()
                 )
-                context_repr = "{" + entries + "}"
-            parts.append(f", context={context_repr}")
-        if self.cause:
+                parts.append(", context={" + entries + "}")
+        try:
+            if self.cause:
+                parts.append(f", cause={self.cause!r}")
+        except Exception:
             parts.append(f", cause={_safe_repr(self.cause)}")
         parts.append(")")
         return "".join(parts)
